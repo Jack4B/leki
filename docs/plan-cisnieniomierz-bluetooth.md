@@ -28,6 +28,18 @@ Wynik:
 
 Jeśli zakup nie jest jeszcze przesądzony, warto wybrać model, którego producent deklaruje zgodność ze standardowym Blood Pressure Profile (np. certyfikat Continua lub opis usługi 0x1810 w dokumentacji); przed zakupem warto to potwierdzić w specyfikacji.
 
+## Wybór urządzenia (research, listopad 2026)
+
+Kryteria: ramię (nie nadgarstek), standardowa usługa Bluetooth 0x1810/0x2A35 (bez aplikacji i konta producenta), walidacja kliniczna, dostępność w Polsce. Źródła to dokumentacja producentów, listy zgodności niezależnych aplikacji i baza Medaval; zgodność ze standardem i tak potwierdza krok 0.
+
+| Model | Standard 0x1810 | Walidacja | Uwagi |
+|---|---|---|---|
+| **Beurer BM 81 easyLock** | tak (lista zgodnych urządzeń BloodPressureDB; aplikacja Health Devices testowana na BM 81) | pieczęć Deutsche Hochdruckliga (wg producenta i sprzedawców) | 2 użytkowników × 120 pomiarów; parowanie kodem 6 cyfr; każdy pomiar wysyłany **raz** (aplikacja musi czekać na transmisję po pomiarze). **Pierwszy wybór.** |
+| A&D UA-651BLE | certyfikat Continua (standard medyczny), usługa 0x1810 do potwierdzenia | rodzina UA-651 dobrze zwalidowana (ESH-IP 2010, Medaval 5★); wersja BLE przez równoważność | słabiej dostępny w Polsce |
+| Beurer BM 54 | tak (BloodPressureDB, projekt open source) | brak potwierdzenia | tańszy; mieszane opinie (problem z połączeniem na jednym z telefonów Samsung) |
+| Braun ExactFit 5 Connect (BUA6350) | **nieznane** (brak na listach zgodności) | brak niezależnego potwierdzenia | ryzyko protokołu własnego |
+| Omron (Evolv, M7 itp.), Withings, Medisana MTX connect, Beurer BM 95 | **nie** (protokół własny lub chmura) | — | integracja tylko przez inżynierię wsteczną: odrzucamy |
+
 ## Ścieżka zastępcza (działa z każdym ciśnieniomierzem)
 
 **Odczyt wyświetlacza ze zdjęcia** (OCR, już używany w Badaniach): zdjęcie ekranu ciśnieniomierza → trzy duże liczby (SYS, DIA, PUL) → podgląd do sprawdzenia → zapis. Bez Bluetooth, bez uprawnień. Wyświetlacze 7-segmentowe są dla OCR trudniejsze niż druk, więc wynik zawsze do potwierdzenia, a pola są wstępnie wypełnione w zwykłym formularzu pomiaru.
