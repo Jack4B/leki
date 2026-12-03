@@ -176,7 +176,15 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     nextSlot != null -> "Do przyjęcia: ${nextSlot.name} (${nextSlot.time.hhmm()})"
                                     else -> "Przyjęto ${st.n} z ${st.tot} dawek."
                                 }
-                                Text(statusLine, style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = Modifier.padding(top = 2.dp))
+                                Text(
+                                    statusLine,
+                                    style = TextStyle(
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (!st.complete && nextSlot != null && sel <= today) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (!st.complete && nextSlot != null && sel <= today) pal.accent else pal.ink2,
+                                    ),
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
                             }
                             if (st.hasMmol || s.settings.waterGoal > 0) {
                                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -303,14 +311,14 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     PhIcon(slotIcon(slot.time), size = 18.dp, tint = if (openKeys.isEmpty()) pal.accent else pal.ink2)
                                 }
                                 Column(Modifier.padding(start = 10.dp)) {
-                                    Text(slot.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                                    Text(slot.name, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                                     // jeden tekst (zawija się między słowami, a nie w środku „spóźnione” obok przycisku na wąskim ekranie)
                                     Text(
                                         buildAnnotatedString {
                                             withStyle(SpanStyle(color = pal.ink3, fontFeatureSettings = TNUM)) { append(slot.time.hhmm()) }
                                             if (lateN > 0) withStyle(SpanStyle(color = pal.warn, fontWeight = FontWeight.SemiBold)) { append(" · spóźnione: $lateN") }
                                         },
-                                        style = TextStyle(fontSize = 12.sp),
+                                        style = TextStyle(fontSize = 13.sp),
                                     )
                                 }
                             }
