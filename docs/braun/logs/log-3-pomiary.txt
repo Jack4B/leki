@@ -1,0 +1,287 @@
+... 5 lines not shown ...
+     6|16:05:48.636  Stop skanu, znaleziono 1
+     7|16:05:48.637  Łączenie z XX:XX:XX:XX:XX:XX (TRANSPORT_LE)…
+     8|16:05:49.744  GATT stan: status=0 newState=CONNECTED
+     9|16:05:50.717  MTU=23 status=0
+    10|16:05:50.928  Discovery zakończone status=0, usług: 7
+    11|16:05:50.930  Drzewo GATT:
+    12|USŁUGA 00001800-0000-1000-8000-00805f9b34fb  
+    13|  CHAR 00002a00-0000-1000-8000-00805f9b34fb  
+    14|       właściwości: read
+    15|  CHAR 00002a01-0000-1000-8000-00805f9b34fb  
+    16|       właściwości: read
+    17|  CHAR 00002a02-0000-1000-8000-00805f9b34fb  
+    18|       właściwości: read
+    19|  CHAR 00002a03-0000-1000-8000-00805f9b34fb  
+    20|       właściwości: write
+    21|  CHAR 00002a04-0000-1000-8000-00805f9b34fb  
+    22|       właściwości: read
+    23|USŁUGA 00001801-0000-1000-8000-00805f9b34fb  
+    24|  CHAR 00002a05-0000-1000-8000-00805f9b34fb  
+    25|       właściwości: indicate
+    26|       desc 00002902-0000-1000-8000-00805f9b34fb
+    27|USŁUGA 0000180f-0000-1000-8000-00805f9b34fb  [bateria]
+    28|  CHAR 00002a19-0000-1000-8000-00805f9b34fb  [bateria 0x80/81/82]
+    29|       właściwości: read, notify
+    30|       desc 00002902-0000-1000-8000-00805f9b34fb
+    31|       desc 00002908-0000-1000-8000-00805f9b34fb
+    32|       desc 00002904-0000-1000-8000-00805f9b34fb
+    33|USŁUGA f000ffc0-0451-4000-b000-000000000000  
+    34|  CHAR f000ffc1-0451-4000-b000-000000000000  
+    35|       właściwości: write-no-resp, write, notify  [ZAPIS ZABLOKOWANY]
+    36|       desc 00002902-0000-1000-8000-00805f9b34fb
+    37|       desc 00002901-0000-1000-8000-00805f9b34fb
+    38|  CHAR f000ffc2-0451-4000-b000-000000000000  
+    39|       właściwości: write-no-resp, write, notify  [ZAPIS ZABLOKOWANY]
+    40|       desc 00002902-0000-1000-8000-00805f9b34fb
+    41|       desc 00002901-0000-1000-8000-00805f9b34fb
+    42|USŁUGA 0000180a-0000-1000-8000-00805f9b34fb  [Device Information]
+    43|  CHAR 00002a23-0000-1000-8000-00805f9b34fb  
+    44|       właściwości: read
+    45|  CHAR 00002a24-0000-1000-8000-00805f9b34fb  [model]
+    46|       właściwości: read
+    47|  CHAR 00002a25-0000-1000-8000-00805f9b34fb  
+    48|       właściwości: read
+    49|  CHAR 00002a26-0000-1000-8000-00805f9b34fb  [firmware]
+    50|       właściwości: read
+    51|  CHAR 00002a27-0000-1000-8000-00805f9b34fb  
+    52|       właściwości: read
+    53|  CHAR 00002a28-0000-1000-8000-00805f9b34fb  
+    54|       właściwości: read
+    55|  CHAR 00002a29-0000-1000-8000-00805f9b34fb  
+    56|       właściwości: read
+    57|  CHAR 00002a2a-0000-1000-8000-00805f9b34fb  
+    58|       właściwości: read
+    59|  CHAR 00002a50-0000-1000-8000-00805f9b34fb  
+    60|       właściwości: read
+    61|USŁUGA 56484aae-a8eb-4a97-ac19-a8ea6373e05a  [Braun: usługa pomiaru]
+    62|  CHAR 2db34480-bce5-4bb7-9f56-55bd202317c5  [pomiar na żywo]
+    63|       właściwości: notify
+    64|       desc 00002902-0000-1000-8000-00805f9b34fb
+    65|  CHAR 77ab1c51-2f6b-4a7b-81af-5e301984bf13  [ciśnienie w mankiecie?]
+    66|       właściwości: notify
+    67|       desc 00002902-0000-1000-8000-00805f9b34fb
+    68|  CHAR c3a2ed78-b3f1-4086-ab3b-bf3c5685a745  [feature]
+    69|       właściwości: read
+    70|USŁUGA bb647f01-d352-48de-9015-d055b1355d7b  [Braun/Kaz: sterowanie]
+    71|  CHAR bc305904-03cd-4858-8ae0-b184f2a52898  [kod błędu]
+    72|       właściwości: read, notify
+    73|       desc 00002902-0000-1000-8000-00805f9b34fb
+    74|  CHAR 53ebc2ce-344c-4c5d-9d65-4740aa4660cd  [sterowanie pomiarem]
+    75|       właściwości: write
+    76|  CHAR 6114ac81-2a71-4acc-ada5-555b63e8c5e1  [zegar]
+    77|       właściwości: read, write
+    78|  CHAR fce1be76-a487-4331-96b0-53c8097e306c  [imię użytkownika]
+    79|       właściwości: write, notify
+    80|       desc 00002902-0000-1000-8000-00805f9b34fb
+    81|  CHAR 598040af-4de1-45f2-853f-9aba929fcfd2  [RESET FABRYCZNY - zablokowane]
+    82|       właściwości: write  [ZAPIS ZABLOKOWANY]
+    83|  CHAR deffe5de-90b2-4d5c-9888-76bdaa950c78  [parowanie aplikacji]
+    84|       właściwości: write
+    85|  CHAR 25775d68-eb3f-4ee5-961a-5312516cb0ca  [liczniki pamięci]
+    86|       właściwości: read
+    87|  CHAR 991dee0f-75c1-4c7c-93ed-78fef7f8e6db  [rekord z pamięci]
+    88|       właściwości: notify
+    89|       desc 00002902-0000-1000-8000-00805f9b34fb
+    90|  CHAR d4a0c8c3-6387-4aca-bfab-21ac412e5be8  [żądanie rekordu]
+    91|       właściwości: write
+    92|  CHAR 2df251d7-b858-450c-9779-32745e5e4727  [KASOWANIE rekordów]
+    93|       właściwości: write
+    94|
+    95|16:05:50.930  -> ODCZYT 0x2A29
+    96|16:05:51.013  ODCZYT 0x2A29 status=0 <- 4b 61 7a 20 55 53 41 2c 20 49 6e 63
+    97|16:05:51.116  -> ODCZYT 0x2A24
+    98|16:05:51.205  ODCZYT 0x2A24 status=0 <- 42 4c 45 2f 42 55 41 36 33 35 30
+    99|16:05:51.308  -> ODCZYT 0x2A25
+   100|16:05:51.399  ODCZYT 0x2A25 status=0 <- xx xx xx xx xx xx xx xx xx xx xx
+   101|16:05:51.503  -> ODCZYT 0x2A27
+   102|16:05:51.645  ODCZYT 0x2A27 status=0 <- 31 2e 30 2e 30 2f 41 30 31 2e 30 30 30
+   103|16:05:51.747  -> ODCZYT 0x2A26
+   104|16:05:51.840  ODCZYT 0x2A26 status=0 <- 31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33
+   105|16:05:51.943  -> ODCZYT 0x2A28
+   106|16:05:52.035  ODCZYT 0x2A28 status=0 <- 31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33
+   107|16:05:52.136  -> ODCZYT 0x2A23
+   108|16:05:52.229  ODCZYT 0x2A23 status=0 <- xx xx xx xx xx xx 00 0a
+   109|16:05:52.330  -> ODCZYT 0x2A50
+   110|16:05:52.422  ODCZYT 0x2A50 status=0 <- 01 0d 00 00 00 10 01
+   111|16:05:52.523  -> ODCZYT 0x2A19
+   112|16:05:52.625  ODCZYT 0x2A19 status=0 <- 00
+   113|16:05:52.726  Info o urządzeniu:
+   114|Producent: Kaz USA, Inc  (4b 61 7a 20 55 53 41 2c 20 49 6e 63)
+   115|Model: BLE/BUA6350  (42 4c 45 2f 42 55 41 36 33 35 30)
+   116|Nr seryjny: XXXXXXXXXXX  (xx xx xx xx xx xx xx xx xx xx xx)
+   117|Hardware: 1.0.0/A01.000  (31 2e 30 2e 30 2f 41 30 31 2e 30 30 30)
+   118|Firmware: 1.0.14/A01.003  (31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33)
+   119|Software: 1.0.14/A01.003  (31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33)
+   120|System ID: xx xx xx xx xx xx 00 0a
+   121|PnP ID: 01 0d 00 00 00 10 01
+   122|Bateria: 00
+   123|Szyfrowanie wg firmware: NIE (fw ≤ 1.0.14)
+   124|16:05:53.656  -> CCCD 2DB34480 = 01 00
+   125|16:05:53.739  Deskryptor 0x2902 dla 2DB34480 zapisany status=0
+   126|16:05:53.743  -> CCCD 991DEE0F = 01 00
+   127|16:05:53.838  Deskryptor 0x2902 dla 991DEE0F zapisany status=0
+   128|16:05:53.844  -> CCCD BC305904 = 01 00
+   129|16:05:53.936  Deskryptor 0x2902 dla BC305904 zapisany status=0
+   130|16:05:53.941  -> CCCD 77AB1C51 = 01 00
+   131|16:05:54.033  Deskryptor 0x2902 dla 77AB1C51 zapisany status=0
+   132|16:05:54.038  -> CCCD FCE1BE76 = 01 00
+   133|16:05:54.130  Deskryptor 0x2902 dla FCE1BE76 zapisany status=0
+   134|16:05:54.132  Subskrypcje gotowe. Zrób pomiar na ciśnieniomierzu.
+   135|16:06:01.469  -> CCCD 991DEE0F = 01 00
+   136|16:06:01.541  Deskryptor 0x2902 dla 991DEE0F zapisany status=0
+   137|16:06:01.543  -> ODCZYT 25775D68
+   138|16:06:01.641  ODCZYT 25775D68 status=0 <- 02 3c 02 00
+   139|16:06:01.642  Liczniki: StoredCounts(numUsers=2, maxPerUser=60, userA=2, userB=0) → do pobrania dla A: 2
+   140|16:06:01.644  -> ZAPIS D4A0C8C3 -> 00 00 (2 B)
+   141|16:06:01.737  NOTIFY 991DEE0F <- 1e a9 00 68 00 01 00 ea 07 0c 03 10 03 00 48 00 00 01 00 (19 B)
+   142|16:06:01.746  DEKODOWANIE:
+   143|REKORD Z PAMIĘCI (19 B)
+   144|raw: 1e a9 00 68 00 01 00 ea 07 0c 03 10 03 00 48 00 00 01 00
+   145|[Jawnie]  ← WYBRANE
+   146|  SYS 169  DIA 104  MAP 1 MMHG  puls 72
+   147|  czas 2026-12-03T16:03  użytkownik A
+   148|  status bity [15..0]: 0000 0000 0000 0001  (bit0=1: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   149|[AES]
+   150|  SYS -0,2  DIA -116  MAP -13,9 MMHG  puls -5390000
+   151|  czas -  użytkownik ?50
+   152|  status bity [15..0]: 0000 0000 0000 0001  (bit0=1: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   153|16:06:01.740  ZAPIS OK? D4A0C8C3 status=0
+   154|16:06:01.847  -> ZAPIS D4A0C8C3 -> 00 01 (2 B)
+   155|16:06:01.929  ZAPIS OK? D4A0C8C3 status=0
+   156|16:06:01.931  NOTIFY 991DEE0F <- 1e a6 00 64 00 00 00 ea 07 0c 03 10 05 00 49 00 00 00 00 (19 B)
+   157|16:06:01.932  DEKODOWANIE:
+   158|REKORD Z PAMIĘCI (19 B)
+   159|raw: 1e a6 00 64 00 00 00 ea 07 0c 03 10 05 00 49 00 00 00 00
+   160|[Jawnie]  ← WYBRANE
+   161|  SYS 166  DIA 100  MAP 0 MMHG  puls 73
+   162|  czas 2026-12-03T16:05  użytkownik A
+   163|  status bity [15..0]: 0000 0000 0000 0000  (bit0=0: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   164|[AES]
+   165|  SYS 2  DIA -102,7  MAP 1,6 MMHG  puls -0,2
+   166|  czas - (ZEGAR NIEUSTAWIONY)  użytkownik ?211
+   167|  status bity [15..0]: 0000 0000 0000 0000  (bit0=0: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   168|16:06:02.033  Pobrano 2 z 2 rekordów (A). Pamięć NIE została skasowana.
+   169|16:06:11.979  GATT stan: status=19 newState=DISCONNECTED
+   170|
+   171|=== Drzewo GATT ===
+   172|USŁUGA 00001800-0000-1000-8000-00805f9b34fb  
+   173|  CHAR 00002a00-0000-1000-8000-00805f9b34fb  
+   174|       właściwości: read
+   175|  CHAR 00002a01-0000-1000-8000-00805f9b34fb  
+   176|       właściwości: read
+   177|  CHAR 00002a02-0000-1000-8000-00805f9b34fb  
+   178|       właściwości: read
+   179|  CHAR 00002a03-0000-1000-8000-00805f9b34fb  
+   180|       właściwości: write
+   181|  CHAR 00002a04-0000-1000-8000-00805f9b34fb  
+   182|       właściwości: read
+   183|USŁUGA 00001801-0000-1000-8000-00805f9b34fb  
+   184|  CHAR 00002a05-0000-1000-8000-00805f9b34fb  
+   185|       właściwości: indicate
+   186|       desc 00002902-0000-1000-8000-00805f9b34fb
+   187|USŁUGA 0000180f-0000-1000-8000-00805f9b34fb  [bateria]
+   188|  CHAR 00002a19-0000-1000-8000-00805f9b34fb  [bateria 0x80/81/82]
+   189|       właściwości: read, notify
+   190|       desc 00002902-0000-1000-8000-00805f9b34fb
+   191|       desc 00002908-0000-1000-8000-00805f9b34fb
+   192|       desc 00002904-0000-1000-8000-00805f9b34fb
+   193|USŁUGA f000ffc0-0451-4000-b000-000000000000  
+   194|  CHAR f000ffc1-0451-4000-b000-000000000000  
+   195|       właściwości: write-no-resp, write, notify  [ZAPIS ZABLOKOWANY]
+   196|       desc 00002902-0000-1000-8000-00805f9b34fb
+   197|       desc 00002901-0000-1000-8000-00805f9b34fb
+   198|  CHAR f000ffc2-0451-4000-b000-000000000000  
+   199|       właściwości: write-no-resp, write, notify  [ZAPIS ZABLOKOWANY]
+   200|       desc 00002902-0000-1000-8000-00805f9b34fb
+   201|       desc 00002901-0000-1000-8000-00805f9b34fb
+   202|USŁUGA 0000180a-0000-1000-8000-00805f9b34fb  [Device Information]
+   203|  CHAR 00002a23-0000-1000-8000-00805f9b34fb  
+   204|       właściwości: read
+   205|  CHAR 00002a24-0000-1000-8000-00805f9b34fb  [model]
+   206|       właściwości: read
+   207|  CHAR 00002a25-0000-1000-8000-00805f9b34fb  
+   208|       właściwości: read
+   209|  CHAR 00002a26-0000-1000-8000-00805f9b34fb  [firmware]
+   210|       właściwości: read
+   211|  CHAR 00002a27-0000-1000-8000-00805f9b34fb  
+   212|       właściwości: read
+   213|  CHAR 00002a28-0000-1000-8000-00805f9b34fb  
+   214|       właściwości: read
+   215|  CHAR 00002a29-0000-1000-8000-00805f9b34fb  
+   216|       właściwości: read
+   217|  CHAR 00002a2a-0000-1000-8000-00805f9b34fb  
+   218|       właściwości: read
+   219|  CHAR 00002a50-0000-1000-8000-00805f9b34fb  
+   220|       właściwości: read
+   221|USŁUGA 56484aae-a8eb-4a97-ac19-a8ea6373e05a  [Braun: usługa pomiaru]
+   222|  CHAR 2db34480-bce5-4bb7-9f56-55bd202317c5  [pomiar na żywo]
+   223|       właściwości: notify
+   224|       desc 00002902-0000-1000-8000-00805f9b34fb
+   225|  CHAR 77ab1c51-2f6b-4a7b-81af-5e301984bf13  [ciśnienie w mankiecie?]
+   226|       właściwości: notify
+   227|       desc 00002902-0000-1000-8000-00805f9b34fb
+   228|  CHAR c3a2ed78-b3f1-4086-ab3b-bf3c5685a745  [feature]
+   229|       właściwości: read
+   230|USŁUGA bb647f01-d352-48de-9015-d055b1355d7b  [Braun/Kaz: sterowanie]
+   231|  CHAR bc305904-03cd-4858-8ae0-b184f2a52898  [kod błędu]
+   232|       właściwości: read, notify
+   233|       desc 00002902-0000-1000-8000-00805f9b34fb
+   234|  CHAR 53ebc2ce-344c-4c5d-9d65-4740aa4660cd  [sterowanie pomiarem]
+   235|       właściwości: write
+   236|  CHAR 6114ac81-2a71-4acc-ada5-555b63e8c5e1  [zegar]
+   237|       właściwości: read, write
+   238|  CHAR fce1be76-a487-4331-96b0-53c8097e306c  [imię użytkownika]
+   239|       właściwości: write, notify
+   240|       desc 00002902-0000-1000-8000-00805f9b34fb
+   241|  CHAR 598040af-4de1-45f2-853f-9aba929fcfd2  [RESET FABRYCZNY - zablokowane]
+   242|       właściwości: write  [ZAPIS ZABLOKOWANY]
+   243|  CHAR deffe5de-90b2-4d5c-9888-76bdaa950c78  [parowanie aplikacji]
+   244|       właściwości: write
+   245|  CHAR 25775d68-eb3f-4ee5-961a-5312516cb0ca  [liczniki pamięci]
+   246|       właściwości: read
+   247|  CHAR 991dee0f-75c1-4c7c-93ed-78fef7f8e6db  [rekord z pamięci]
+   248|       właściwości: notify
+   249|       desc 00002902-0000-1000-8000-00805f9b34fb
+   250|  CHAR d4a0c8c3-6387-4aca-bfab-21ac412e5be8  [żądanie rekordu]
+   251|       właściwości: write
+   252|  CHAR 2df251d7-b858-450c-9779-32745e5e4727  [KASOWANIE rekordów]
+   253|       właściwości: write
+   254|
+   255|=== Informacje o urządzeniu ===
+   256|Producent: Kaz USA, Inc  (4b 61 7a 20 55 53 41 2c 20 49 6e 63)
+   257|Model: BLE/BUA6350  (42 4c 45 2f 42 55 41 36 33 35 30)
+   258|Nr seryjny: XXXXXXXXXXX  (xx xx xx xx xx xx xx xx xx xx xx)
+   259|Hardware: 1.0.0/A01.000  (31 2e 30 2e 30 2f 41 30 31 2e 30 30 30)
+   260|Firmware: 1.0.14/A01.003  (31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33)
+   261|Software: 1.0.14/A01.003  (31 2e 30 2e 31 34 2f 41 30 31 2e 30 30 33)
+   262|System ID: xx xx xx xx xx xx 00 0a
+   263|PnP ID: 01 0d 00 00 00 10 01
+   264|Bateria: 00
+   265|Szyfrowanie wg firmware: NIE (fw ≤ 1.0.14)
+   266|=== Zdekodowane pakiety ===
+   267|16:06:01.932
+   268|REKORD Z PAMIĘCI (19 B)
+   269|raw: 1e a6 00 64 00 00 00 ea 07 0c 03 10 05 00 49 00 00 00 00
+   270|[Jawnie]  ← WYBRANE
+   271|  SYS 166  DIA 100  MAP 0 MMHG  puls 73
+   272|  czas 2026-12-03T16:05  użytkownik A
+   273|  status bity [15..0]: 0000 0000 0000 0000  (bit0=0: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   274|[AES]
+   275|  SYS 2  DIA -102,7  MAP 1,6 MMHG  puls -0,2
+   276|  czas - (ZEGAR NIEUSTAWIONY)  użytkownik ?211
+   277|  status bity [15..0]: 0000 0000 0000 0000  (bit0=0: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   278|
+   279|16:06:01.745
+   280|REKORD Z PAMIĘCI (19 B)
+   281|raw: 1e a9 00 68 00 01 00 ea 07 0c 03 10 03 00 48 00 00 01 00
+   282|[Jawnie]  ← WYBRANE
+   283|  SYS 169  DIA 104  MAP 1 MMHG  puls 72
+   284|  czas 2026-12-03T16:03  użytkownik A
+   285|  status bity [15..0]: 0000 0000 0000 0001  (bit0=1: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   286|[AES]
+   287|  SYS -0,2  DIA -116  MAP -13,9 MMHG  puls -5390000
+   288|  czas -  użytkownik ?50
+   289|  status bity [15..0]: 0000 0000 0000 0001  (bit0=1: apka Braun='arytmia', standard='ruch'; bit2=0: standard='nieregularny puls')
+   290|
+   291|

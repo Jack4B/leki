@@ -1,6 +1,6 @@
 # Asystent leków
 
-Wersja **0.17 (preview)**. Natywna aplikacja na Androida (Kotlin, Jetpack Compose), bez internetu, kont i analityki.
+Wersja **0.18 (preview)**. Natywna aplikacja na Androida (Kotlin, Jetpack Compose), bez internetu, kont i analityki.
 
 Dziennik **leków, ciśnienia, wyników badań, EKG z zegarka i (opcjonalnie) cyklu** dla jednej lub kilku osób. Dane zostają **tylko na telefonie**: w manifeście nie ma uprawnienia INTERNET (sprawdza to CI), a kopie zapasowe są plikami, które zapisujesz sam, najlepiej zaszyfrowanymi hasłem. Aplikacja zapisuje i porządkuje to, co wpiszesz, oznacza wartości poza zakresem i przygotowuje raport dla lekarza. **Nie stawia diagnoz, nie leczy i nie zastępuje lekarza.**
 
@@ -11,31 +11,37 @@ Aplikacja startuje **pusta**: nie ma w niej żadnych leków, danych ani imienia.
 | Obszar | Do czego służy | Jak liczy / co oznacza |
 |---|---|---|
 | **Leki** | plan dnia z porami, odhaczanie z godziną, pominięcia z powodem, zapas, przypomnienia | zapas liczony z odhaczonych dawek i planu (ostrzeżenie przy ≤7 dniach), zgodność z planem w raporcie, przypomnienia alarmami (także po restarcie) |
-| **Ciśnienie** | pomiary z tętnem i porą, wykres 7 dni – rok, średnie, historia | progi „podwyższone” 135/85 i „niskie” 90/60 (zmienisz w Ustawieniach); stałe ostrzeżenie od **180/110** i dla bardzo niskiego z wskazówką, kiedy dzwonić pod 112 |
+| **Ciśnienie** | pomiary ręczne i **synchronizacja Bluetooth z ciśnieniomierza Braun ExactFit 5 Connect (BUA6350)**, wykres 7 dni – rok, średnie, powiązanie z dawkami leków (±60 min), historia | progi „podwyższone” 135/85 i „niskie” 90/60 (zmienisz w Ustawieniach); stałe ostrzeżenie od **180/110** i dla bardzo niskiego z wskazówką, kiedy dzwonić pod 112; sygnalizacja nieregularnego rytmu z urządzenia (nie diagnoza) |
 | **Badania** | wyniki z zakresami odniesienia, wykresy, mapa, porównanie dni, skan zdjęcia lub PDF (OCR na telefonie) | flaga „poza zakresem” według zakresu z wyniku lub parametru; zmiana „istotna” od 10% zakresu, tendencja od 3 wyników; odczyt OCR zawsze do sprawdzenia |
 | **EKG z zegarka** | odczyt wydruku PDF/obrazu (25 mm/s, 10 mm/mV), tętno, odstępy RR, trend | wykrywanie załamków R, tętno, RMSSD/SDNN/pNN50, wskazówki o nieregularności, przerwach i przedwczesnych uderzeniach; **bez oceny QT i ST**; zapis słabej jakości nie jest oceniany |
 | **Raport** | PDF dla lekarza, tekst dla AI, „Przygotuj na wizytę” | sekcje do wyboru, ukryte moduły nie wchodzą do raportu; wpisy intymne tylko na życzenie |
 | **Cykl** (opcjonalny) | dziennik cyklu, kalendarz, prognoza, wykresy, raport | okno płodne z prawdopodobieństwa (Wilcox 1995) i metody kalendarzowej od 6 cykli (najkrótszy − 18 do najdłuższy − 11); FIGO 2018 (24–38 dni, ≤8 dni krwawienia, regularność wg wieku), STRAW+10, pasma wieku do 50+ i tryby prognoz; **nie jest antykoncepcją** |
 | **Kilka osób** | do 8 osób, osobne dane, wspólny motyw i blokada | kopia całości lub wybranych osób, dopisywanie z pliku, moduły do ukrycia per osoba |
 
-**Prywatność i bezpieczeństwo:** blokada biometryczna (opcjonalna), kopie szyfrowane (PBKDF2-HMAC-SHA256 600 000 iteracji, AES-GCM), brak kopii do chmury Google, moduł Cykl w WebView bez sieci. Szczegóły: sekcja „Prywatność”.
+**Prywatność i bezpieczeństwo:** blokada biometryczna (opcjonalna), kopie szyfrowane (PBKDF2-HMAC-SHA256 600 000 iteracji, AES-GCM), brak kopii do chmury Google, moduł Cykl w WebView bez sieci, lokalny Bluetooth bez internetu i z twardą blokadą zapisów serwisowych/kasujących. Szczegóły: sekcja „Prywatność”.
 
-## Zrzuty ekranów (puste ekrany)
+## Zrzuty ekranów
 
-Zrzuty pochodzą z automatycznych testów renderowania (wydanie [zrzuty-ekranow](https://github.com/Jack4B/leki/releases/tag/zrzuty-ekranow), odświeżane przy każdym buildzie) i pokazują aplikację bez żadnych danych.
+Zrzuty pochodzą z automatycznych testów renderowania (wydanie [zrzuty-ekranow](https://github.com/Jack4B/leki/releases/tag/zrzuty-ekranow), odświeżane przy każdym buildzie). Pierwsze dwa wiersze pokazują pustą aplikację, trzeci — nowy motyw **Kobalt i Łupek** (jasny i ciemny) oraz ekran Ciśnienia z kartą ciśnieniomierza Braun na **zmyślonych danych testowych**.
 
 <table>
 <tr>
-<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_lekiPuste_leki-puste-1.png" width="190" alt="Leki"><br><sub>Leki</sub></td>
-<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_cisnieniePuste_cisnienie-puste-1.png" width="190" alt="Ciśnienie"><br><sub>Ciśnienie</sub></td>
-<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_badaniaPuste_badania-puste-1.png" width="190" alt="Badania"><br><sub>Badania</sub></td>
-<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_raportPuste_raport-puste-1.png" width="190" alt="Raport"><br><sub>Raport</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_lekiPuste_leki-puste-1.png" width="190" alt="Leki"><br><sub>Leki (puste)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_cisnieniePuste_cisnienie-puste-1.png" width="190" alt="Ciśnienie"><br><sub>Ciśnienie (puste)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_badaniaPuste_badania-puste-1.png" width="190" alt="Badania"><br><sub>Badania (puste)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_raportPuste_raport-puste-1.png" width="190" alt="Raport"><br><sub>Raport (puste)</sub></td>
 </tr>
 <tr>
 <td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_ustawieniaPuste_ustawienia-puste-1.png" width="190" alt="Ustawienia"><br><sub>Ustawienia</sub></td>
 <td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_ustawieniaModulyPuste_ustawienia-moduly-puste-1.png" width="190" alt="Moduły aplikacji"><br><sub>Moduły aplikacji</sub></td>
 <td align="center"><img src="docs/zrzuty/cykl-dzis-puste-jasny.png" width="190" alt="Cykl, jasny"><br><sub>Cykl (jasny)</sub></td>
 <td align="center"><img src="docs/zrzuty/cykl-dzis-puste-ciemny.png" width="190" alt="Cykl, ciemny"><br><sub>Cykl (ciemny)</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_cisnienieBraun_cisnienie-braun-1.png" width="190" alt="Ciśnienie z Braunem, jasny"><br><sub>Ciśnienie + Braun (jasny)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_cisnienieBraunCiemny_cisnienie-braun-ciemny-1.png" width="190" alt="Ciśnienie z Braunem, ciemny"><br><sub>Ciśnienie + Braun (ciemny)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_lekiCiemny_leki-ciemny-1.png" width="190" alt="Leki, motyw ciemny"><br><sub>Leki (ciemny)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_ustawieniaOgolne_ustawienia-ogolne-2.png" width="190" alt="Motyw Systemowy / Jasny / Ciemny"><br><sub>Motyw Systemowy / Jasny / Ciemny</sub></td>
 </tr>
 </table>
 
@@ -54,19 +60,20 @@ Pliki generuje test `SampleDataTest` (zmiana generatora wymaga odtworzenia plik�
 
 ## Funkcje
 
-- **Leki:** plan dnia z kołem postępu i porami (śniadanie, obiad…), odhaczanie pojedynczych dawek lub całej pory jednym dotknięciem („Weź porę” z opcją „Cofnij”), pomijanie dawek z powodem, zmiany dawkowania w czasie z zachowaniem historii, szybkie presety dni tygodnia w edytorze, zamiana leku na inny, stoper po dawce, ergonomiczny licznik wody (`−`/`+1`), notatka dnia.
-- **Ciśnienie:** widok z ostatnim pomiarem, podsumowaniem okresu i **przewijanym wykresem w czasie** (7, 30, 90 dni, rok lub wszystko) od razu na pierwszym planie, rozwijany formularz pomiaru z podglądem progu na żywo i opcjonalnym uśrednianiem 2 pomiarów, **edycja zapisanych pomiarów**, średnie Rano/Wieczór, oznaczenia progów ustawianych przez użytkownika, historia podzielona na dni, tygodnie i miesiące (tak samo lista EKG). Szczegóły niżej.
+- **Wygląd i czytelność:** paleta **Kobalt i Łupek** (wysoki kontrast WCAG AA w obu motywach, tekst podstawowy 16 sp, etykiety przycisków ≥13 sp), wybór motywu **Systemowy / Jasny / Ciemny** (Ustawienia → Ogólne), układ dostosowany do wąskich ekranów (320 dp) i powiększonej czcionki (130%).
+- **Leki:** plan dnia z kołem postępu i porami (śniadanie, obiad…), odhaczanie pojedynczych dawek lub całej pory jednym dotknięciem („Weź porę” z opcją „Cofnij”), pomijanie dawek z powodem, zmiany dawkowania w czasie z zachowaniem historii, oznaczenie **„Lek na ciśnienie”** w edytorze, szybkie presety dni tygodnia, zamiana leku na inny, stoper po dawce, ergonomiczny licznik wody (`−`/`+1`), notatka dnia.
+- **Ciśnienie:** widok z ostatnim pomiarem, **paskiem synchronizacji Bluetooth dla ciśnieniomierza Braun ExactFit 5 Connect (BUA6350)**, podsumowaniem okresu i **przewijanym wykresem w czasie** (7, 30, 90 dni, rok lub wszystko) od razu na pierwszym planie, rozwijany formularz pomiaru z podglądem progu na żywo i opcjonalnym uśrednianiem 2 pomiarów, **edycja zapisanych pomiarów**, **powiązanie pomiaru z dawkami leków (±60 min)**, średnie Rano/Wieczór, oznaczenia progów ustawianych przez użytkownika, historia podzielona na dni, tygodnie i miesiące (tak samo lista EKG). Szczegóły niżej.
 - **Badania:** dziennik wyników z zakresami odniesienia (parametru albo własnym z danego badania) i **wizualnymi paskami zakresu normy**, **wyszukiwarka parametrów**, wykresy, przegląd z poprzednim wynikiem, zmianą i tendencją, **mapa wyników** (wszystkie dni badań w jednej tabeli), porównanie dni, widok według parametrów (grupami, alfabetycznie albo od ostatnio badanych, stan na wybrany dzień oraz **porównanie wyników z kilku dni** w tabeli) i dat (dzielony na dni, tygodnie i miesiące), kontrole z polem na wynik (kontrola przestaje czekać na wpis, gdy wynik tego parametru z tego samego dnia wczytasz z pliku lub zdjęcia albo wpiszesz w Badaniach; bez dubli), import wyników z pliku JSON, **dodawanie wyników ze zdjęcia lub PDF (OCR)** oraz **analiza EKG z zegarka** (wydruk PDF). **Badania opisowe i obrazowe** (zakładka Opisowe): USG, tomografia, rezonans i inne z opisem, wnioskami i zdjęciami, wybierane do raportów (szczegóły niżej).
 - **Raport dla lekarza:** wybór okresu i sekcji, podgląd, druk lub zapis do PDF z menu Androida. Wydruk jest ułożony tak, żeby nie było luk ani pojedynczych wierszy na stronie: nagłówki trzymają się z treścią, długie tabele dzielą się na równe grupy wierszy z powtarzanym nagłówkiem, a wykresy, blok wyniku badania i zapis EKG nie są rozrywane między strony; wykres ciśnienia ma progi wyróżnione na osi, czerwone punkty na progu lub powyżej (osobno skurczowe i rozkurczowe), zaznaczone przerwy w pomiarach i szerokość strony w każdym okresie. Do raportu można dołączyć **odpowiedź AI** (wklejoną albo wczytaną z pliku Markdown) jako uzupełnienie.
 - **Raport dla AI:** gotowy tekst (Markdown) z poleceniem i danymi z aplikacji, do wklejenia w dowolny model AI. Szczegóły niżej.
 - **Przypomnienia o dawkach:** powiadomienia o porach z planu, także przy zamkniętej aplikacji i po restarcie telefonu.
 - **Ręczne poprawianie odczytu OCR:** w edytorze leku rozpoznane wiersze wstawiasz dotknięciem do pola Nazwa, Substancja lub Wskazówka (wybranego przełącznikiem albo ostatnio dotkniętego), a „Zaznacz na zdjęciu” pozwala dotknąć napisu lub narysować prostokąt, który jest odczytywany jeszcze raz z powiększeniem. Przy wynikach badań ze zdjęcia, gdy odczyt nic nie znalazł, jest „Zaznacz tabelę na zdjęciu”. Zdjęcia (leki i wyniki) są czytane dwa razy (oryginał i wzmocniony kontrast), a lepszy wynik wygrywa.
 - **Dodawanie leku ze zdjęcia opakowania** (Ustawienia → Leki → „Ze zdjęcia”): nazwa, moc, substancja czynna, jednostka i liczba sztuk w opakowaniu (od razu zapas) odczytywane na telefonie z tekstu na opakowaniu; wynik to propozycja w edytorze leku do sprawdzenia, a dawkowanie ustawiasz sam. Bez bazy leków i bez internetu, więc aplikacja niczego nie dopowiada.
-- **Zapas leków:** w edycji leku wpisujesz, ile zostało w opakowaniu; aplikacja odlicza odhaczone dawki, pokazuje przy leku „zostało N, starczy na około M dni”, ostrzega bannerem i powiadomieniem, gdy zapasu starczy na kilka dni (próg w Ustawieniach → Przypomnienia, domyślnie 7). Stan zapasów widać na liście leków w Ustawienia → Leki (nazwa, stan i pasek: zielony, pomarańczowy poniżej progu ostrzeżenia, czerwony przy krytycznie małym zapasie; dotknięcie leku otwiera uzupełnianie), a ekran Leki ma odnośnik „Sprawdź zapasy leków” i ostrzeżenie, gdy coś się kończy. Liczba w edycji oznacza stan „teraz”: dawki odhaczone dziś są już w niej uwzględnione.
+- **Zapas leków:** w edycji leku wpisujesz, ile zostało w opakowaniu; aplikacja odlicza odhaczone dawki, pokazuje przy leku „zostało N, starczy na około M dni”, ostrzega bannerem i powiadomieniem, gdy zapasu starczy na kilka dni (próg w Ustawieniach → Przypomnienia, domyślnie 7). Stan zapasów widać na liście leków w Ustawienia → Leki (nazwa, stan i pasek: niebieski gdy wystarcza, pomarańczowy poniżej progu ostrzeżenia, czerwony przy krytycznie małym zapasie; dotknięcie leku otwiera uzupełnianie), a ekran Leki ma odnośnik „Sprawdź zapasy leków” i ostrzeżenie, gdy coś się kończy. Liczba w edycji oznacza stan „teraz”: dawki odhaczone dziś są już w niej uwzględnione.
 - **Przypomnienie o kopii zapasowej:** powiadomienie, gdy ostatnia kopia jest starsza niż 30 dni (próg do zmiany lub wyłączenia). Działa niezależnie od przypomnień o dawkach.
 - **Blokada aplikacji:** odcisk palca, twarz albo blokada ekranu telefonu (system pyta o PIN, wzór lub hasło; aplikacja ich nie widzi). Ustawienia → Blokada aplikacji: włączenie wymaga potwierdzenia, można wybrać opóźnienie (zaraz, 30 s, 5 min) i opcjonalnie ukryć aplikację w ostatnich aplikacjach oraz zablokować zrzuty ekranu. Ustawienia blokady są tylko na tym telefonie i **nie trafiają do kopii zapasowej**.
-- **Eksport CSV** do arkusza (Ustawienia → Kopie zapasowe i dane): ciśnienie, wyniki badań, dawki z ostatnich 90 dni, podsumowanie EKG. Format polski: separator średnik, przecinek dziesiętny, UTF-8 z BOM; tekst zaczynający się od `=`, `+`, `-`, `@` dostaje apostrof (ochrona przed wykonaniem jako formuły).
-- **Szybsza obsługa:** przyciski **„Wzięte” i „Odłóż o 15 min” w powiadomieniu** o dawkach, **„Cofnij”** po usunięciu pojedynczej pozycji (pomiar, EKG, wynik, analiza, kontrola), **„Przygotuj na wizytę”** w raporcie, **udostępnianie odpowiedzi AI do aplikacji** („Udostępnij → Asystent leków”, „Otwórz w” dla .md) oraz **automatyczna kopia do wybranego folderu** (opcjonalnie szyfrowana hasłem).
+- **Eksport CSV** do arkusza (Ustawienia → Kopie zapasowe i dane): ciśnienie (z kolumnami **Źródło** i **Status urządzenia**), wyniki badań, dawki z ostatnich 90 dni, podsumowanie EKG. Format polski: separator średnik, przecinek dziesiętny, UTF-8 z BOM; tekst zaczynający się od `=`, `+`, `-`, `@` dostaje apostrof (ochrona przed wykonaniem jako formuły).
+- **Szybsza obsługa:** przyciski **„Wzięte” i „Odłóż o 15 min” w powiadomieniu** o dawkach, **„Cofnij”** po usunięciu pojedynczej pozycji (pomiar, EKG, wynik, analiza, kontrola) oraz po imporcie pomiarów z ciśnieniomierza, **„Przygotuj na wizytę”** w raporcie, **udostępnianie odpowiedzi AI do aplikacji** („Udostępnij → Asystent leków”, „Otwórz w” dla .md) oraz **automatyczna kopia do wybranego folderu** (opcjonalnie szyfrowana hasłem).
 - **Szybkie dodanie pomiaru ciśnienia:** skrót na ikonie aplikacji (przytrzymaj ikonę) oraz widżet na ekran główny; oba otwierają ekran dodawania pomiaru. Widżet pokazuje tylko, kiedy był ostatni pomiar (bez wartości, bo ekran główny widzą też inni).
 - **Trend tętna z zapisów EKG** nad listą zapisów (od dwóch zapisów; zakres 30 dni, 90 dni, rok lub wszystko, przewijany w bok jak wykres ciśnienia) i **czerwone punkty na wykresie ciśnienia** dla pomiarów na progu podwyższonego ciśnienia lub powyżej.
 - **Kopie zapasowe:** plik JSON albo plik zaszyfrowany hasłem (AES-256-GCM, PBKDF2), zapis do pliku lub przez systemowe „Udostępnij”.
@@ -159,6 +166,22 @@ Wykres ma stałą skalę czasu, więc przy długim okresie nie zlewa się w kres
 - **Progi i oznaczenia:** przerywane linie to progi podwyższonego ciśnienia z Ustawień, a ich wartości (np. 135 i 85) są wyróżnione na osi. Czerwony jest **pomiar na progu lub powyżej**, osobno dla skurczowego (pełny punkt) i rozkurczowego (czerwona obwódka), więc widać, która wartość przekroczyła próg. Legenda nad wykresem ma te same znaczniki.
 - **Przerwy w pomiarach:** od 3 dni bez pomiaru (`Trend.GAP_DAYS`) linia się urywa, a przerwa jest szarym polem „brak pomiarów” (także na początku i końcu okresu), żeby wykres nie sugerował równego przebiegu w dniach bez danych. Krótsze przerwy (np. weekend) są łączone.
 - **W raporcie do druku** wykres jest cięty na segmenty o szerokości strony (ok. 58, 100 lub 156 dni zależnie od długości okresu), a pod nim jest zestawienie tygodniowe (powyżej ok. 6 miesięcy: miesięczne) ze średnimi, zakresami, tętnem i liczbą pomiarów podwyższonych i niskich. Pełna lista każdego pomiaru jest tylko w raportach do 45 dni, żeby roczny wydruk miał kilka stron, a nie kilkadziesiąt.
+
+## Ciśnieniomierz Braun ExactFit 5 Connect (Bluetooth)
+
+Zakładka **Ciśnienie** potrafi pobierać pomiary bezpośrednio z ciśnieniomierza naramiennego **Braun ExactFit 5 Connect (BUA6350)** przez lokalny Bluetooth Low Energy (BLE) — bez konta, bez internetu i **bez kasowania pamięci urządzenia**.
+
+- **Konfiguracja i synchronizacja:** dotknij **Urządzenie** w karcie „Ciśnieniomierz Bluetooth”, włącz przesyłanie na ciśnieniomierzu i wybierz znalezione urządzenie (skan trwa do 60 s). Synchronizacja nie wymaga parowania kodem ani bondingu w systemie Android; w razie rozłączenia GATT (status 19) ponawia próbę do 3 razy. Podczas pobierania działa usługa pierwszoplanowa (`connectedDevice`) z prywatnym powiadomieniem bez wartości ciśnienia ani adresu MAC oraz przyciskiem „Anuluj”.
+- **Podgląd przed zapisem i deduplikacja:** przed dopisaniem do dziennika aplikacja pokazuje listę pobranych pomiarów z polami wyboru. Wcześniej zaimportowane pomiary są rozpoznawane po niezmiennym kluczu urządzenia (`originKey`) i odznaczone domyślnie (także jeśli wcześniej poprawiono notatkę lub porę pomiaru). Po zapisie dostępny jest przycisk „Cofnij”.
+- **Dwie pamięci urządzenia (A i B):** w arkuszu „Urządzenie” można przypisać slot A i slot B do wybranych osób w aplikacji. Slot B ma domyślne ustawienie **„Pytaj przy synchronizacji”**, aby pomiary drugiej osoby nie dopisywały się po cichu do niewłaściwego profilu.
+- **Powiązanie z dawkami leków:** przy ostatnim pomiarze i na liście pomiarów aplikacja pokazuje odhaczone dawki z okna **±60 min** (leki oznaczone w edytorze jako **„Lek na ciśnienie”** mają pierwszeństwo).
+- **Nieregularny rytm serca i raporty:** bit 0 statusu urządzenia jest zapisywany jako sygnalizacja nieregularnego rytmu z etykietą **„wykryto nieregularny rytm serca (sygnalizacja urządzenia, nie diagnoza)”** i trafia do listy pomiarów, raportu PDF oraz tekstu dla AI. Eksport CSV zawiera dodatkowe kolumny **Źródło** i **Status urządzenia** (`0xXXXX`). Bajty 5–6 rekordu urządzenia nie są wyświetlane ani raportowane jako ciśnienie średnie (MAP), a surowe bajty (`rawHex`) nigdy nie trafiają do raportów.
+- **Bezpieczeństwo sprzętowe (`WriteBlocklist`):** aplikacja ma twardą blokadę zapisu do niebezpiecznych charakterystyk GATT — nigdy nie wysyła poleceń resetu fabrycznego, aktualizacji firmware (TI OAD / OTA), kasowania pamięci urządzenia ani zdalnego uruchamiania pomiaru.
+- **Uwaga o aplikacji Braun Healthy Heart:** oficjalna aplikacja producenta kasuje pamięć ciśnieniomierza po pobraniu i może zajmować jego połączenie Bluetooth. Jeśli chcesz synchronizować pomiary tutaj, nie uruchamiaj w tym samym czasie Healthy Heart.
+- **Uprawnienia Bluetooth:**
+  - **Android 12 i nowszy (API 31+):** wymagane są wyłącznie uprawnienia urządzeń w pobliżu (`BLUETOOTH_SCAN` z flagą `neverForLocation` oraz `BLUETOOTH_CONNECT`), bez dostępu do lokalizacji.
+  - **Android 8–11 (API 26–30):** system Android wymaga do skanowania BLE uprawnienia lokalizacji (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`) oraz włączonej usługi lokalizacji w systemie (aplikacja nie odczytuje ani nie zapisuje położenia GPS).
+  - Aplikacja nadal nie ma uprawnienia `INTERNET` — cała komunikacja odbywa się wyłącznie lokalnie między telefonem a ciśnieniomierzem.
 
 ## Kilka osób w jednej aplikacji
 
@@ -312,14 +335,14 @@ Dziś dystrybucja jest prywatna: GitHub Releases i Obtainium (opis wyżej). Do p
 
 ```
 core/          logika bez zależności od Androida (Kotlin/JVM): model danych, harmonogram, statystyki,
-               raporty (lekarz, AI), kopie zapasowe i szyfrowanie, analiza EKG (odtworzenie przebiegu z obrazu, wykrywanie uderzeń, odstępy RR), geometria wykresów (w tym przewijany wykres ciśnienia), czyszczenie Markdown i LaTeX z odpowiedzi AI, przypomnienia,
+               raporty (lekarz, AI), kopie zapasowe i szyfrowanie, analiza EKG (odtworzenie przebiegu z obrazu, wykrywanie uderzeń, odstępy RR), geometria wykresów (w tym przewijany wykres ciśnienia), parser i import BLE Braun BUA6350 z WriteBlocklist (BpBle, BpImport, BpMedLink), czyszczenie Markdown i LaTeX z odpowiedzi AI, przypomnienia,
                odczyt wyników z tekstu OCR (LabScan)
 przyklady/     zmyślone dane przykładowe do wczytania w aplikacji (generuje je test SampleDataTest)
 docs/zrzuty/   zrzuty modułu Cykl (pusty ekran) do README
 docs/          plany (np. plan-szyfrowanie.md)
-core/src/test  testy jednostkowe (w tym rozpoznawanie wyników badań) i dane wzorcowe z poprzedniej wersji (fixtures)
+core/src/test  testy jednostkowe (w tym rozpoznawanie wyników badań, parser BLE Braun i deduplikacja) i dane wzorcowe z poprzedniej wersji (fixtures)
 app/           aplikacja na Androida (Jetpack Compose): ekrany, magazyn danych, alarmy, druk, udostępnianie,
-               ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), BpWidget.kt (widżet)
+               bp/ (skaner BLE, sesja GATT z WriteBlocklist, BpSyncService FGS), ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), BpWidget.kt (widżet)
 app/src/test   zrzuty ekranów głównych widoków (Paparazzi, render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”
 cykl/          moduł „Cykl” (źródła TypeScript, testy, bundler): jedna strona HTML wbudowana w aplikację (app/src/main/assets/cykl)
 assets/        źródłowe rysunki ikony (SVG)
@@ -337,7 +360,7 @@ Lista składników dołączonych do aplikacji, ich licencje i noty praw autorski
 
 - Blokada aplikacji (opcjonalna) zasłania dane po wyjściu z aplikacji, ale **nie szyfruje pliku danych**: chroni przed osobą z odblokowanym telefonem, nie przed analizą urządzenia. Kopie zapasowe szyfruj hasłem.
 - Dane trafiają wyłącznie do pamięci aplikacji. Kopia zapasowa Androida do chmury Google i przenoszenie między telefonami są wyłączone.
-- Aplikacja nie ma uprawnienia INTERNET.
+- Aplikacja nie ma uprawnienia INTERNET. Bluetooth służy wyłącznie do lokalnego odczytu ciśnieniomierza Braun, a adres MAC i nazwa urządzenia są trzymane lokalnie poza kopią JSON i nie trafiają do logów ani powiadomień.
 - Kopię do chmury (Dysk Google, Filen) rób w formie zaszyfrowanej. Hasła nie da się odzyskać.
 - Moduł Cykl działa w WebView bez dostępu do sieci i przechowuje dane tylko w pamięci aplikacji; nie jest szyfrowany w pliku danych (tak jak reszta), więc zaszyfrowana kopia obejmuje także dziennik cyklu.
 - Repozytorium nie zawiera żadnych danych osobowych ani zdrowotnych. Dziennik cyklu to dane zdrowotne (także osoby trzeciej): pliki z prawdziwym dziennikiem wczytuj tylko w aplikacji na telefonie, nigdy nie dodawaj ich do repozytorium, testów ani przykładów.
@@ -354,6 +377,8 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 
 ### Do sprawdzenia na telefonie (testy)
 
+- [ ] **Ciśnieniomierz Braun BUA6350 (BLE i FGS, 0.18.0):** skanowanie (60 s) i wybór urządzenia w arkuszu „Urządzenie”, pobranie pamięci A (bez kasowania) i podgląd przed zapisem z polami wyboru, etykieta źródła „Braun” i nieregularnego rytmu serca (bit 0 = „wykryto nieregularny rytm serca (sygnalizacja urządzenia, nie diagnoza)”), druga synchronizacja bez nowych pomiarów (same duplikaty odznaczone), ręczna edycja pomiaru z Brauna i ponowna synchronizacja (brak dubla, `originKey` zachowany), slot B (pytanie o wybór osoby, brak cichego dopisania), ponawianie po rozłączeniu GATT status 19 (do 3 prób), obsługa błędów (Bluetooth wyłączony, odmowa uprawnień, wyłączony ciśnieniomierz), Android 11 i starszy z włączoną i wyłączoną lokalizacją systemową, usługa pierwszoplanowa `connectedDevice` (powiadomienie prywatne bez wartości ciśnienia na zablokowanym ekranie, znika po zakończeniu, „Anuluj” przerywa), zachowanie na Realme/Xiaomi przy oszczędzaniu baterii.
+- [ ] **Wygląd Kobalt i Łupek i motyw Systemowy (0.18.0):** przełącznik „Systemowy / Jasny / Ciemny” w Ustawienia → Ogólne (czy podąża za motywem systemu i zapisuje się w kopii), czytelność i kontrast na wszystkich ekranach w obu motywach, nakładka `host.css` w prawdziwym WebView modułu Cykl (jasny i ciemny), układ karty ostatniego pomiaru ciśnienia przy powiększonej czcionce systemowej (≥130%).
 - [ ] **Automatyczne przycinanie zdjęć (0.16.1):** dodanie zdjęcia paska USG sfotografowanego na stole (czy zostają same kadry, czy zdjęcie jest wyprostowane i nie ma czarnych rogów), zdjęcie bez tła (strona tekstu) bez zmian, wyłączenie przełącznika, przycisk „Przytnij i wyprostuj automatycznie” w podglądzie zdjęcia i „Anuluj” cofające zmianę; pamięć przy dużych zdjęciach.
 - [ ] **Formatowanie opisu z OCR (0.16.1):** wczytanie opisu ze zdjęcia (także lekko pochylonego, przy słabszym świetle) i z PDF: akapity zamiast łamania wierszy, „Wnioski” w osobnym polu, brak nagłówka placówki i podpisu, tytuł/rodzaj/data z nagłówka; przycisk „Uporządkuj podział wierszy”; raport dla lekarza (podgląd i wydruk) z akapitami.
 - [ ] **Badania opisowe i obrazowe (0.16):** Badania → Opisowe: dodanie badania, „Wczytaj opis ze zdjęcia lub PDF” (zdjęcie wyniku i PDF; czy wiersz z PESEL znika), dodanie kilku zdjęć z galerii (miniatury, podgląd, podpis, usunięcie, komunikat o limicie), zapis, ponowne otwarcie i edycja (zmiana pól, dodanie i usunięcie zdjęcia), „Usuń” z listy i z edytora oraz „Cofnij”; Raport → „Dla lekarza” i „Dla AI”: pigułka, lista wyboru, podgląd i wydruk ze zdjęciami (czy zdjęcia nie są rozrywane), tekst dla AI bez zdjęć i bez PESEL; kopia i wczytanie na drugim telefonie ze zdjęciami; pamięć przy 8 dużych zdjęciach.
@@ -365,7 +390,7 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 - [ ] **Moduły aplikacji (0.14):** Ustawienia → Moduły aplikacji: ukrycie Ciśnienia u jednej osoby (zakładka znika tylko u niej, po zmianie osoby wraca), raport i „Przygotuj na wizytę” bez ciśnienia, widżet „Moduł ukryty”, skrót ciśnienia z komunikatem, kopia i wczytanie zachowują wybór; kalendarz Cyklu w obu motywach (okno płodne bardzo prawdopodobne/możliwe, legenda, widok dnia z procentem).
 - [ ] **Powiększony podgląd EKG:** czy dotknięcie karty nieprawidłowości zawsze ustawia wykres na zdarzeniu (przyczyny wcześniejszego przesuwania nie ustalono; wprowadzono zabezpieczenia i przycisk „Wróć do zdarzenia”).
 - [ ] **Blokada aplikacji:** włączenie, odblokowanie odciskiem i PIN-em, opóźnienia (zaraz, 30 s, 5 min), zachowanie po wyborze pliku lub zdjęcia, opcja blokady zrzutów ekranu.
-- [ ] **Zapas leków:** wpisanie liczby, odliczanie odhaczonych dawek, prognoza, kolory paska (zielony, pomarańczowy, czerwony), ostrzeżenie na ekranie Leki.
+- [ ] **Zapas leków:** wpisanie liczby, odliczanie odhaczonych dawek, prognoza, kolory paska (niebieski, pomarańczowy, czerwony), ostrzeżenie na ekranie Leki.
 - [ ] **Test powiadomień** (Ustawienia → Przypomnienia): zgoda, powiadomienie od razu i drugie po ok. 8 s także przy zablokowanym ekranie.
 - [ ] **Powiadomienia o zapasie i o kopii zapasowej** (9:00 i 10:00 w dniu, w którym stają się aktualne) oraz zgoda na powiadomienia.
 - [ ] **Widżet i skrót** „dodaj pomiar ciśnienia” (przytrzymanie ikony aplikacji, widżet z ekranu głównego).

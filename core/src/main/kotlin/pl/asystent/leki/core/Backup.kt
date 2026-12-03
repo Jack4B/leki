@@ -188,6 +188,7 @@ object Backup {
                 timerMin = intOr(o["timerMin"], 0, 0, 600), mmol = numOr(o["mmol"], 0.0, 0.0, 1000.0),
                 end = o["end"].date(), phases = phases,
                 stock = o["stock"].number()?.takeIf { it in 0.0..100000.0 }, stockDate = o["stockDate"].date(),
+                bpRelated = o["bpRelated"].bool(false),
             ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
         }
 
@@ -239,9 +240,42 @@ object Backup {
             val time = o["time"].time() ?: return@mapNotNull null
             // wartości spoza rozsądnych granic to błąd pliku (a ogromne liczby psuły wykresy i raporty)
             if (sys !in 30.0..300.0 || dia !in 20.0..200.0) return@mapNotNull null
+            val sysI = Math.round(sys).toInt()
+            val diaI = Math.round(dia).toInt()
             val pulse = o["pulse"].number()?.takeIf { it != 0.0 && it in 20.0..300.0 }?.let { Math.round(it).toInt() }
-            Bp(o["id"].str()?.takeIf { it.isNotEmpty() } ?: newId(), date, time, Math.round(sys).toInt(), Math.round(dia).toInt(), pulse,
-                o["ctx"].strOr("inne").ifEmpty { "inne" }, o["note"].strOr())
+            val source = o["source"].str()?.takeIf { it.isNotEmpty() } ?: "ręczny"
+            val map = o["map"].number()
+                ?.takeIf { BpMeasurementParser.isPlausibleMap(sysI.toDouble(), diaI.toDouble(), it) }
+                ?.let { Math.round(it).toInt() }
+                ?.takeIf { it > diaI && it < sysI }
+            val unit = o["unit"].str()?.takeIf { it.isNotEmpty() } ?: "mmHg"
+            val deviceId = o["deviceId"].strOr()
+            val deviceUser = o["deviceUser"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..1 }
+            val statusRaw = o["statusRaw"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..0xFFFF }
+            val clockNotSet = o["clockNotSet"].bool(false)
+            val zoneId = o["zoneId"].strOr()
+            val rawHex = o["rawHex"].strOr()
+            val originKey = o["originKey"].strOr()
+            Bp(
+                id = o["id"].str()?.takeIf { it.isNotEmpty() } ?: newId(),
+                date = date,
+                time = time,
+                sys = sysI,
+                dia = diaI,
+                pulse = pulse,
+                ctx = o["ctx"].strOr("inne").ifEmpty { "inne" },
+                note = o["note"].strOr(),
+                source = source,
+                map = map,
+                unit = unit,
+                deviceId = deviceId,
+                deviceUser = deviceUser,
+                statusRaw = statusRaw,
+                clockNotSet = clockNotSet,
+                zoneId = zoneId,
+                rawHex = rawHex,
+                originKey = originKey,
+            )
         }
 
         val analyses = d["analyses"].arr().orEmpty().mapNotNull { x ->
@@ -357,6 +391,7 @@ object Backup {
                     put("timerMin", m.timerMin); put("mmol", numberOrInt(m.mmol))
                     if (m.end != null) put("end", m.end.toString()) else put("end", JsonNull)
                     if (m.stock != null && m.stockDate != null) { put("stock", numberOrInt(m.stock)); put("stockDate", m.stockDate.toString()) }
+                    if (m.bpRelated) put("bpRelated", true)
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {
@@ -405,6 +440,16 @@ object Backup {
                     put("id", b.id); put("date", b.date.toString()); put("time", b.time.hhmm()); put("sys", b.sys); put("dia", b.dia)
                     if (b.pulse != null) put("pulse", b.pulse) else put("pulse", JsonNull)
                     put("ctx", b.ctx); put("note", b.note)
+                    if (b.source != "ręczny") put("source", b.source)
+                    if (b.map != null && BpMeasurementParser.isPlausibleMap(b.sys.toDouble(), b.dia.toDouble(), b.map.toDouble())) put("map", b.map)
+                    if (b.unit != "mmHg") put("unit", b.unit)
+                    if (b.deviceId.isNotEmpty()) put("deviceId", b.deviceId)
+                    if (b.deviceUser != null) put("deviceUser", b.deviceUser)
+                    if (b.statusRaw != null) put("statusRaw", b.statusRaw)
+                    if (b.clockNotSet) put("clockNotSet", true)
+                    if (b.zoneId.isNotEmpty()) put("zoneId", b.zoneId)
+                    if (b.rawHex.isNotEmpty()) put("rawHex", b.rawHex)
+                    if (b.originKey.isNotEmpty()) put("originKey", b.originKey)
                 })
             }
         }

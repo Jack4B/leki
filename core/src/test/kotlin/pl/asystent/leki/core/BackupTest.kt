@@ -102,4 +102,45 @@ class BackupTest {
         assertEquals("pomiarów", plN(5, "pomiar", "pomiary", "pomiarów")); assertEquals("pomiary", plN(22, "pomiar", "pomiary", "pomiarów"))
         assertEquals("Środa 21 października", longDay(Fixtures.today))
     }
+
+    @Test fun braunBpBackupRoundTripAndOmission() {
+        val manual = Bp("b-man", java.time.LocalDate.of(2030, 1, 15), java.time.LocalTime.of(8, 0), 120, 80, 68, "rano")
+        val braun = Bp(
+            id = "b-dev",
+            date = java.time.LocalDate.of(2030, 1, 15),
+            time = java.time.LocalTime.of(8, 10),
+            sys = 150, dia = 95, pulse = 70, ctx = "rano", note = "test",
+            source = "braun", map = null, unit = "mmHg",
+            deviceId = "AA:BB:CC:DD:EE:FF", deviceUser = 0, statusRaw = 0x0001,
+            clockNotSet = true, zoneId = "Europe/Warsaw",
+            rawHex = "1e 96 00 5f 00 01 00 ee 07 01 0f 08 0a 00 46 00 00 01 00",
+            originKey = "AA:BB:CC:DD:EE:FF|0|2030-01-15T08:10|150|95|70",
+        )
+        val s = AppState(created = java.time.LocalDate.of(2030, 1, 1), bp = listOf(manual, braun))
+        val json = Backup.export(s)
+        val root = Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+        val bpArr = (root["data"] as kotlinx.serialization.json.JsonObject)["bp"] as kotlinx.serialization.json.JsonArray
+        val manObj = bpArr[0] as kotlinx.serialization.json.JsonObject
+        val devObj = bpArr[1] as kotlinx.serialization.json.JsonObject
+
+        // Wpis ręczny nie zapisuje domyślnych pól Brauna (zgodność ze starym formatem v3)
+        assertTrue("source" !in manObj)
+        assertTrue("originKey" !in manObj)
+        assertTrue("statusRaw" !in manObj)
+        assertTrue("map" !in manObj)
+
+        // Wpis z Brauna zachowuje pola (ale nie zapisuje map=null)
+        assertEquals("braun", (devObj["source"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertTrue("map" !in devObj)
+        assertTrue("originKey" in devObj)
+
+        val back = Backup.parseState(json)
+        assertEquals(s.bp, back.bp)
+
+        // Nieplausybilne MAP (np. 1 przy 150/95) z pliku JSON jest czyszczone do null przy odczycie
+        val badMapJson = """{"v":3,"days":{},"meds":[],"slots":[],"markers":[],"bp":[{"id":"x","date":"2030-01-15","time":"08:10","sys":150,"dia":95,"map":1,"source":"braun"}]}"""
+        val parsedBad = Backup.parseState(badMapJson)
+        assertEquals(null, parsedBad.bp.single().map)
+    }
 }
+

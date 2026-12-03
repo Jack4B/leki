@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -38,9 +40,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.asystent.leki.Store
+import pl.asystent.leki.bp.BpDeviceStore
+import pl.asystent.leki.bp.BpPermissions
+import pl.asystent.leki.bp.BpSync
+import pl.asystent.leki.bp.BpSyncService
+import pl.asystent.leki.bp.GattException
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Bp
+import pl.asystent.leki.core.BpImport
 import pl.asystent.leki.core.addBp
 import pl.asystent.leki.core.Trend
 import pl.asystent.leki.core.BP_ALERT_HIGH
@@ -139,6 +148,41 @@ fun BpScreen(
         err = ""
         formOpen = true
         scope.launch { listState.animateScrollToItem(0) }
+    }
+
+    val ctx = LocalContext.current
+    var deviceSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var deviceTick by remember { mutableStateOf(0) }
+    val syncPhase by BpSyncService.phase.collectAsStateWithLifecycle()
+    val syncError by BpSyncService.lastError.collectAsStateWithLifecycle()
+    val syncOutput by BpSyncService.pendingOutput.collectAsStateWithLifecycle()
+    val savedDevice = remember(deviceTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
+    val syncing = syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error
+
+    fun startBraunSync(address: String, name: String) {
+        if (syncing) return
+        val readiness = runCatching { BpPermissions.checkReadiness(ctx, forScan = false) }.getOrDefault(BpPermissions.Readiness.NoBle)
+        if (readiness != BpPermissions.Readiness.Ready) {
+            deviceSheetOpen = true
+            return
+        }
+        BpSyncService.clearError()
+        // Preferujemy usługę pierwszoplanową connectedDevice; gdy system odrzuci start FGS, używamy fallbacku w korutynie UI.
+        if (BpSyncService.startSync(ctx, address, name)) return
+        BpSyncService.setFallbackState(phase = BpSync.Phase.Connecting(1), error = "")
+        scope.launch {
+            try {
+                val out = BpSync.syncDevice(ctx, address, name, maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES) { phase ->
+                    BpSyncService.setFallbackState(phase = phase)
+                }
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, output = out)
+                deviceTick++
+            } catch (e: GattException) {
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = BpSync.friendlyError(e))
+            } catch (_: Exception) {
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = "Synchronizacja nie powiodła się. Sprawdź, czy ciśnieniomierz jest włączony.")
+            }
+        }
     }
 
     val latest = remember(s.bp) { s.bp.maxWithOrNull(compareBy({ it.date }, { it.time })) }
@@ -262,27 +306,61 @@ fun BpScreen(
                 }
             } else if (latest != null) {
                 val latestFlag = s.settings.bpFlagText(latest)
+                val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
+                val latestHeader = "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm() +
+                    (if (latest.source == "braun") " · Braun" else "")
+                val fontScale = LocalDensity.current.fontScale
                 LekiCard {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm(),
-                                style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3),
-                            )
-                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
-                                Text("${latest.sys}/${latest.dia}", style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (latestFlag.isNotEmpty()) pal.warn else pal.ink))
-                                latest.pulse?.let { Text("♥ $it/min", style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2), modifier = Modifier.padding(bottom = 3.dp)) }
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+                        val stack = maxWidth < 330.dp || fontScale >= 1.2f
+                        @Composable
+                        fun LatestInfo(mod: Modifier) {
+                            Column(mod) {
+                                Text(latestHeader, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+                                    Text("${latest.sys}/${latest.dia}", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (latestFlag.isNotEmpty()) pal.warn else pal.ink))
+                                    latest.pulse?.let { Text("♥ $it/min", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2), modifier = Modifier.padding(bottom = 3.dp)) }
+                                }
+                                if (latestFlag.isNotEmpty()) Text(latestFlag, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                                if (latest.irregularHeartbeat) {
+                                    Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
+                                }
+                                if (latestLinked.isNotEmpty()) {
+                                    Text(
+                                        pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
+                                        style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
                             }
-                            if (latestFlag.isNotEmpty()) Text(latestFlag, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
                         }
-                        LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
+                        if (stack) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LatestInfo(Modifier.fillMaxWidth())
+                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Plus)
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LatestInfo(Modifier.weight(1f))
+                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
+                            }
+                        }
                     }
                 }
             }
+
+            BpBraunBar(
+                saved = savedDevice,
+                phase = syncPhase,
+                error = syncError,
+                onSync = {
+                    val d = savedDevice
+                    if (d == null) deviceSheetOpen = true else startBraunSync(d.address, d.name)
+                },
+                onCancel = { BpSyncService.cancelSync(ctx) },
+                onDevice = { deviceSheetOpen = true },
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
 
         item {
@@ -354,6 +432,92 @@ fun BpScreen(
             )
         }
     }
+
+    if (deviceSheetOpen) {
+        BpDeviceSheet(
+            store = store,
+            onClose = { deviceSheetOpen = false; deviceTick++ },
+            onSyncNow = { addr, name -> startBraunSync(addr, name) },
+        )
+    }
+
+    syncOutput?.let { out ->
+        BpImportPreviewSheet(
+            output = out,
+            store = store,
+            onClose = { BpSyncService.consumePendingOutput(); deviceTick++ },
+            onSaved = { added, skipped ->
+                deviceTick++
+                if (added == 0) {
+                    toast(if (skipped > 0) "Brak nowych pomiarów (pominięto duplikaty: $skipped)." else "Brak pomiarów do zapisania.")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BpBraunBar(
+    saved: BpDeviceStore.SavedDevice?,
+    phase: BpSync.Phase,
+    error: String,
+    onSync: () -> Unit,
+    onCancel: () -> Unit,
+    onDevice: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val busy = phase !is BpSync.Phase.Idle && phase !is BpSync.Phase.Done && phase !is BpSync.Phase.Error
+    val statusLine = when (phase) {
+        BpSync.Phase.Scanning -> "Szukam ciśnieniomierza…"
+        is BpSync.Phase.Connecting -> if (phase.attempt > 1) "Łączę ponownie (próba ${phase.attempt})…" else "Łączę z ciśnieniomierzem…"
+        BpSync.Phase.ReadingInfo -> "Odczytuję informacje o urządzeniu…"
+        BpSync.Phase.SyncingClock -> "Sprawdzam zegar ciśnieniomierza…"
+        is BpSync.Phase.Downloading -> {
+            val slotName = if (phase.userIndex == 0) "A" else "B"
+            "Pobieram pamięć $slotName: ${phase.done}/${phase.total}…"
+        }
+        is BpSync.Phase.Retrying -> "Rozłączono, ponawiam sesję (próba ${phase.attempt})…"
+        else -> when {
+            saved == null -> "Braun ExactFit 5 Connect · niepołączono"
+            saved.lastSyncEpochMs > 0L -> "${saved.name} · ost. synchr. ${formatSyncTime(saved.lastSyncEpochMs)}"
+            else -> "${saved.name} · gotowy do synchronizacji"
+        }
+    }
+    LekiCard(modifier) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ciśnieniomierz Bluetooth", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                    Text(statusLine, style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = if (busy) pal.accent else pal.ink3))
+                }
+                StatusPill(
+                    text = when {
+                        busy -> "W toku"
+                        saved != null -> "Gotowy"
+                        else -> "Skonfiguruj"
+                    },
+                    kind = if (busy || saved != null) "ok" else "neutral",
+                )
+            }
+            if (error.isNotEmpty() && !busy) {
+                Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (busy) {
+                    LekiButton("Anuluj", onCancel, Modifier.weight(1.2f), danger = true, small = true)
+                } else {
+                    LekiButton("Synchronizuj", onSync, Modifier.weight(1.2f), tonal = true, small = true)
+                }
+                LekiButton(
+                    "Urządzenie",
+                    onDevice,
+                    Modifier.weight(1f),
+                    small = true,
+                    enabled = !busy,
+                )
+            }
+        }
+    }
 }
 
 /** Pomiary jednego dnia: pora i godzina, wynik z tętnem, dotknięcie wiersza (ołówek) otwiera korektę, Usuń kasuje z opcją Cofnij. */
@@ -362,25 +526,48 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
     rows.forEachIndexed { i, r ->
         if (i > 0) Divider()
         val f = s.settings.bpFlagText(r)
-        val meta = listOfNotNull(r.pulse?.let { "♥ $it/min" }, r.note.ifEmpty { null }).joinToString(" · ")
+        val sourceLabel = if (r.source == "braun") {
+            when (r.deviceUser) {
+                0 -> "Braun (A)"
+                1 -> "Braun (B)"
+                else -> "Braun"
+            }
+        } else null
+        val meta = listOfNotNull(r.pulse?.let { "♥ $it/min" }, sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(if (f.isNotEmpty()) pal.warnBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(r.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink2))
-                Text(r.ctx, style = TextStyle(fontSize = 11.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                Text(r.time.hhmm(), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink2))
+                Text(r.ctx, style = TextStyle(fontSize = 11.5.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
             }
             Column(Modifier.weight(1f)) {
                 Text("${r.sys}/${r.dia}", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink))
                 val subText = listOfNotNull(meta.takeIf { it.isNotEmpty() }, f.takeIf { it.isNotEmpty() }).joinToString(" · ")
-                if (subText.isNotEmpty()) Text(subText, style = TextStyle(fontSize = 12.5.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                if (subText.isNotEmpty()) Text(subText, style = TextStyle(fontSize = 13.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                if (r.irregularHeartbeat) {
+                    Text(
+                        BpImport.IRREGULAR_HEARTBEAT_LABEL,
+                        style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.warn),
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                val linked = remember(r, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, r) }
+                if (linked.isNotEmpty()) {
+                    Text(
+                        pl.asystent.leki.core.BpMedLink.summaryText(linked),
+                        style = TextStyle(fontSize = 12.5.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3),
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
             PhIcon(Ph.Pencil, size = 16.dp, tint = pal.ink3)
             LekiButton("Usuń", { onDelete(r.id) }, danger = true, small = true)
         }
     }
 }
+

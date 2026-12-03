@@ -113,11 +113,64 @@ private fun AppState.linkLabToEvents(l: Lab): AppState {
 
 fun AppState.addBp(b: Bp): AppState = copy(bp = bp + b)
 
-/** Dodaje nowy pomiar ciśnienia albo aktualizuje istniejący o tym samym [Bp.id]. */
+/** Dodaje nowy pomiar ciśnienia albo aktualizuje istniejący o tym samym [Bp.id] (zachowując originKey i pochodzenie z urządzenia). */
 fun AppState.saveBp(b: Bp): AppState =
-    if (bp.any { it.id == b.id }) copy(bp = bp.map { if (it.id == b.id) b else it }) else copy(bp = bp + b)
+    if (bp.any { it.id == b.id }) {
+        copy(bp = bp.map { old ->
+            if (old.id != b.id) old
+            else if (b.originKey.isEmpty() && old.originKey.isNotEmpty()) {
+                b.copy(
+                    source = old.source,
+                    map = old.map,
+                    unit = old.unit,
+                    deviceId = old.deviceId,
+                    deviceUser = old.deviceUser,
+                    statusRaw = old.statusRaw,
+                    clockNotSet = old.clockNotSet,
+                    zoneId = old.zoneId,
+                    rawHex = old.rawHex,
+                    originKey = old.originKey,
+                )
+            } else b
+        })
+    } else copy(bp = bp + b)
 
 fun AppState.deleteBp(id: String): AppState = copy(bp = bp.filter { it.id != id })
+
+/**
+ * Importuje pomiary z ciśnieniomierza Braun z deduplikacją po stałym [Bp.originKey]
+ * oraz (domyślnie) pominięciem prawdopodobnych duplikatów ręcznych w oknie ±2 min.
+ */
+fun AppState.importDeviceBp(
+    measurements: List<BpMeasurement>,
+    deviceId: String,
+    phoneNow: LocalDateTime,
+    zoneId: String = "",
+    deviceClock: DeviceClock? = null,
+    includeManualDuplicates: Boolean = false,
+): BpImportResult {
+    val prepared = BpImport.prepare(bp, measurements, deviceId, phoneNow, zoneId, deviceClock)
+    val toAdd = mutableListOf<Bp>()
+    var skippedOrigin = 0
+    var skippedManual = 0
+    var invalid = 0
+    for (item in prepared) {
+        val entry = item.bp
+        when {
+            entry == null -> invalid++
+            item.duplicate == BpDupKind.ORIGIN_KEY -> skippedOrigin++
+            item.duplicate == BpDupKind.MANUAL_MATCH && !includeManualDuplicates -> skippedManual++
+            else -> toAdd.add(entry)
+        }
+    }
+    return BpImportResult(
+        state = if (toAdd.isEmpty()) this else copy(bp = bp + toAdd),
+        added = toAdd,
+        skippedOriginKey = skippedOrigin,
+        skippedManualDup = skippedManual,
+        invalid = invalid,
+    )
+}
 
 // ---------- Badania ----------
 
@@ -215,6 +268,7 @@ data class MedEdit(
     val doses: Map<String, Double>, val dow: List<Int>, val replaces: String? = null,
     /** Ile zostało w opakowaniu teraz (null = zapasu nie śledzimy). [stockEdited]: użytkownik zmienił tę liczbę (inaczej zostaje zapisany stan). */
     val stockLeft: Double? = null, val stockEdited: Boolean = false, val today: LocalDate = LocalDate.now(),
+    val bpRelated: Boolean = false,
 )
 
 sealed class MedSave {
@@ -233,7 +287,7 @@ fun AppState.saveMed(e: MedEdit): MedSave {
     if (e.end != null && e.end < first) return MedSave.Error("Ostatni dzień przyjmowania nie może być przed początkiem dawkowania.")
     var m = existing ?: Med(id = newId(), name = name, phases = emptyList())
     m = m.copy(name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
-        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end)
+        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end, bpRelated = e.bpRelated)
     m = m.upsertPhase(e.from, doses, e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })
     // zapas: wpisana liczba oznacza stan „teraz”; bez zmiany liczby zostaje poprzedni zapis, a puste pole wyłącza śledzenie

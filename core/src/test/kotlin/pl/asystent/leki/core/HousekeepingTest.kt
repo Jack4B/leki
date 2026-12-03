@@ -159,7 +159,7 @@ class HousekeepingTest {
     @Test fun csvExportsBpLabsDosesAndEcg() {
         val s = Fixtures.state
         val bp = Csv.bp(s)
-        assertTrue(bp.startsWith("﻿Data;Godzina;Skurczowe;Rozkurczowe;Tętno;Okoliczności;Notatka\r\n"))
+        assertTrue(bp.startsWith("﻿Data;Godzina;Skurczowe;Rozkurczowe;Tętno;Okoliczności;Notatka;Źródło;Status urządzenia\r\n"))
         assertEquals(s.bp.size + 1, bp.trim().split("\r\n").size)
         val first = s.bp.sortedWith(compareBy<Bp> { it.date }.thenBy { it.time }).first()
         assertTrue(bp.contains("${first.date};${first.time.hhmm()};${first.sys};${first.dia};"))

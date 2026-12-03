@@ -262,4 +262,27 @@ class ScreenshotTest {
             }
         }
     }
+
+    /** Syntetyczne pomiary z Brauna (źródło, nieregularny rytm bit 0, powiązanie z dawką leku ±60 min) w nowej palecie Kobalt. */
+    private val braunState: AppState = run {
+        val d = LocalDate.of(2030, 1, 15)
+        val med = pl.asystent.leki.core.Med(
+            id = "bp-med", name = "Lek A",
+            phases = listOf(pl.asystent.leki.core.Phase(d.minusDays(5), mapOf("morning" to 1.0), pl.asystent.leki.core.Defaults.allDow)),
+            bpRelated = true,
+        )
+        state.copy(
+            meds = listOf(med) + state.meds,
+            days = state.days + (d to pl.asystent.leki.core.DayRec(taken = setOf("bp-med|morning"), times = mapOf("bp-med|morning" to LocalTime.of(7, 45)))),
+            bp = listOf(
+                Bp("br1", d, LocalTime.of(8, 10), 150, 95, 70, "rano", source = "braun", deviceUser = 0, statusRaw = 0x0001),
+                Bp("br2", d, LocalTime.of(8, 12), 138, 88, 71, "rano", source = "braun", deviceUser = 0, statusRaw = 0x0000),
+            ) + state.bp,
+        )
+    }
+
+    @Test fun cisnienieBraun() = slices("cisnienie-braun", 1) { BpScreen(braunState, store, listState = it) }
+    @Test fun cisnienieBraunCiemny() = slices("cisnienie-braun-ciemny", 1, ThemeMode.Dark) { BpScreen(braunState, store, listState = it) }
+    @Test fun waskiCisnienieBraun() = narrow("waski-cisnienie-braun") { BpScreen(braunState, store, listState = LazyListState(0, 0)) }
 }
+

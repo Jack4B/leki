@@ -47,8 +47,8 @@ import pl.asystent.leki.core.CyklData
 import pl.asystent.leki.core.plN
 
 // pary (tło, litera) dla kolejnych osób: kontrast litery co najmniej 5:1 w obu motywach
-private val tintsLight = listOf(0xFFDDEEE8 to 0xFF0B6B58, 0xFFDCE8F7 to 0xFF1F4F8F, 0xFFF3E3F4 to 0xFF7A2C84, 0xFFFBE6D6 to 0xFF8A3F00, 0xFFE7E6F9 to 0xFF4A3FA8, 0xFFF8DCE3 to 0xFF9C1F46)
-private val tintsDark = listOf(0xFF17332B to 0xFF4DC2A5, 0xFF17283F to 0xFF8DB8F2, 0xFF34203A to 0xFFD9A3E3, 0xFF3A2615 to 0xFFF0B27A, 0xFF25224A to 0xFFB7B0F5, 0xFF3D1D28 to 0xFFF2A0B8)
+private val tintsLight = listOf(0xFFDCE6FB to 0xFF1E4DB7, 0xFFE7E6F9 to 0xFF463CC2, 0xFFF3E3F4 to 0xFF7A2C84, 0xFFFBE6D6 to 0xFF8A3F00, 0xFFE1EAF5 to 0xFF284B7A, 0xFFF8DCE3 to 0xFF9C1F46)
+private val tintsDark = listOf(0xFF1B2B4B to 0xFF8AB4FF, 0xFF25224A to 0xFFB7B0F5, 0xFF34203A to 0xFFD9A3E3, 0xFF3A2615 to 0xFFF0B27A, 0xFF1B2B3F to 0xFF8DB8F2, 0xFF3D1D28 to 0xFFF2A0B8)
 
 /** Kółko z pierwszą literą imienia w kolorze przypisanym osobie: pokazuje, czyje dane są teraz na ekranie. */
 @Composable
