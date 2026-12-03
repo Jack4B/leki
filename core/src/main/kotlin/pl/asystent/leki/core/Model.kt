@@ -69,7 +69,20 @@ data class Bp(
     val pulse: Int? = null,
     val ctx: String = "inne",
     val note: String = "",
-)
+    val source: String = "ręczny",
+    val map: Int? = null,
+    val unit: String = "mmHg",
+    val deviceId: String = "",
+    val deviceUser: Int? = null,
+    val statusRaw: Int? = null,
+    val clockNotSet: Boolean = false,
+    val zoneId: String = "",
+    val rawHex: String = "",
+    val originKey: String = "",
+) {
+    /** Bit 0 statusu z urządzenia Braun: sygnalizacja nieregularnego rytmu serca (nie diagnoza). */
+    val irregularHeartbeat: Boolean get() = ((statusRaw ?: 0) and 0x0001) != 0
+}
 
 data class ReportParts(
     val bp: Boolean = true,
