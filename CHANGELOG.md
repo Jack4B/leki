@@ -1,5 +1,9 @@
 # Zmiany
 
+## 0.18.0-preview
+
+W trakcie prac: integracja ciśnieniomierza Bluetooth Braun ExactFit 5 Connect (BUA6350) oraz odświeżenie wyglądu i nawigacji aplikacji (bez zmian formatu kopii v3 i bez uprawnienia INTERNET).
+
 ## 0.17.0-preview
 
 Redesign interfejsu (UI) i usprawnienia ergonomii (UX) w całej aplikacji przy zachowaniu pełnego działania offline, prywatności i zgodności dotychczasowych kopii zapasowych.
