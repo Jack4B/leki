@@ -173,8 +173,13 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
                 if (detail) {
                     val rowsHtml = list.map { r ->
                         val f = c.bpFlagText(r)
+                        val extra = listOfNotNull(
+                            if (r.source != "ręczny") r.source else null,
+                            if (r.irregularHeartbeat) BpImport.IRREGULAR_HEARTBEAT_LABEL else null,
+                            r.note.ifEmpty { null },
+                        ).joinToString(", ")
                         "<tr><td class=\"num\">${shortDate(r.date)}</td><td class=\"num\">${r.time.hhmm()}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.pulse ?: ""}</td><td>${esc(r.ctx)}</td><td>" +
-                            (if (f.isNotEmpty()) "<b>$f</b>" else "") + (if (f.isNotEmpty() && r.note.isNotEmpty()) ", " else "") + esc(r.note) + "</td></tr>"
+                            (if (f.isNotEmpty()) "<b>$f</b>" else "") + (if (f.isNotEmpty() && extra.isNotEmpty()) ", " else "") + esc(extra) + "</td></tr>"
                     }
                     h.append(printTable(listOf("Data", "Godz.", "Ciśnienie", "Tętno", "Pora", "Uwagi"), rowsHtml, "margin-top:12px"))
                     h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")

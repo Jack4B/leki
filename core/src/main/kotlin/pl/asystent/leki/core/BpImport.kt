@@ -204,8 +204,25 @@ object BpImport {
             } else {
                 knownOriginKeys.add(bp.originKey)
                 val dup = if (existingBp.any { isManualDuplicate(bp, it) }) BpDupKind.MANUAL_MATCH else BpDupKind.NONE
-                BpImportItem(m, bp, dup)
+                BpImportItem(bp = bp, measurement = m, duplicate = dup)
             }
         }
     }
+
+    /**
+     * Ocenia, czy wśród pobranych pomiarów z ostatnich 24 h jest wynik wymagający powiadomienia bezpieczeństwa
+     * (≥ 180/110 albo < 90/50). Priorytet ma wynik bardzo wysoki.
+     */
+    fun safetyAlertForSync(bps: List<Bp>, phoneNow: LocalDateTime): BpSyncAlertKind {
+        val cutoff = phoneNow.minusHours(24)
+        val recent = bps.filter { !LocalDateTime.of(it.date, it.time).isBefore(cutoff) }
+        return when {
+            recent.any { bpVeryHigh(it) } -> BpSyncAlertKind.VERY_HIGH
+            recent.any { bpVeryLow(it) } -> BpSyncAlertKind.VERY_LOW
+            else -> BpSyncAlertKind.NONE
+        }
+    }
 }
+
+enum class BpSyncAlertKind { NONE, VERY_HIGH, VERY_LOW }
+

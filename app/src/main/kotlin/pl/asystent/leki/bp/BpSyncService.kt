@@ -92,6 +92,7 @@ class BpSyncService : Service() {
                 }
                 _pendingOutput.value = out
                 _phase.value = BpSync.Phase.Idle
+                maybeNotifySafetyAlert(out)
             } catch (_: CancellationException) {
                 _phase.value = BpSync.Phase.Idle
             } catch (e: GattException) {
@@ -105,6 +106,59 @@ class BpSyncService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Pokazuje powiadomienie bezpieczeństwa wyłącznie dla NOWYCH pomiarów z ostatnich 24 h,
+     * które przekraczają stały próg ≥180/110 lub są bardzo niskie (<90/50).
+     * Na zablokowanym ekranie nie pokazuje żadnych wartości liczbowych (VISIBILITY_PRIVATE).
+     */
+    private fun maybeNotifySafetyAlert(out: BpSync.SyncOutput) {
+        val knownKeys = runCatching {
+            val app = applicationContext as? pl.asystent.leki.LekiApp
+            app?.store?.allStates()?.flatMap { (_, st) -> st.bp.mapNotNull { it.originKey.takeIf(String::isNotEmpty) } }?.toSet()
+        }.getOrNull().orEmpty()
+
+        val fresh = out.measurements.mapNotNull { m ->
+            pl.asystent.leki.core.BpImport.toBp(m, out.deviceAddress, out.phoneNow, out.zoneId, out.deviceClockBefore)
+        }.filter { it.originKey.isEmpty() || it.originKey !in knownKeys }
+
+        val kind = pl.asystent.leki.core.BpImport.safetyAlertForSync(fresh, out.phoneNow)
+        if (kind == pl.asystent.leki.core.BpSyncAlertKind.NONE) return
+
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        ensureAlertChannel(this)
+        val openIntent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val openPending = PendingIntent.getActivity(
+            this, 43, openIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val title = when (kind) {
+            pl.asystent.leki.core.BpSyncAlertKind.VERY_HIGH -> "Bardzo wysokie ciśnienie (od 180/110)"
+            pl.asystent.leki.core.BpSyncAlertKind.VERY_LOW -> "Bardzo niskie ciśnienie (poniżej 90/50)"
+            pl.asystent.leki.core.BpSyncAlertKind.NONE -> return
+        }
+        val body = when (kind) {
+            pl.asystent.leki.core.BpSyncAlertKind.VERY_HIGH -> pl.asystent.leki.core.BP_ALERT_HIGH
+            pl.asystent.leki.core.BpSyncAlertKind.VERY_LOW -> pl.asystent.leki.core.BP_ALERT_LOW
+            pl.asystent.leki.core.BpSyncAlertKind.NONE -> return
+        }
+        val publicVer = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_pill)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText("Sprawdź ostatni pomiar ciśnienia w aplikacji")
+            .build()
+        val notif = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_pill)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVer)
+            .setContentIntent(openPending)
+            .build()
+        runCatching { nm.notify(ALERT_NOTIF_ID, notif) }
     }
 
     override fun onDestroy() {
@@ -164,7 +218,9 @@ class BpSyncService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "bp_sync"
+        private const val ALERT_CHANNEL_ID = "bp_alert"
         private const val NOTIF_ID = 4101
+        private const val ALERT_NOTIF_ID = 4102
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_NAME = "name"
         private const val ACTION_CANCEL = "pl.asystent.leki.BP_SYNC_CANCEL"
@@ -191,6 +247,19 @@ class BpSyncService : Service() {
                     enableVibration(false)
                     setSound(null, null)
                 }
+                nm.createNotificationChannel(ch)
+            }
+        }
+
+        fun ensureAlertChannel(ctx: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            if (nm.getNotificationChannel(ALERT_CHANNEL_ID) == null) {
+                val ch = NotificationChannel(
+                    ALERT_CHANNEL_ID,
+                    ctx.getString(R.string.channel_bp_alert),
+                    NotificationManager.IMPORTANCE_HIGH,
+                )
                 nm.createNotificationChannel(ch)
             }
         }
