@@ -2,7 +2,26 @@
 
 ## 0.18.0-preview
 
-W trakcie prac: integracja ciśnieniomierza Bluetooth Braun ExactFit 5 Connect (BUA6350) oraz odświeżenie wyglądu i nawigacji aplikacji (bez zmian formatu kopii v3 i bez uprawnienia INTERNET).
+Integracja ciśnieniomierza Bluetooth **Braun ExactFit 5 Connect (BUA6350)** (całkowicie offline, bez kasowania pamięci urządzenia) oraz odświeżenie palety kolorów i czytelności interfejsu (**Kobalt i Łupek**, bez zieleni Sage). Format kopii zapasowej v3 pozostaje w pełni zgodny wstecz, a aplikacja nadal nie ma uprawnienia `INTERNET`.
+
+- **Synchronizacja Bluetooth Braun ExactFit 5 Connect (BUA6350):**
+  - Parser i logika w `:core` (`BpBle.kt`, `BpImport.kt`): obsługa 19-bajtowych rekordów pomiaru (mmHg i kPa→mmHg), zegara urządzenia (wykrywanie nieustawionego zegara i rozjazdu >10 min), liczników pamięci, opcjonalnego szyfrowania AES-128-CBC (gdy wymaga tego firmware) oraz deterministycznego klucza `originKey` do wykrywania duplikatów (plus heurystyka ±2 min dla wpisów ręcznych).
+  - **Bezpieczeństwo sprzętowe (`WriteBlocklist`):** twarda blokada zapisów do resetu fabrycznego (`598040AF…`), aktualizacji firmware TI OAD / OTA (`F000FFC0/1/2…`, `D874AEA1…`, `BDF86A20…`), kasowania pamięci (`2DF251D7…`) i zdalnego uruchamiania pomiaru (`53EBC2CE…`), sprawdzona testami jednostkowymi. Pamięć urządzenia nigdy nie jest kasowana.
+  - **Warstwa BLE i usługa pierwszoplanowa (`app/.../bp/`):** skaner BLE (limit 60 s, filtr usługi `56484AAE…`), kolejkowana sesja GATT na korutynach z obsługą Androida 8–16 (API 26–35) i automatycznym ponawianiem po rozłączeniu GATT status 19 (do 3 prób), usługa pierwszoplanowa `connectedDevice` (`BpSyncService`) z prywatnym powiadomieniem bez wartości ciśnienia ani MAC oraz przyciskiem „Anuluj”.
+  - **Interfejs synchronizacji (`BpScreen.kt`, `BpDeviceSheet.kt`):** pasek stanu i przyciski „Synchronizuj” / „Urządzenie”, pełnoekranowy arkusz parowania (wyjaśnienie uprawnień przed prośbą systemu, zamaskowany MAC, przypisanie slotu A/B do osób — slot B domyślnie pyta o osobę, ostrzeżenie o aplikacji Braun Healthy Heart, „Zapomnij”) oraz okno podglądu przed zapisem z polami wyboru, odznaczonymi duplikatami i możliwością cofnięcia („Cofnij”).
+  - **Nieregularny rytm serca i brak nieprawidłowego MAP:** bit 0 statusu zapisywany jako `irregularHeartbeat` (obok `statusRaw`) z neutralną etykietą „wykryto nieregularny rytm serca (sygnalizacja urządzenia, nie diagnoza)”; bajty 5–6 nie są wyświetlane, rysowane ani wstawiane do raportów jako MAP.
+  - **Kopia zapasowa v3 i edycja:** rozszerzony model `Bp` (10 opcjonalnych pól zapisywanych tylko gdy różne od domyślnych); ręczna edycja pomiaru z Brauna (`saveBp`) zachowuje `originKey` i metadane urządzenia, zapobiegając duplikatom przy kolejnej synchronizacji.
+- **Powiązanie pomiarów z dawkami leków (`BpMedLink.kt`, `Med.bpRelated`):**
+  - Nowe opcjonalne oznaczenie **„Lek na ciśnienie”** w edytorze leku (zapisywane w kopii v3 tylko gdy włączone).
+  - Na ekranie Ciśnienia przy najnowszym pomiarze i na liście pomiarów wyświetlane są odhaczone dawki w oknie ±60 min (z obsługą przejścia przez północ i pierwszeństwem leków na ciśnienie).
+- **Eksport CSV, raporty PDF/AI i powiadomienie bezpieczeństwa:**
+  - `Csv.bp` wzbogacony o kolumny `Źródło` i `Status urządzenia` (`0xXXXX`).
+  - Raport dla lekarza (PDF) i tekst dla AI uwzględniają źródło z urządzenia oraz sygnalizację nieregularnego rytmu serca, nigdy nie wypisując nieprawidłowego MAP ani surowych bajtów (`rawHex`). Wiersze pomiarów ręcznych pozostały bez zmian (`ParityTest` bez zmian).
+  - Po synchronizacji ze świeżym pomiarem ≥180/110 lub <90/50 (z ostatnich 24 h) wyświetlane jest prywatne powiadomienie bezpieczeństwa bez podawania wartości na ekranie blokady.
+- **Nowy system wizualny — Kobalt i Łupek (M-UX):**
+  - Nowa paleta jasna (`#F4F6FA` / `#FFFFFF` / `#1E4DB7`) i ciemna (`#0C1018` / `#141A26` / `#8AB4FF`) z kontrastem WCAG AA (≥ 5,6:1 w jasnym, ≥ 6,7:1 w ciemnym) w całej aplikacji, ikonach, widżecie, powiadomieniach i nakładce modułu Cykl (`host.css`), bez zieleni Sage.
+  - Podniesiona bazowa typografia (`bodyLarge = 16 sp`, etykiety CTA ≥ 13 sp, opisy ≥ 13 sp), etykieta motywu **„Systemowy”** (zamiast „Auto”, przy zachowaniu zapisu `"auto"` w kopii v3), responsywna karta ostatniego pomiaru ciśnienia na wąskim ekranie (320 dp, czcionka 130%) oraz nowe zrzuty Paparazzi (`cisnienieBraun`, `cisnienieBraunCiemny`, `waskiCisnienieBraun`).
+- **Testy:** 418 testów w `:core:test` (24 w `BpBleTest`, 10 w `BpImportTest`, 5 w `BpMedLinkTest`, 3 w `BpExportReportTest`, rozszerzony `BackupTest`), pełna zgodność `ParityTest` i kontrola inwariantów (`check-invariants.sh`, brak `INTERNET` w APK).
 
 ## 0.17.0-preview
 
