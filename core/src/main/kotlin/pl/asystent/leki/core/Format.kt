@@ -22,8 +22,8 @@ fun LocalTime.hhmm(): String = format(timeFmt)
 val LocalTime.minutes: Int get() = hour * 60 + minute
 fun minutesToTime(m: Int): LocalTime = LocalTime.of(((m % 1440) + 1440) % 1440 / 60, ((m % 1440) + 1440) % 60)
 
-fun plDate(d: LocalDate): String = "%02d.%02d.%04d".format(d.dayOfMonth, d.monthValue, d.year)
-fun shortDate(d: LocalDate): String = "%02d.%02d".format(d.dayOfMonth, d.monthValue)
+fun plDate(d: LocalDate): String = "%02d.%02d.%04d".format(java.util.Locale.ROOT, d.dayOfMonth, d.monthValue, d.year)
+fun shortDate(d: LocalDate): String = "%02d.%02d".format(java.util.Locale.ROOT, d.dayOfMonth, d.monthValue)
 fun longDay(d: LocalDate): String =
     Pl.dowFull[d.jsDow].replaceFirstChar { it.uppercase() } + " " + d.dayOfMonth + " " + Pl.months[d.monthValue - 1]
 

@@ -110,11 +110,16 @@ object CyklReport {
         val slot = g.pw.toDouble() / rows.size
         val bw = slot * 0.6
         val sb = StringBuilder("<svg class=\"chart\" viewBox=\"0 0 ${g.w} ${g.h}\" role=\"img\" aria-label=\"Różnica długości cyklu względem poprzedniego, linie odniesienia plus i minus $JUMP dni\">")
+        val step = when {
+            m > 40.0 -> 20.0
+            m > 20.0 -> 10.0
+            else -> 5.0
+        }
         var v = -m
         while (v <= m) {
             sb.append("<line class=\"gr\" x1=\"${g.l}\" x2=\"${g.w - g.r}\" y1=\"${f(y(v))}\" y2=\"${f(y(v))}\"/>")
             sb.append("<text class=\"ax\" x=\"${g.l - 5}\" y=\"${f(y(v) + 3.5)}\" text-anchor=\"end\">${if (v > 0) "+" else ""}${n(v)}</text>")
-            v += 5
+            v += step
         }
         sb.append("<line class=\"zero\" x1=\"${g.l}\" x2=\"${g.w - g.r}\" y1=\"${f(y(0.0))}\" y2=\"${f(y(0.0))}\"/>")
         for (s in listOf(JUMP.toDouble(), -JUMP.toDouble())) sb.append("<line class=\"ref\" x1=\"${g.l}\" x2=\"${g.w - g.r}\" y1=\"${f(y(s))}\" y2=\"${f(y(s))}\"/>")
@@ -134,6 +139,7 @@ object CyklReport {
         val all = cycles(db, today)
         if (all.isEmpty()) return null
         val rows = all.takeLast(12)
+        val prevBeforeSlice = if (all.size > rows.size) all[all.size - rows.size - 1] else null
         val h = StringBuilder()
         val days = rows.map { it.days }
         val sorted = days.sorted()
@@ -146,21 +152,25 @@ object CyklReport {
         h.append("<div><b>${spread?.let { "$it d" } ?: "–"}</b><span>rozrzut w ostatnich 12 miesiącach (najdłuższy minus najkrótszy)</span></div></div>")
         h.append("<p class=\"muted\">Poza zakresem $NORM_LO–$NORM_HI dni: $outCount z ${rows.size}.</p>")
         if (rows.size >= 2) {
-            h.append("<div class=\"rp-lab\">Długość cyklu (dni)</div><div class=\"legend\"><span><i class=\"sw bandsw\"></i>zakres $NORM_LO–$NORM_HI d</span><span><i class=\"sw barsw\"></i>w zakresie</span><span><i class=\"sw outsw\"></i>poza zakresem</span><span>linia przerywana: mediana ${fmtNum(med, 1)} d</span></div>")
-            h.append(lengthChart(rows))
-            if (rows.any { it.bleed != null }) { h.append("<div class=\"rp-lab\">Czas krwawienia (dni)</div><div class=\"legend\"><span>linia przerywana: $BLEED_MAX dni (górna granica zakresu), słupki powyżej są czerwone</span></div>"); h.append(bleedChart(rows)) }
-            h.append("<div class=\"rp-lab\">Zmiana względem poprzedniego cyklu (dni)</div><div class=\"legend\"><span>linie przerywane: ±$JUMP dni, słupki o większej zmianie są czerwone</span></div>"); h.append(deltaChart(rows))
+            h.append("<div class=\"fig\"><div class=\"rp-lab\">Długość cyklu (dni)</div><div class=\"legend\"><span><i class=\"sw bandsw\"></i>zakres $NORM_LO–$NORM_HI d</span><span><i class=\"sw barsw\"></i>w zakresie</span><span><i class=\"sw outsw\"></i>poza zakresem</span><span>linia przerywana: mediana ${fmtNum(med, 1)} d</span></div>")
+            h.append(lengthChart(rows)).append("</div>")
+            if (rows.any { it.bleed != null }) {
+                h.append("<div class=\"fig\"><div class=\"rp-lab\">Czas krwawienia (dni)</div><div class=\"legend\"><span>linia przerywana: $BLEED_MAX dni (górna granica zakresu), słupki powyżej są czerwone</span></div>")
+                h.append(bleedChart(rows)).append("</div>")
+            }
+            h.append("<div class=\"fig\"><div class=\"rp-lab\">Zmiana względem poprzedniego cyklu (dni)</div><div class=\"legend\"><span>linie przerywane: ±$JUMP dni, słupki o większej zmianie są czerwone</span></div>")
+            h.append(deltaChart(rows)).append("</div>")
         }
-        h.append("<div class=\"tbl\"><table><thead><tr><th>Początek okresu</th><th>Następny początek</th><th>Cykl (dni)</th><th>Krwawienie (dni)</th><th>Zmiana</th></tr></thead><tbody>")
-        rows.forEachIndexed { i, c ->
+        val rowsHtml = rows.mapIndexed { i, c ->
             val out = c.days < NORM_LO || c.days > NORM_HI
-            val delta = if (i > 0) c.days - rows[i - 1].days else null
-            h.append("<tr><td class=\"num\">${plDate(c.start)}</td><td class=\"num\">${plDate(c.next)}</td>")
-            h.append("<td class=\"num\">${c.days}${if (out) " <span class=\"bd bd-hi\">poza $NORM_LO–$NORM_HI</span>" else ""}</td>")
-            h.append("<td class=\"num\">${c.bleed?.let { b -> "$b${if (b > BLEED_MAX) " <span class=\"bd bd-hi\">&gt; $BLEED_MAX</span>" else ""}" } ?: "brak"}</td>")
-            h.append("<td class=\"num\">${delta?.let { x -> (if (x > 0) "+" else "") + x + if (Math.abs(x) >= JUMP) " <span class=\"bd bd-hi\">≥ $JUMP</span>" else "" } ?: ""}</td></tr>")
+            val prev = if (i > 0) rows[i - 1] else prevBeforeSlice
+            val delta = prev?.let { c.days - it.days }
+            "<tr><td class=\"num\">${plDate(c.start)}</td><td class=\"num\">${plDate(c.next)}</td>" +
+                "<td class=\"num\">${c.days}${if (out) " <span class=\"bd bd-hi\">poza $NORM_LO–$NORM_HI</span>" else ""}</td>" +
+                "<td class=\"num\">${c.bleed?.let { b -> "$b${if (b > BLEED_MAX) " <span class=\"bd bd-hi\">&gt; $BLEED_MAX</span>" else ""}" } ?: "brak"}</td>" +
+                "<td class=\"num\">${delta?.let { x -> (if (x > 0) "+" else "") + x + if (Math.abs(x) >= JUMP) " <span class=\"bd bd-hi\">≥ $JUMP</span>" else "" } ?: ""}</td></tr>"
         }
-        h.append("</tbody></table></div>")
+        h.append(DoctorReport.printTable(listOf("Początek okresu", "Następny początek", "Cykl (dni)", "Krwawienie (dni)", "Zmiana"), rowsHtml))
         h.append("<p class=\"muted\">Zakresy odniesienia (oznaczenia orientacyjne, ocena należy do lekarza): częstość cyklu $NORM_LO–$NORM_HI dni oraz czas krwawienia do $BLEED_MAX dni (FIGO, klasyfikacja nieprawidłowych krwawień z macicy, System 1); regularność: rozrzut do 7 dni (26–41 lat) lub do 9 dni (18–25 i 42–45 lat); po 45. roku życia duża zmienność cykli jest częsta (okołomenopauza) i nie jest oceniana. Różnica co najmniej $JUMP dni między kolejnymi cyklami jest jednym z kryteriów STRAW+10 (dla osób w wieku okołomenopauzalnym; u młodszych ma zwykle inne przyczyny) i jest tu tylko oznaczona; pojedynczy cykl poza zakresem nie jest nieprawidłowością. Cykle policzone z dat początku okresu (odstępy 15–90 dni): brak wpisu początku okresu zaburza długość cyklu, a odstęp ok. dwa razy dłuższy od typowego to często pominięty wpis, a nie jeden długi cykl.</p>")
         return h.toString()
     }

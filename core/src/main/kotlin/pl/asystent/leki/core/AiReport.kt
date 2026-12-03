@@ -104,12 +104,13 @@ object AiReport {
         p("- Kontekst podany przez pacjenta (wiek, płeć, choroby, alergie, leki bez recepty, suplementy): " + if (ctx.isNotEmpty()) ctx.replace(Regex("""\s*\n\s*"""), " / ") else "brak, nie podano")
         p("- Przyjmowanie leków zapisuje sam pacjent. Brak odhaczenia może oznaczać pominięcie dawki albo brak wpisu.")
 
-        val ms = s.meds.filter { it.isActive(today) }
-        val future = s.meds.filter { it.phases.first().from > today }
-        val ended = s.meds.filter { it.end != null && it.end < today && it.end >= per.from }
+        val ms = s.meds.filter { it.phases.isNotEmpty() && it.isActive(today) }
+        val future = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from > today }
+        val ended = s.meds.filter { it.phases.isNotEmpty() && it.end != null && it.end < today && it.end >= per.from }
         fun medRow(m: Med): List<Any?> {
             val ph = m.phaseAt(today) ?: m.phases.first()
             val hint = ArrayList<String>()
+            if (m.bpRelated) hint.add("lek na ciśnienie")
             if (m.note.isNotEmpty()) hint.add(m.note)
             if (m.mmol > 0) hint.add("zawiera ${num(m.mmol)} mmol potasu w 1 ${m.unit}")
             if (m.timerMin > 0) hint.add("po dawce pacjent odlicza ${m.timerMin} min")
@@ -161,18 +162,23 @@ object AiReport {
             p(); p("## Ciśnienie tętnicze i tętno"); p()
             if (list.isNotEmpty()) {
                 val st = bpStats(list)
+                val irrCount = list.count { it.irregularHeartbeat }
                 p("- Liczba pomiarów: ${st.n}. Średnia: ${st.s}/${st.d} mmHg" + (st.p?.let { ", średnie tętno $it/min" } ?: "") + ".")
                 p("- Zakres: skurczowe ${st.minS}–${st.maxS}, rozkurczowe ${st.minD}–${st.maxD} mmHg.")
                 if (st.rano.n > 0) p("- Rano średnio ${st.rano.s}/${st.rano.d} (${st.rano.n} ${plN(st.rano.n, "pomiar", "pomiary", "pomiarów")}).")
                 if (st.wieczor.n > 0) p("- Wieczorem średnio ${st.wieczor.s}/${st.wieczor.d} (${st.wieczor.n} ${plN(st.wieczor.n, "pomiar", "pomiary", "pomiarów")}).")
+                if (irrCount > 0) p("- Sygnalizacja urządzenia (${BpImport.IRREGULAR_HEARTBEAT_LABEL}): $irrCount z ${list.size} pomiarów.")
                 p("- Progi ustawione przez pacjenta: ${c.thresholdText()}.")
                 p()
                 p(table(listOf("Data", "Godz.", "Ciśnienie", "Tętno", "Pora pomiaru", "Uwagi"),
                     list.takeLast(40).map { r ->
+                        val linked = BpMedLink.find(s, r)
                         val notes = listOfNotNull(
                             c.bpFlagText(r).takeIf { it.isNotEmpty() },
-                            if (r.source != "ręczny") "źródło: ${r.source}" else null,
+                            DoctorReport.bpSourceLabel(r)?.let { "źródło: $it" },
+                            if (r.clockNotSet) "czas przybliżony" else null,
                             if (r.irregularHeartbeat) BpImport.IRREGULAR_HEARTBEAT_LABEL else null,
+                            if (linked.isNotEmpty()) BpMedLink.summaryText(linked) else null,
                             r.note.takeIf { it.isNotEmpty() },
                         ).joinToString("; ")
                         listOf(plDate(r.date), r.time.hhmm(), "${r.sys}/${r.dia}", r.pulse ?: "", r.ctx, notes)

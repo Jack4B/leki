@@ -15,10 +15,17 @@ object Markdown {
         "degree" to "°", "circ" to "°", "sim" to "~", "quad" to " ", "qquad" to "  ", "ldots" to "…", "dots" to "…",
     )
 
-    /** Zamienia wzór LaTeX (zawartość między znakami dolara) na zwykły tekst: 2{,}8\text{ mmol/l} → 2,8 mmol/l. */
+    /** Zamienia wzór LaTeX (zawartość między znakami dolara lub \(...\)/\[...\]) na zwykły tekst: 2{,}8\text{ mmol/l} → 2,8 mmol/l, \frac{1}{2} → 1/2. */
     fun cleanMath(m: String): String {
         var s = m
         s = s.replace("{,}", ",")
+        // ułamki \frac{a}{b} przed usunięciem klamer (chroni przed zamianą \frac{1}{2} na "frac12")
+        val fracRe = Regex("""\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}""")
+        repeat(3) {
+            val next = fracRe.replace(s) { "${it.groupValues[1]}/${it.groupValues[2]}" }
+            if (next == s) return@repeat
+            s = next
+        }
         s = Regex("""\\(?:text|mathrm|mathbf|textbf|mathit|operatorname)\{([^{}]*)\}""").replace(s) { it.groupValues[1] }
         s = s.replace("\\%", "%").replace("\\,", " ").replace("\\;", " ").replace("\\ ", " ")
         s = Regex("""\\([A-Za-z]+)""").replace(s) { symbols[it.groupValues[1]] ?: it.groupValues[1] }
@@ -31,9 +38,11 @@ object Markdown {
         return s.replace(Regex("""[ \t]{2,}"""), " ").trim()
     }
 
-    /** Usuwa znaczniki wzorów w całym tekście: $...$ i $$...$$. */
+    /** Usuwa znaczniki wzorów w całym tekście: $...$, $$...$$, \(...\) i \[...\]. */
     fun cleanLatex(md: String): String {
         var s = Regex("""\$\$([^$]+)\$\$""").replace(md) { cleanMath(it.groupValues[1]) }
+        s = Regex("""\\\[([\s\S]+?)\\\]""").replace(s) { cleanMath(it.groupValues[1]) }
+        s = Regex("""\\\((.+?)\\\)""").replace(s) { cleanMath(it.groupValues[1]) }
         // pojedyncze $...$ to wzór tylko wtedy, gdy ma znaki wzoru; "koszt $5 i $10" zostaje bez zmian
         s = Regex("""\$([^$\n]+)\$""").replace(s) { m -> if (m.groupValues[1].any { it == '\\' || it == '^' || it == '_' || it == '{' }) cleanMath(m.groupValues[1]) else m.value }
         return s
@@ -41,13 +50,16 @@ object Markdown {
 
     /** Czyści wzory LaTeX poza blokami kodu (w kodzie `$a_b$` ma zostać bez zmian). */
     fun cleanLatexOutsideCode(md: String): String {
-        if (!md.contains("```")) return cleanLatex(md)
+        val norm = md.replace("\r\n", "\n")
+        if (!norm.contains("```")) return cleanLatex(norm)
         val out = StringBuilder(); val seg = StringBuilder(); var fence = false
-        for (ln in md.split("\n")) {
+        val lines = norm.split("\n")
+        lines.forEachIndexed { idx, ln ->
+            val nl = if (idx < lines.lastIndex) "\n" else ""
             if (ln.trim().startsWith("```")) {
                 if (!fence) { out.append(cleanLatex(seg.toString())); seg.clear() }
-                out.append(ln).append('\n'); fence = !fence
-            } else if (fence) out.append(ln).append('\n') else seg.append(ln).append('\n')
+                out.append(ln).append(nl); fence = !fence
+            } else if (fence) out.append(ln).append(nl) else seg.append(ln).append(nl)
         }
         out.append(cleanLatex(seg.toString()))
         return out.toString()
@@ -118,7 +130,7 @@ object Markdown {
     /** Znaczniki ważności i pewności z polecenia dla AI: [WYSOKIE], [ŚREDNIE], [NISKIE] (i bliskie odmiany) zamieniane na plakietki. */
     private val badgeRe = Regex("""\[(WYSOKIE|WYSOKA|POWAŻNA|POWAŻNE|ŚREDNIE|ŚREDNIA|UMIARKOWANA|UMIARKOWANE|NISKIE|NISKA|SŁABA|SŁABE)\]""", RegexOption.IGNORE_CASE)
 
-    private fun badgeClass(word: String): String = when (word.uppercase()) {
+    private fun badgeClass(word: String): String = when (word.uppercase(java.util.Locale.ROOT)) {
         "WYSOKIE", "WYSOKA", "POWAŻNA", "POWAŻNE" -> "bd-hi"
         "ŚREDNIE", "ŚREDNIA", "UMIARKOWANA", "UMIARKOWANE" -> "bd-mid"
         else -> "bd-lo"
@@ -128,18 +140,25 @@ object Markdown {
         // bardzo długie linie bez formatowania: wyrażenia regularne mają tu kwadratowy czas i zamrażały ekran
         if (s.length > 3000) return esc(s)
         var t = esc(s)
+        // Zabezpiecz fragmenty `code` przed dalszym parsowaniem pogrubień/kursywy/plakietek
+        val codeHolders = ArrayList<String>()
+        t = codeRe.replace(t) { m ->
+            val idx = codeHolders.size
+            codeHolders.add("<code>${m.groupValues[1]}</code>")
+            "\u0000CODE${idx}\u0000"
+        }
         t = linkRe.replace(t) { "${it.groupValues[1]} (${it.groupValues[2]})" }
-        t = codeRe.replace(t) { "<code>${it.groupValues[1]}</code>" }
         t = boldRe.replace(t) { "<b>${it.groupValues[1]}</b>" }
         t = italicRe.replace(t) { "<i>${it.groupValues[1]}</i>" }
-        t = badgeRe.replace(t) { "<span class=\"bd ${badgeClass(it.groupValues[1])}\">${it.groupValues[1].uppercase()}</span>" }
+        t = badgeRe.replace(t) { "<span class=\"bd ${badgeClass(it.groupValues[1])}\">${it.groupValues[1].uppercase(java.util.Locale.ROOT)}</span>" }
+        codeHolders.forEachIndexed { idx, html -> t = t.replace("\u0000CODE${idx}\u0000", html) }
         return t
     }
 
     /** Ramka z etykietą z polecenia dla AI („> **Pilne:** …”); null, gdy cytat nie zaczyna się od znanej etykiety. */
     private val calloutRe = Regex("""^\*\*\s*(pilne|uwaga|do omówienia|ważne|informacja|info)\s*[:.]?\s*\*\*""", RegexOption.IGNORE_CASE)
 
-    private fun calloutClass(label: String): String = when (label.lowercase()) {
+    private fun calloutClass(label: String): String = when (label.lowercase(java.util.Locale.ROOT)) {
         "pilne", "uwaga" -> "co-urgent"
         "do omówienia", "ważne" -> "co-talk"
         else -> "co-info"
@@ -147,7 +166,7 @@ object Markdown {
 
     /** Sekcje raportu AI wyróżniane ramką: podsumowanie, sprawy pilne i pytania do lekarza (po słowie w nagłówku). */
     private fun cardFor(heading: String): String? {
-        val h = heading.lowercase()
+        val h = heading.lowercase(java.util.Locale.ROOT)
         return when {
             "pilne" in h || "pilna" in h -> "card-urgent"
             "pytani" in h -> "card-ask"
@@ -159,8 +178,8 @@ object Markdown {
     private fun cells(row: String): List<String> {
         var r = row.trim()
         if (r.startsWith("|")) r = r.substring(1)
-        if (r.endsWith("|")) r = r.substring(0, r.length - 1)
-        return r.split("|").map { it.trim() }
+        if (r.endsWith("|") && !r.endsWith("\\|")) r = r.substring(0, r.length - 1)
+        return r.split(Regex("""(?<!\\)\|""")).map { it.replace("\\|", "|").trim() }
     }
 
     /** Zamienia Markdown (po oczyszczeniu wzorów) na HTML do raportu. Nagłówki są niższego poziomu niż tytuły sekcji raportu. */
@@ -203,13 +222,24 @@ object Markdown {
             if (t.contains("|") && i + 1 < lines.size && sepRe.matches(lines[i + 1]) && lines[i + 1].contains("-")) {
                 flushPara()
                 val head = cells(t)
-                out.append("<div class=\"tbl\"><table><thead><tr>").append(head.joinToString("") { "<th>${inline(it)}</th>" }).append("</tr></thead><tbody>")
+                val bodyRows = ArrayList<String>()
                 i += 2
                 while (i < lines.size && lines[i].isNotBlank() && lines[i].contains("|")) {
-                    out.append("<tr>").append(cells(lines[i]).joinToString("") { "<td>${inline(it)}</td>" }).append("</tr>")
+                    val cols = cells(lines[i])
+                    val padded = List(maxOf(head.size, cols.size)) { idx -> cols.getOrElse(idx) { "" } }
+                    bodyRows.add("<tr>" + padded.joinToString("") { "<td>${inline(it)}</td>" } + "</tr>")
                     i++
                 }
-                out.append("</tbody></table></div>")
+                out.append("<div class=\"tbl\"><table><thead><tr>").append(head.joinToString("") { "<th>${inline(it)}</th>" }).append("</tr></thead>")
+                val k = Math.ceil(bodyRows.size / 5.0).toInt().coerceAtLeast(1)
+                var rIdx = 0
+                for (g in 0 until k) {
+                    val n = bodyRows.size / k + if (g < bodyRows.size % k) 1 else 0
+                    out.append("<tbody>")
+                    repeat(n) { out.append(bodyRows[rIdx++]) }
+                    out.append("</tbody>")
+                }
+                out.append("</table></div>")
                 continue
             }
             if (t.startsWith(">")) {

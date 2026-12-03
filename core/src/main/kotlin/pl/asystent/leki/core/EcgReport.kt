@@ -30,7 +30,7 @@ object EcgReport {
             for (a in r.artifacts) {
                 val a0 = a.start - k * 10.0; val a1 = a.endInclusive - k * 10.0
                 if (a1 < 0 || a0 > 10) continue
-                sb.append("<rect x=\"${f(maxOf(0.0, a0) * W / 10)}\" y=\"0\" width=\"${f((minOf(10.0, a1) - maxOf(0.0, a0)) * W / 10)}\" height=\"${f(ROW - 12)}\" fill=\"#b07000\" opacity=\".12\"/>")
+                sb.append("<rect x=\"${f(maxOf(0.0, a0) * W / 10)}\" y=\"0\" width=\"${f((minOf(10.0, a1) - maxOf(0.0, a0)) * W / 10)}\" height=\"${f(ROW - 12)}\" fill=\"#888\" opacity=\".18\"/>")
             }
             val pts = StringBuilder()
             val from = k * per; val to = minOf(sig.size, from + per)
@@ -39,7 +39,7 @@ object EcgReport {
             for (b in r.beats) {
                 val t = b.tSec - k * 10.0
                 if (t < 0 || t >= 10) continue
-                sb.append("<path d=\"M${f(t * W / 10 - 3)},4 L${f(t * W / 10 + 3)},4 L${f(t * W / 10)},11 Z\" fill=\"#0b6b58\"/>")
+                sb.append("<path d=\"M${f(t * W / 10 - 3)},4 L${f(t * W / 10 + 3)},4 L${f(t * W / 10)},11 Z\" fill=\"#1E4DB7\"/>")
             }
             // zdarzenia z listy pod wykresem: pomarańczowy pas z przerywanymi brzegami (przedwczesne uderzenie, przerwa) i numer; zakłócenia mają szare tło, więc same numer
             r.events.forEachIndexed { n, ev ->
@@ -103,6 +103,6 @@ object EcgReport {
         b.append(entry(e, r, heading = false, trueScale = true))
         b.append("<p class=\"muted\" style=\"margin:8px 0 0\">Metoda: ${esc(EcgInfo.SHORT)}</p>")
         b.append("<p class=\"rp-foot\">Wygenerowano ${plDate(today)} ${now.toLocalTime().hhmm()}. Przebieg odtworzony przez aplikację z wydruku PDF zegarka (przybliżenie z błędem rzędu 0,05 mV); to nie jest badanie EKG ani diagnoza.</p>")
-        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${DoctorReport.CSS}@page{size:A4 landscape;margin:10mm}</style></head><body>$b</body></html>"
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${DoctorReport.CSS}.ecg-e{break-inside:auto}@page{size:A4 landscape;margin:10mm}</style></head><body>$b</body></html>"
     }
 }

@@ -28,7 +28,7 @@ object Csv {
     private fun inRange(d: LocalDate, from: LocalDate?, to: LocalDate?) = (from == null || d >= from) && (to == null || d <= to)
 
     fun bp(s: AppState, from: LocalDate? = null, to: LocalDate? = null): String = build(
-        listOf("Data", "Godzina", "Skurczowe", "Rozkurczowe", "Tętno", "Okoliczności", "Notatka", "Źródło", "Status urządzenia"),
+        listOf("Data", "Godzina", "Skurczowe", "Rozkurczowe", "Tętno", "Okoliczności", "Notatka", "Źródło", "Status urządzenia", "Nieregularny rytm (urządzenie)"),
         s.bp.filter { inRange(it.date, from, to) }.sortedWith(compareBy<Bp> { it.date }.thenBy { it.time })
             .map {
                 listOf(
@@ -41,6 +41,7 @@ object Csv {
                     it.note,
                     it.source,
                     it.statusRaw?.let { raw -> "0x%04X".format(Locale.ROOT, raw) } ?: "",
+                    if (it.irregularHeartbeat) "tak" else "",
                 )
             },
     )

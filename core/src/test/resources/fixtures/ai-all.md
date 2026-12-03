@@ -135,31 +135,31 @@ Odchylenie dodatnie oznacza przyjęcie później niż pora z planu.
 | --- | --- | --- | --- | --- | --- |
 | 03.10.2026 | 08:08 | 142/78 | 62 | rano | podwyższone |
 | 03.10.2026 | 20:30 | 138/80 | 70 | wieczór | podwyższone |
-| 04.10.2026 | 08:07 | 124/81 | 70 | rano |  |
-| 05.10.2026 | 08:06 | 131/84 |  | rano |  |
+| 04.10.2026 | 08:07 | 124/81 | 70 | rano | Dawki ±60 min: Lek A (33 min po) |
+| 05.10.2026 | 08:06 | 131/84 |  | rano | Dawki ±60 min: Lek A (1 min przed) |
 | 05.10.2026 | 20:30 | 128/84 | 70 | wieczór |  |
 | 06.10.2026 | 08:05 | 138/87 | 68 | rano | podwyższone |
 | 07.10.2026 | 08:04 | 120/76 | 67 | rano |  |
 | 07.10.2026 | 20:30 | 138/88 | 70 | wieczór | podwyższone |
-| 08.10.2026 | 08:03 | 127/79 | 66 | rano |  |
-| 09.10.2026 | 08:02 | 134/82 |  | rano |  |
+| 08.10.2026 | 08:03 | 127/79 | 66 | rano | Dawki ±60 min: Lek A (37 min po) |
+| 09.10.2026 | 08:02 | 134/82 |  | rano | Dawki ±60 min: Lek A (3 min po) |
 | 09.10.2026 | 20:30 | 128/80 | 70 | wieczór |  |
-| 10.10.2026 | 08:01 | 141/85 | 64 | rano | podwyższone |
+| 10.10.2026 | 08:01 | 141/85 | 64 | rano | podwyższone; Dawki ±60 min: Lek A (6 min przed) |
 | 11.10.2026 | 08:00 | 123/88 | 63 | rano | podwyższone |
 | 11.10.2026 | 20:30 | 138/84 | 70 | wieczór | podwyższone |
-| 12.10.2026 | 08:09 | 130/77 | 62 | rano |  |
-| 13.10.2026 | 08:08 | 137/80 |  | rano | podwyższone |
+| 12.10.2026 | 08:09 | 130/77 | 62 | rano | Dawki ±60 min: Lek A (31 min po) |
+| 13.10.2026 | 08:08 | 137/80 |  | rano | podwyższone; Dawki ±60 min: Lek A (3 min przed) |
 | 13.10.2026 | 20:30 | 128/88 | 70 | wieczór | podwyższone |
-| 14.10.2026 | 08:07 | 119/83 | 69 | rano |  |
+| 14.10.2026 | 08:07 | 119/83 | 69 | rano | Dawki ±60 min: Lek A (12 min przed) |
 | 15.10.2026 | 08:06 | 126/86 | 68 | rano | podwyższone |
 | 15.10.2026 | 20:30 | 138/80 | 70 | wieczór | podwyższone |
 | 16.10.2026 | 08:05 | 133/89 | 67 | rano | podwyższone |
-| 17.10.2026 | 08:04 | 140/78 |  | rano | podwyższone |
+| 17.10.2026 | 08:04 | 140/78 |  | rano | podwyższone; Dawki ±60 min: Lek A (1 min po) |
 | 17.10.2026 | 20:30 | 128/84 | 70 | wieczór |  |
-| 18.10.2026 | 08:03 | 122/81 | 65 | rano | po kawie |
+| 18.10.2026 | 08:03 | 122/81 | 65 | rano | Dawki ±60 min: Lek A (8 min przed); po kawie |
 | 19.10.2026 | 08:02 | 129/84 | 64 | rano |  |
 | 19.10.2026 | 20:30 | 138/88 | 70 | wieczór | podwyższone |
-| 20.10.2026 | 08:01 | 136/87 | 63 | rano | podwyższone |
+| 20.10.2026 | 08:01 | 136/87 | 63 | rano | podwyższone; Dawki ±60 min: Lek A (39 min po) |
 | 21.10.2026 | 08:00 | 118/76 |  | rano |  |
 | 21.10.2026 | 20:30 | 128/80 | 70 | wieczór |  |
 

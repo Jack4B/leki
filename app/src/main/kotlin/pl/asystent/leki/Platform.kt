@@ -82,18 +82,29 @@ object Platform {
     }.getOrNull()
 
     /** Drukuje dokument HTML lub zapisuje go jako PDF (okno druku Androida). */
-    // WebView musi żyć do końca zadania druku, więc trzymamy referencję (kontekst aplikacji, żeby nie wyciekała aktywność)
+    // WebView musi żyć do końca zadania druku (kontekst aplikacji + słaba referencja na Activity, żeby nie było wycieku)
+    @android.annotation.SuppressLint("StaticFieldLeak")
     private var printWeb: WebView? = null
 
     fun printHtml(activity: Activity, title: String, html: String, landscape: Boolean = false) {
+        if (activity.isFinishing || activity.isDestroyed) return
         printWeb?.destroy()
+        val actRef = java.lang.ref.WeakReference(activity)
         val web = WebView(activity.applicationContext)
         printWeb = web
         web.settings.javaScriptEnabled = false
         web.settings.allowFileAccess = false
+        web.settings.allowContentAccess = false
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
-                val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                val act = actRef.get()
+                view.webViewClient = WebViewClient()
+                if (act == null || act.isFinishing || act.isDestroyed) {
+                    if (printWeb === view) printWeb = null
+                    view.destroy()
+                    return
+                }
+                val pm = act.getSystemService(Context.PRINT_SERVICE) as PrintManager
                 pm.print(title, view.createPrintDocumentAdapter(title), PrintAttributes.Builder().setMediaSize(if (landscape) PrintAttributes.MediaSize.ISO_A4.asLandscape() else PrintAttributes.MediaSize.ISO_A4).build())
             }
         }
