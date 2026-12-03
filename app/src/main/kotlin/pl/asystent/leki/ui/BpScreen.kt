@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -305,36 +306,45 @@ fun BpScreen(
                 }
             } else if (latest != null) {
                 val latestFlag = s.settings.bpFlagText(latest)
+                val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
+                val latestHeader = "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm() +
+                    (if (latest.source == "braun") " · Braun" else "")
+                val fontScale = LocalDensity.current.fontScale
                 LekiCard {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm() +
-                                    (if (latest.source == "braun") " · Braun" else ""),
-                                style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3),
-                            )
-                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
-                                Text("${latest.sys}/${latest.dia}", style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (latestFlag.isNotEmpty()) pal.warn else pal.ink))
-                                latest.pulse?.let { Text("♥ $it/min", style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2), modifier = Modifier.padding(bottom = 3.dp)) }
-                            }
-                            if (latestFlag.isNotEmpty()) Text(latestFlag, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
-                            if (latest.irregularHeartbeat) {
-                                Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
-                            }
-                            val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
-                            if (latestLinked.isNotEmpty()) {
-                                Text(
-                                    pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
-                                    style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+                        val stack = maxWidth < 330.dp || fontScale >= 1.2f
+                        @Composable
+                        fun LatestInfo(mod: Modifier) {
+                            Column(mod) {
+                                Text(latestHeader, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+                                    Text("${latest.sys}/${latest.dia}", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (latestFlag.isNotEmpty()) pal.warn else pal.ink))
+                                    latest.pulse?.let { Text("♥ $it/min", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2), modifier = Modifier.padding(bottom = 3.dp)) }
+                                }
+                                if (latestFlag.isNotEmpty()) Text(latestFlag, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                                if (latest.irregularHeartbeat) {
+                                    Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
+                                }
+                                if (latestLinked.isNotEmpty()) {
+                                    Text(
+                                        pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
+                                        style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
                             }
                         }
-                        LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
+                        if (stack) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LatestInfo(Modifier.fillMaxWidth())
+                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Plus)
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LatestInfo(Modifier.weight(1f))
+                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
+                            }
+                        }
                     }
                 }
             }
