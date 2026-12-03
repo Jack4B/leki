@@ -121,12 +121,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
 
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
-    Text(text, modifier = if (live) modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite } else modifier, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, color = pal.ink3))
+    Text(text, modifier = if (live) modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite } else modifier, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = pal.ink3))
 }
 
 @Composable
 fun BodyText(text: String, modifier: Modifier = Modifier, color: Color = pal.ink2) {
-    Text(text, modifier = modifier, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = color))
+    Text(text, modifier = modifier, style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = color))
 }
 
 @Composable
@@ -144,7 +144,7 @@ fun LekiButton(
     val border = if (primary) pal.accent else if (danger && tonal) pal.dangerLine else if (tonal) pal.accentSoft else pal.line
     Row(
         modifier = modifier
-            .heightIn(min = if (small) 42.dp else 48.dp)
+            .heightIn(min = if (small) 44.dp else 48.dp)
             .clip(CtlShape)
             .background(bg.copy(alpha = if (enabled) 1f else 0.45f))
             .border(1.dp, border.copy(alpha = if (enabled) 1f else 0.45f), CtlShape)
@@ -153,7 +153,12 @@ fun LekiButton(
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.size(8.dp)) }
-        FitText(text, TextStyle(fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center)
+        FitText(
+            text,
+            TextStyle(fontSize = if (small) 13.5.sp else 15.5.sp, fontWeight = FontWeight.SemiBold, color = fg),
+            textAlign = TextAlign.Center,
+            minSp = if (small) 11.5f else 13f,
+        )
     }
 }
 
@@ -183,7 +188,7 @@ fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, textA
 fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
     Text(
         text, modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
-        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (danger) pal.danger else pal.accent),
+        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (danger) pal.danger else pal.accent),
     )
 }
 

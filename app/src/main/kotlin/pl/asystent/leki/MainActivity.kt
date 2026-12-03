@@ -167,9 +167,9 @@ private val tabs = listOf("Leki", "Ciśnienie", "Badania", "Raport", "Ustawienia
 private fun visibleTabs(c: pl.asystent.leki.core.Settings): List<Int> = listOfNotNull(0, 1.takeIf { c.bpOn }, 2.takeIf { c.labsOn }, 5.takeIf { c.cyklOn }, 3)
 private const val TAB_CYKL = 5
 
-/** Kolor przycisku „Cofnij” na ciemnym (jasny motyw) lub jasnym (ciemny motyw) pasku komunikatu: kontrast co najmniej 5,5:1. */
+/** Kolor przycisku „Cofnij” na ciemnym (jasny motyw) lub jasnym (ciemny motyw) pasku komunikatu: kontrast ≥ 6,9:1. */
 @Composable
-private fun snackAction(): androidx.compose.ui.graphics.Color = if (pal.dark) androidx.compose.ui.graphics.Color(0xFF0B6B58) else androidx.compose.ui.graphics.Color(0xFF7FD9C0)
+private fun snackAction(): androidx.compose.ui.graphics.Color = if (pal.dark) androidx.compose.ui.graphics.Color(0xFF1E4DB7) else androidx.compose.ui.graphics.Color(0xFF9EC0FF)
 
 @Composable
 fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, onTabHandled: () -> Unit = {}, incoming: IncomingAi? = null, onIncomingHandled: () -> Unit = {}) {
@@ -256,8 +256,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("Asystent leków", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
-                                Text(topTitles.getOrElse(tab) { "Asystent leków" }, maxLines = 1, style = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                                Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
+                                Text(topTitles.getOrElse(tab) { "Asystent leków" }, maxLines = 1, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
                             PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = 150.dp))
@@ -296,7 +296,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                             }
                                         }
                                     },
-                                    label = { Text(label, maxLines = 1, style = TextStyle(fontSize = 11.5.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)) },
+                                    label = { Text(label, maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accentSoft,
                                         unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
