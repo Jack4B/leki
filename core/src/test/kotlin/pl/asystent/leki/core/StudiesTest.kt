@@ -209,4 +209,31 @@ class StudiesTest {
         assertTrue(s.housekeepingReminders(zone, now, end).isEmpty(), "pusta osoba: bez przypomnienia")
         assertTrue(s.saveStudy(study("a", 3)).housekeepingReminders(zone, now, end).any { it.id == REMINDER_BACKUP }, "przypomnienie o kopii, gdy osoba ma tylko badania")
     }
+
+    @Test fun polishDiacriticsAndPeselInTitleOrPlaceAreStrippedFromAiText() {
+        val person = base.copy(
+            patient = "Łukasz Żółtkowski",
+            settings = base.settings.copy(ai = base.settings.ai.copy(studies = true, name = false)),
+        )
+        val st = Study(
+            id = "pl1",
+            date = end.minusDays(1),
+            kind = StudyKind.Usg,
+            title = "USG jamy brzusznej\nPESEL 00000000000",
+            place = "Przychodnia\n00000000000",
+            description = "IMIĘ I NAZWISKO: ŁUKASZ ŻÓŁTKOWSKI\nBadanie u pacjenta ŁUKASZA ŻÓŁTKOWSKIEGO bez zmian.",
+            conclusions = "Bez zmian u pana żołtkowskiego i Żółtkowskiego.",
+        )
+        val ai = AiReport.build(person.saveStudy(st), per, end, Fixtures.now, "test")
+        val section = ai.substringAfter("## Badania opisowe i obrazowe (opis")
+        assertFalse("00000000000" in section, "PESEL z tytułu i miejsca nie trafia do AI")
+        assertFalse("IMIĘ I NAZWISKO" in section, "nagłówek IMIĘ I NAZWISKO wielkimi literami jest usuwany")
+        assertFalse("ŁUKASZ" in section || "ŻÓŁTKOWSK" in section, "polskie litery wielkie/małe są anonimizowane")
+        assertTrue("bez zmian." in section)
+
+        // CSV formula injection także po wiodącej spacji lub nowej linii
+        assertEquals("\"' =HYPERLINK(\"\"x\"\")\"", Csv.field(" =HYPERLINK(\"x\")"))
+        assertTrue(Csv.field("\n=1+1").startsWith("'"))
+        assertTrue(Csv.field("|cmd").startsWith("'"))
+    }
 }

@@ -67,10 +67,11 @@ object BpImport {
         phoneNow: LocalDateTime,
     ): Pair<LocalDateTime, Boolean> {
         val rawTime = m.deviceTime ?: return phoneNow to true
-        val unset = m.clockNotSet || rawTime.year <= 2000 || (deviceClock?.looksUnset == true)
+        val unset = m.clockNotSet || rawTime.year <= 2000
         if (!unset) return rawTime to false
 
-        val devNow = deviceClock?.time ?: return phoneNow to true
+        // Korekta względna ma sens wyłącznie, gdy zegar urządzenia nadal jest w tej samej nieustawionej epoce.
+        val devNow = deviceClock?.takeIf { it.looksUnset }?.time ?: return phoneNow to true
         val elapsed = Duration.between(rawTime, devNow)
         val corrected = when {
             elapsed.isNegative && elapsed.abs().toSeconds() <= 60 -> phoneNow
@@ -82,8 +83,8 @@ object BpImport {
 
     /**
      * Stały klucz pochodzenia pomiaru: `deviceId|deviceUser|dateTime(s)|sys|dia|pulse`.
-     * Bazuje na surowym znaczniku czasu z rekordu urządzenia, dzięki czemu pozostaje niezmienny
-     * po ustawieniu zegara urządzenia oraz po ręcznej edycji wartości wpisu w dzienniku.
+     * Bazuje na surowym znaczniku czasu z rekordu urządzenia (a przy braku daty na surowych bajtach),
+     * dzięki czemu pozostaje niezmienny po ustawieniu zegara urządzenia oraz po ręcznej edycji wpisu w dzienniku.
      */
     fun buildOriginKey(
         deviceId: String,
@@ -92,8 +93,9 @@ object BpImport {
         sys: Int,
         dia: Int,
         pulse: Int?,
+        rawHexFallback: String = "",
     ): String {
-        val ts = rawTime?.withNano(0)?.toString().orEmpty()
+        val ts = rawTime?.withNano(0)?.toString() ?: if (rawHexFallback.isNotEmpty()) "unset:$rawHexFallback" else ""
         return "$deviceId|${deviceUser ?: ""}|$ts|$sys|$dia|${pulse ?: ""}"
     }
 
@@ -121,35 +123,40 @@ object BpImport {
         val mapD = m.meanArterial * scale
         if (!sysD.isFinite() || !diaD.isFinite()) return null to "Nieprawidłowa wartość ciśnienia (NaN)."
 
-        val sys = Math.round(sysD).toInt()
-        val dia = Math.round(diaD).toInt()
-        if (sys !in 30..300 || dia !in 20..200) return null to "Wartości poza zakresem (SYS 30–300, DIA 20–200)."
+        val sysL = Math.round(sysD)
+        val diaL = Math.round(diaD)
+        if (sysL !in 30L..300L || diaL !in 20L..200L) return null to "Wartości poza zakresem (SYS 30–300, DIA 20–200)."
+        val sys = sysL.toInt()
+        val dia = diaL.toInt()
         if (sys <= dia) return null to "Skurczowe musi być większe od rozkurczowego."
 
         val pulse: Int? = when (val p = m.pulse) {
             null -> null
             else -> if (!p.isFinite() || p == 0.0) null else {
-                val pi = Math.round(p).toInt()
-                if (pi !in 20..300) return null to "Tętno poza zakresem (20–300)."
-                pi
+                val piL = Math.round(p)
+                if (piL !in 20L..300L) return null to "Tętno poza zakresem (20–300)."
+                piL.toInt()
             }
         }
 
         // Bajty 5–6 zapisujemy jako MAP wyłącznie gdy są wiarygodne (ściśle między DIA a SYS).
         val plausibleMap = mapD
             .takeIf { BpMeasurementParser.isPlausibleMap(sysD, diaD, it) }
-            ?.let { Math.round(it).toInt() }
+            ?.let { Math.round(it) }
             ?.takeIf { it > dia && it < sys }
+            ?.toInt()
 
         val (resolvedDt, wasUnset) = resolveMeasurementTime(m, deviceClock, phoneNow)
         val entryTime = resolvedDt.toLocalTime().withSecond(0).withNano(0)
+        val rawHex = m.raw.toHex()
         val originKey = buildOriginKey(
             deviceId = deviceId,
             deviceUser = m.userIndex?.takeIf { it in 0..1 },
-            rawTime = m.deviceTime ?: resolvedDt,
+            rawTime = m.deviceTime,
             sys = sys,
             dia = dia,
             pulse = pulse,
+            rawHexFallback = rawHex,
         )
 
         val bp = Bp(

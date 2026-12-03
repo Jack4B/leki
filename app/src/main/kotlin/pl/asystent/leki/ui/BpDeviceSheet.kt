@@ -84,6 +84,10 @@ fun BpDeviceSheet(
     val activeId by store.activeId.collectAsStateWithLifecycle()
 
     var refreshTick by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        refreshTick++
+        onPauseOrDispose {}
+    }
     val saved = remember(refreshTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
     val readiness = remember(refreshTick) { runCatching { BpPermissions.checkReadiness(ctx, forScan = true) }.getOrDefault(BpPermissions.Readiness.NoBle) }
 
@@ -111,7 +115,8 @@ fun BpDeviceSheet(
             return
         }
         scanning = true
-        scanJob = scope.launch {
+        lateinit var currentJob: Job
+        currentJob = scope.launch {
             try {
                 withTimeoutOrNull(BraunBpScanner.SCAN_TIMEOUT_MS) {
                     BraunBpScanner(ctx).scan().collect { item ->
@@ -122,20 +127,27 @@ fun BpDeviceSheet(
                 if (found.isEmpty()) {
                     scanErr = "Nie znaleziono ciśnieniomierza Braun w ciągu 60 s. Włącz urządzenie i spróbuj ponownie."
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: BraunScanException) {
                 scanErr = e.message ?: "Błąd skanowania Bluetooth."
             } catch (_: Exception) {
                 scanErr = "Skanowanie zostało przerwane."
             } finally {
-                scanning = false
+                if (scanJob == currentJob) {
+                    scanning = false
+                    scanJob = null
+                }
             }
         }
+        scanJob = currentJob
     }
 
     fun stopScan() {
-        scanJob?.cancel()
+        val j = scanJob
         scanJob = null
         scanning = false
+        j?.cancel()
     }
 
     FullScreenDialog(title = "Ciśnieniomierz Braun", onClose = { stopScan(); onClose() }) {
@@ -507,9 +519,8 @@ fun BpImportPreviewSheet(
                                 }
                                 profiles.forEach { p ->
                                     ToggleChip(p.name, targetPid == p.id) {
-                                        val wasEmpty = targetPid.isEmpty()
-                                        slotTargets[slot] = p.id
-                                        if (wasEmpty) {
+                                        if (targetPid != p.id) {
+                                            slotTargets[slot] = p.id
                                             val stBp = store.profileState(p.id)?.bp.orEmpty()
                                             val fresh = BpImport.prepare(stBp, slotGroups.first { it.first == slot }.second, output.deviceAddress, output.phoneNow, output.zoneId, output.deviceClockBefore)
                                             fresh.forEachIndexed { idx, it ->

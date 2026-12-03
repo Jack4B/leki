@@ -242,11 +242,13 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val overlays = remember { OverlayHost() }
             val whoName = profiles.firstOrNull { it.id == activeId }?.name?.takeIf { profiles.size > 1 }
             val topTitles = listOf("Plan dnia", "Ciśnienie", "Badania", "Raport", "Ustawienia", "Cykl")
+            val isLocked = lock?.locked == true
             CompositionLocalProvider(LocalOverlayHost provides overlays, LocalPersonName provides whoName) {
             Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             Scaffold(
                 // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-                modifier = if (overlays.entries.isNotEmpty() || lock?.locked == true) Modifier.clearAndSetSemantics {} else Modifier,
+                modifier = if (overlays.entries.isNotEmpty() || isLocked) Modifier.clearAndSetSemantics {} else Modifier,
                 containerColor = pal.bg,
                 snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape) } },
                 topBar = {
@@ -347,8 +349,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
                 Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
             }
+            }
             // ekran blokady jest ostatni, więc zasłania wszystko, także edytory i komunikaty
-            if (lock != null && lock.locked) LockScreen(lock)
+            if (lock != null && isLocked) LockScreen(lock)
             }
             }
             if (rules) AlertDialog(

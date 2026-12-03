@@ -157,7 +157,17 @@ fun BpScreen(
     val syncError by BpSyncService.lastError.collectAsStateWithLifecycle()
     val syncOutput by BpSyncService.pendingOutput.collectAsStateWithLifecycle()
     val savedDevice = remember(deviceTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
-    val syncing = syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error
+    var fallbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { fallbackJob?.cancel() }
+    }
+    val syncing = (syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error) || fallbackJob?.isActive == true
+
+    fun cancelBraunSync() {
+        fallbackJob?.cancel()
+        fallbackJob = null
+        BpSyncService.cancelSync(ctx)
+    }
 
     fun startBraunSync(address: String, name: String) {
         if (syncing) return
@@ -170,17 +180,22 @@ fun BpScreen(
         // Preferujemy usługę pierwszoplanową connectedDevice; gdy system odrzuci start FGS, używamy fallbacku w korutynie UI.
         if (BpSyncService.startSync(ctx, address, name)) return
         BpSyncService.setFallbackState(phase = BpSync.Phase.Connecting(1), error = "")
-        scope.launch {
+        fallbackJob = scope.launch {
             try {
                 val out = BpSync.syncDevice(ctx, address, name, maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES) { phase ->
                     BpSyncService.setFallbackState(phase = phase)
                 }
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, output = out)
                 deviceTick++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle)
+                throw e
             } catch (e: GattException) {
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = BpSync.friendlyError(e))
             } catch (_: Exception) {
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = "Synchronizacja nie powiodła się. Sprawdź, czy ciśnieniomierz jest włączony.")
+            } finally {
+                fallbackJob = null
             }
         }
     }
@@ -357,7 +372,7 @@ fun BpScreen(
                     val d = savedDevice
                     if (d == null) deviceSheetOpen = true else startBraunSync(d.address, d.name)
                 },
-                onCancel = { BpSyncService.cancelSync(ctx) },
+                onCancel = { cancelBraunSync() },
                 onDevice = { deviceSheetOpen = true },
                 modifier = Modifier.padding(top = 12.dp),
             )

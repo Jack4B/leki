@@ -174,4 +174,37 @@ class BpImportTest {
         assertEquals(1, r.skippedOriginKey)
         assertEquals(1, r.state.bp.size)
     }
+
+    @Test fun `reset zegara urzadzenia do roku 2000 nie psuje starych rekordow z poprawna data`() {
+        val validOld = sampleRec0() // 2030-01-15 08:10, clockNotSet=false
+        val resetClock = DeviceClock(LocalDateTime.of(2000, 1, 1, 0, 5, 0), clockNotSet = false)
+        val bp = BpImport.toBp(validOld, deviceId, syncNow, deviceClock = resetClock)!!
+        assertEquals(LocalDate.of(2030, 1, 15), bp.date)
+        assertEquals(LocalTime.of(8, 10), bp.time)
+        assertFalse(bp.clockNotSet)
+    }
+
+    @Test fun `rekord bez daty ma stabilny originKey miedzy kolejnymi synchronizacjami`() {
+        val noDatePkt = parseHex("14 8c 00 5a 00 00 00 44 00 00 00 00") // flags=0x14 (pulse+status bez timestamp)
+        val noDateMeas = BpMeasurement(
+            systolic = 140.0,
+            diastolic = 90.0,
+            meanArterial = 0.0,
+            unit = PressureUnit.MMHG,
+            pulse = 72.0,
+            deviceTime = null,
+            clockNotSet = true,
+            userIndex = 0,
+            statusRaw = 0,
+            raw = noDatePkt,
+        )
+        val first = AppState(created = LocalDate.of(2030, 1, 1))
+            .importDeviceBp(listOf(noDateMeas), deviceId, syncNow)
+        assertEquals(1, first.added.size)
+
+        // Kolejna synchronizacja 2 godziny później nie tworzy duplikatu
+        val second = first.state.importDeviceBp(listOf(noDateMeas), deviceId, syncNow.plusHours(2))
+        assertEquals(0, second.added.size)
+        assertEquals(1, second.skippedOriginKey)
+    }
 }

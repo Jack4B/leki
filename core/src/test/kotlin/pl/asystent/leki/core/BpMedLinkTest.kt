@@ -108,4 +108,24 @@ class BpMedLinkTest {
         assertFalse(back.med("m1")!!.bpRelated)
         assertTrue(back.med("m2")!!.bpRelated)
     }
+
+    @Test fun `dawka z pory nocnej odhaczona po polnocy laczy sie z pomiarem z nastepnego dnia`() {
+        val prevDay = day.minusDays(1)
+        val nightSlot = Slot("night", "Na noc", LocalTime.of(23, 30))
+        val m = med("m1", "Lek Nocny", bpRelated = true)
+        val s = AppState(
+            created = prevDay.minusDays(2),
+            slots = listOf(nightSlot),
+            meds = listOf(m),
+            days = mapOf(
+                prevDay to DayRec(taken = setOf("m1|night"), times = mapOf("m1|night" to LocalTime.of(0, 15))),
+            ),
+        )
+        val bpNextDay = Bp("bp1", day, LocalTime.of(0, 30), 130, 80, 68, "inne")
+        val linked = BpMedLink.find(s, bpNextDay)
+        assertEquals(1, linked.size)
+        assertEquals(day, linked.single().takenDate)
+        assertEquals(-15L, linked.single().deltaMinutes)
+        assertTrue("±30 min" in BpMedLink.summaryText(linked, windowMinutes = 30))
+    }
 }

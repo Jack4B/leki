@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.asystent.leki.BuildConfig
 import pl.asystent.leki.Platform
 import pl.asystent.leki.Store
@@ -62,6 +63,8 @@ internal fun Context.findActivity(): Activity? {
 @Composable
 fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), initialMode: Int = 0) {
     val ctx = LocalContext.current
+    val activeId by store.activeId.collectAsStateWithLifecycle()
+    val revision by store.revision.collectAsStateWithLifecycle()
     val now by rememberNow()
     val today = now.toLocalDate()
     val toast = LocalToast.current
@@ -136,7 +139,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
         if (mode == 0) {
             item {
                 val bpCount = s.bp.count { it.date in per.from..per.to }
-                val labCount = s.markers.count { m -> s.labs.any { it.marker == m.id && (!rp.labsPeriod || it.date in per.from..per.to) } }
+                val labCount = s.markers.count { m -> s.labs.any { it.marker == m.id && if (rp.labsPeriod) it.date in per.from..per.to else it.date <= per.to } }
                 Column(Modifier.padding(top = 16.dp)) {
                     LekiCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,7 +153,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                 ToggleChip("Analiza AI", rp.analysis) { setRp { it.copy(analysis = !it.analysis) } }
                                 if (s.settings.labsOn) ToggleChip("EKG z zegarka", rp.ecg) { setRp { it.copy(ecg = !it.ecg) } }
                                 if (s.settings.labsOn && s.studies.isNotEmpty()) ToggleChip("Badania opisowe (${s.studies.size})", rp.studies) { setRp { it.copy(studies = !it.studies) } }
-                                if (s.settings.cyklOn && !store.cyklOf(store.activeId.value).isEmpty) ToggleChip("Podsumowanie cyklu", rp.cykl) { setRp { it.copy(cykl = !it.cykl) } }
+                                if (s.settings.cyklOn && !store.cyklOf(activeId).isEmpty) ToggleChip("Podsumowanie cyklu", rp.cykl) { setRp { it.copy(cykl = !it.cykl) } }
                             }
                             if (rp.labs && s.settings.labsOn) {
                                 ToggleChip("Badania tylko z wybranego okresu", rp.labsPeriod) { setRp { it.copy(labsPeriod = !it.labsPeriod) } }
@@ -183,7 +186,8 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                     Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         LekiButton("Podgląd", { preview = true }, Modifier.weight(1f), tonal = true, enabled = rp.any)
                         LekiButton("Drukuj / PDF", {
-                            ctx.findActivity()?.let { a -> Platform.printHtml(a, "Raport ${s.patient} $today".trim(), DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, store.activeId.value), per, today, now))) }
+                            val title = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
+                            ctx.findActivity()?.let { a -> Platform.printHtml(a, title, DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now))) }
                         }, Modifier.weight(1.25f), primary = true, enabled = rp.any, icon = Ph.Printer)
                     }
                 }
@@ -209,7 +213,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                         ToggleChip("Moje notatki", ai.notes) { setAi { it.copy(notes = !it.notes) } }
                         if (s.settings.labsOn) ToggleChip("EKG z zegarka", ai.ecg) { setAi { it.copy(ecg = !it.ecg) } }
                         if (s.settings.labsOn && s.studies.isNotEmpty()) ToggleChip("Badania opisowe i obrazowe", ai.studies) { setAi { it.copy(studies = !it.studies) } }
-                        if (s.settings.cyklOn && !store.cyklOf(store.activeId.value).isEmpty) ToggleChip("Podsumowanie cyklu", ai.cykl) { setAi { it.copy(cykl = !it.cykl) } }
+                        if (s.settings.cyklOn && !store.cyklOf(activeId).isEmpty) ToggleChip("Podsumowanie cyklu", ai.cykl) { setAi { it.copy(cykl = !it.cykl) } }
                         if (BodyInfo.describe(s.settings, today) != null) ToggleChip("Wiek, masa, wzrost", ai.profile) { setAi { it.copy(profile = !it.profile) } }
                         ToggleChip("Imię i nazwisko", ai.name) { setAi { it.copy(name = !it.name) } }
                     }
@@ -218,11 +222,13 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                     Text("Szczegółowość odpowiedzi AI", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
                     SegRow(listOf("Krótko (ok. 1 strony)", "Szczegółowo"), ai.detail, { setAi { a -> a.copy(detail = it) } })
                     Hint("Polecenie prosi model o odpowiedź w stałym formacie (nagłówki, tabele, ramki Pilne i Do omówienia, plakietki ważności), który aplikacja ostyluje w raporcie dla lekarza.", Modifier.padding(top = 6.dp))
-                    var context by remember { mutableStateOf(ai.context) }
+                    var context by remember(activeId, revision) { mutableStateOf(ai.context) }
                     LekiField("Kontekst medyczny (opcjonalnie)", context, { context = it.take(2000); setAi { a -> a.copy(context = it.take(2000)) } },
                         Modifier.padding(top = 18.dp), singleLine = false, minLines = 3, placeholder = "np. płeć, choroby, alergie, leki bez recepty i suplementy, godziny posiłków (wiek, masę ciała i wzrost podaj w Ustawieniach)")
                     Hint("Im więcej kontekstu, tym trafniejsza analiza. Nie wpisuj danych, których nie chcesz ujawniać. Imię jest domyślnie pomijane.", Modifier.padding(top = 6.dp))
-                    val text = AiReport.build(store.withSharedCykl(s, store.activeId.value), per, today, now, BuildConfig.VERSION_NAME)
+                    val text = remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
+                        AiReport.build(store.withSharedCykl(s, activeId), per, today, now, BuildConfig.VERSION_NAME)
+                    }
                     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         LekiButton("Kopiuj", { Platform.copyText(ctx, "Raport dla AI", text); toast("Skopiowano raport dla AI") }, Modifier.weight(1f), primary = true, icon = Ph.Copy)
                         LekiButton("Udostępnij", { Platform.shareFile(ctx, "leki-raport-ai-$today.md", text, "text/markdown", "Raport dla AI") }, Modifier.weight(1f), tonal = true, icon = Ph.ShareNetwork)
@@ -239,9 +245,12 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
     if (editorOpen) AnalysisEditor(s.analysis(editId), store, today) { editorOpen = false; editId = "" }
 
     if (preview) {
-        val html = remember(s, per, now.toLocalTime().hour, store.revision.value) { DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, store.activeId.value), per, today, now)) }
+        val html = remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
+            DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now))
+        }
+        val printTitle = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
         FullScreenDialog("Podgląd raportu", { preview = false }) {
-            LekiButton("Drukuj / zapisz PDF", { ctx.findActivity()?.let { a -> Platform.printHtml(a, "Raport ${s.patient} $today".trim(), html) } }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Printer)
+            LekiButton("Drukuj / zapisz PDF", { ctx.findActivity()?.let { a -> Platform.printHtml(a, printTitle, html) } }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Printer)
             ReportWebView(html, Modifier.fillMaxWidth())
         }
     }

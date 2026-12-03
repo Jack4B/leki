@@ -47,12 +47,22 @@ class BraunBpSession(
     private val _notifications = MutableSharedFlow<Pair<UUID, ByteArray>>(extraBufferCapacity = 256)
     val notifications: SharedFlow<Pair<UUID, ByteArray>> = _notifications
 
+    private enum class OpKind { CONNECT, MTU, DISCOVER, READ, WRITE, DESCRIPTOR_WRITE }
+    private class PendingOp(val kind: OpKind, val deferred: CompletableDeferred<Pair<Int, ByteArray?>>)
+
     private val mutex = Mutex()
-    @Volatile private var pending: CompletableDeferred<Pair<Int, ByteArray?>>? = null
+    private val gattLock = Any()
+    @Volatile private var pending: PendingOp? = null
     @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var closed = false
 
     private fun debugLog(msg: String) {
         if (BuildConfig.DEBUG) Log.d(TAG, msg)
+    }
+
+    private fun completePending(kind: OpKind, status: Int, value: ByteArray? = null) {
+        val p = pending ?: return
+        if (p.kind == kind) p.deferred.complete(status to value)
     }
 
     private val callback = object : BluetoothGattCallback() {
@@ -60,35 +70,46 @@ class BraunBpSession(
             debugLog("GATT state=$newState status=$status")
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 _state.value = State.CONNECTED
-                pending?.complete(status to null)
+                completePending(OpKind.CONNECT, status)
+            } else if (newState == BluetoothProfile.STATE_CONNECTED) {
+                _state.value = State.DISCONNECTED
+                pending?.deferred?.completeExceptionally(GattException("Błąd połączenia z urządzeniem (status $status)", status))
+                runCatching { g.close() }
+                synchronized(gattLock) {
+                    closed = true
+                    if (gatt === g) gatt = null
+                }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 _state.value = State.DISCONNECTED
-                pending?.completeExceptionally(GattException("Rozłączono z urządzeniem (status $status)", status))
+                pending?.deferred?.completeExceptionally(GattException("Rozłączono z urządzeniem (status $status)", status))
                 runCatching { g.close() }
-                if (gatt === g) gatt = null
+                synchronized(gattLock) {
+                    closed = true
+                    if (gatt === g) gatt = null
+                }
             }
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             debugLog("MTU=$mtu status=$status")
-            pending?.complete(status to null)
+            completePending(OpKind.MTU, status)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             debugLog("Discovery status=$status services=${g.services.size}")
-            pending?.complete(status to null)
+            completePending(OpKind.DISCOVER, status)
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            pending?.complete(status to null)
+            completePending(OpKind.DESCRIPTOR_WRITE, status)
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            pending?.complete(status to null)
+            completePending(OpKind.WRITE, status)
         }
 
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
-            pending?.complete(status to value.copyOf())
+            completePending(OpKind.READ, status, value.copyOf())
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
@@ -99,7 +120,7 @@ class BraunBpSession(
         @Suppress("DEPRECATION")
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             if (Build.VERSION.SDK_INT < 33) {
-                pending?.complete(status to (c.value?.copyOf() ?: ByteArray(0)))
+                completePending(OpKind.READ, status, c.value?.copyOf() ?: ByteArray(0))
             }
         }
 
@@ -112,10 +133,10 @@ class BraunBpSession(
         }
     }
 
-    private suspend fun op(name: String, timeoutMs: Long = OP_TIMEOUT_MS, start: () -> Boolean): ByteArray? =
+    private suspend fun op(kind: OpKind, name: String, timeoutMs: Long = OP_TIMEOUT_MS, start: () -> Boolean): ByteArray? =
         mutex.withLock {
             val d = CompletableDeferred<Pair<Int, ByteArray?>>()
-            pending = d
+            pending = PendingOp(kind, d)
             try {
                 if (!start()) throw GattException("$name: nie udało się rozpocząć operacji Bluetooth.")
                 val (status, value) = withTimeout(timeoutMs) { d.await() }
@@ -133,9 +154,18 @@ class BraunBpSession(
             throw GattException("Brak uprawnienia BLUETOOTH_CONNECT.")
         }
         _state.value = State.CONNECTING
-        op("connect", CONNECT_TIMEOUT_MS) {
-            gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-            gatt != null
+        synchronized(gattLock) { closed = false }
+        op(OpKind.CONNECT, "connect", CONNECT_TIMEOUT_MS) {
+            val g = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            synchronized(gattLock) {
+                if (closed && g != null) {
+                    runCatching { g.close() }
+                    gatt = null
+                    return@op false
+                }
+                gatt = g
+            }
+            g != null
         }
     }
 
@@ -146,6 +176,9 @@ class BraunBpSession(
             try {
                 connect()
                 return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                closeNow()
+                throw e
             } catch (e: Exception) {
                 lastError = e
                 closeNow()
@@ -155,13 +188,21 @@ class BraunBpSession(
         throw lastError ?: GattException("Nie udało się połączyć z ciśnieniomierzem.")
     }
 
-    /** Opcjonalna negocjacja MTU (na BUA6350 fw 1.0.14 zostaje 23; błąd jest ignorowany). */
+    /** Opcjonalna negocjacja MTU (na BUA6350 fw 1.0.14 zostaje 23; błąd inny niż status 19 lub anulowanie jest ignorowany). */
     suspend fun requestMtuOptional(mtu: Int = 256) {
-        runCatching { op("MTU", 4_000L) { gatt?.requestMtu(mtu) == true } }
+        try {
+            op(OpKind.MTU, "MTU", 4_000L) { gatt?.requestMtu(mtu) == true }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: GattException) {
+            if (e.status == STATUS_REMOTE_USER_TERMINATED || _state.value == State.DISCONNECTED) throw e
+        } catch (_: Exception) {
+            // opcjonalne MTU
+        }
     }
 
     suspend fun discover() {
-        op("discoverServices", DISCOVER_TIMEOUT_MS) { gatt?.discoverServices() == true }
+        op(OpKind.DISCOVER, "discoverServices", DISCOVER_TIMEOUT_MS) { gatt?.discoverServices() == true }
     }
 
     fun findCharacteristic(charUuid: UUID): BluetoothGattCharacteristic? =
@@ -171,7 +212,7 @@ class BraunBpSession(
 
     suspend fun read(charUuid: UUID): ByteArray {
         val c = findCharacteristic(charUuid) ?: throw GattException("Brak oczekiwanej charakterystyki na urządzeniu.")
-        return op("read") { gatt?.readCharacteristic(c) == true } ?: ByteArray(0)
+        return op(OpKind.READ, "read") { gatt?.readCharacteristic(c) == true } ?: ByteArray(0)
     }
 
     /**
@@ -187,7 +228,7 @@ class BraunBpSession(
         } catch (e: IllegalStateException) {
             throw GattException("Zapis do tej charakterystyki jest zablokowany ze względów bezpieczeństwa.")
         }
-        op("write") {
+        op(OpKind.WRITE, "write") {
             val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 gatt?.writeCharacteristic(c, value, type) == BluetoothStatusCodes.SUCCESS
@@ -215,7 +256,7 @@ class BraunBpSession(
         } else {
             BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
         }
-        op("CCCD") {
+        op(OpKind.DESCRIPTOR_WRITE, "CCCD") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 g.writeDescriptor(cccd, enableValue) == BluetoothStatusCodes.SUCCESS
             } else {
@@ -231,9 +272,13 @@ class BraunBpSession(
     }
 
     fun closeNow() {
-        val g = gatt
-        gatt = null
-        pending?.cancel()
+        val g = synchronized(gattLock) {
+            closed = true
+            val cur = gatt
+            gatt = null
+            cur
+        }
+        pending?.deferred?.cancel()
         pending = null
         runCatching { g?.close() }
         _state.value = State.DISCONNECTED

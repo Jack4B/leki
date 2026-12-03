@@ -1,10 +1,11 @@
 package pl.asystent.leki.core
 
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Eksport do arkusza (Excel, LibreOffice, Arkusze Google): średnik jako separator i przecinek dziesiętny (układ polskich ustawień regionalnych),
- * UTF-8 z BOM (żeby polskie znaki się nie psuły), znaki końca wiersza CRLF. Tekst zaczynający się od =, +, - lub @ dostaje apostrof,
+ * UTF-8 z BOM (żeby polskie znaki się nie psuły), znaki końca wiersza CRLF. Tekst zaczynający się (także po spacjach) od =, +, -, @ lub | dostaje apostrof,
  * żeby arkusz nie wykonał go jako formuły.
  */
 object Csv {
@@ -12,7 +13,8 @@ object Csv {
 
     fun field(s: String): String {
         var t = s.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
-        if (t.isNotEmpty() && t[0] in "=+-@\t") t = "'$t"
+        val firstNonBlank = t.trimStart().firstOrNull()
+        if (firstNonBlank != null && firstNonBlank in "=+-@\t|") t = "'$t"
         return if (t.any { it == ';' || it == '"' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
     }
 
@@ -38,7 +40,7 @@ object Csv {
                     it.ctx,
                     it.note,
                     it.source,
-                    it.statusRaw?.let { raw -> "0x%04X".format(raw) } ?: "",
+                    it.statusRaw?.let { raw -> "0x%04X".format(Locale.ROOT, raw) } ?: "",
                 )
             },
     )

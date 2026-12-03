@@ -48,14 +48,8 @@ class BpSyncService : Service() {
             return START_NOT_STICKY
         }
 
-        val address = intent?.getStringExtra(EXTRA_ADDRESS).orEmpty()
-        val name = intent?.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "BUA6350" }
-        if (address.isBlank() || !BpPermissions.hasConnectPermission(this)) {
-            _lastError.value = "Brak uprawnień Bluetooth albo zapisanego urządzenia."
-            _phase.value = BpSync.Phase.Idle
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // Gdy synchronizacja już trwa, nie nadpisuj bieżącego powiadomienia postępu.
+        if (syncJob?.isActive == true) return START_NOT_STICKY
 
         ensureChannel(this)
         val started = runCatching {
@@ -75,20 +69,29 @@ class BpSyncService : Service() {
             return START_NOT_STICKY
         }
 
-        if (syncJob?.isActive == true) return START_NOT_STICKY
+        val address = intent?.getStringExtra(EXTRA_ADDRESS).orEmpty()
+        val name = intent?.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "BUA6350" }
+        if (address.isBlank() || !BpPermissions.hasConnectPermission(this)) {
+            _lastError.value = "Brak uprawnień Bluetooth albo zapisanego urządzenia."
+            _phase.value = BpSync.Phase.Idle
+            finishForeground()
+            return START_NOT_STICKY
+        }
 
         _lastError.value = ""
         _pendingOutput.value = null
         syncJob = serviceScope.launch {
             try {
-                val out = BpSync.syncDevice(
-                    context = applicationContext,
-                    address = address,
-                    deviceName = name,
-                    maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES,
-                ) { ph ->
-                    _phase.value = ph
-                    updateNotification(phaseNoticeText(ph))
+                val out = kotlinx.coroutines.withTimeout(5 * 60_000L) {
+                    BpSync.syncDevice(
+                        context = applicationContext,
+                        address = address,
+                        deviceName = name,
+                        maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES,
+                    ) { ph ->
+                        _phase.value = ph
+                        updateNotification(phaseNoticeText(ph))
+                    }
                 }
                 _pendingOutput.value = out
                 _phase.value = BpSync.Phase.Idle
@@ -106,6 +109,13 @@ class BpSyncService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        syncJob?.cancel()
+        _lastError.value = "Synchronizacja przekroczyła limit czasu systemu. Spróbuj ponownie bliżej ciśnieniomierza."
+        _phase.value = BpSync.Phase.Idle
+        finishForeground()
     }
 
     /**

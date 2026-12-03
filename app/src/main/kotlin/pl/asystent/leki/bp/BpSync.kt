@@ -119,15 +119,15 @@ object BpSync {
 
                 onPhase(Phase.ReadingInfo)
                 if (model.isEmpty() && session.hasCharacteristic(BraunUuids.MODEL_NUMBER)) {
-                    model = runCatching {
+                    model = runOptional(session) {
                         String(session.read(BraunUuids.MODEL_NUMBER), Charsets.UTF_8).trim { it <= ' ' }
-                    }.getOrDefault("")
+                    }.orEmpty()
                     delay(100)
                 }
                 if (firmware.isEmpty() && session.hasCharacteristic(BraunUuids.FIRMWARE_REV)) {
-                    firmware = runCatching {
+                    firmware = runOptional(session) {
                         String(session.read(BraunUuids.FIRMWARE_REV), Charsets.UTF_8).trim { it <= ' ' }
-                    }.getOrDefault("")
+                    }.orEmpty()
                     delay(100)
                 }
                 val aes: BraunAes? = if (BpMeasurementParser.requiresAes(firmware)) BraunAes() else null
@@ -137,7 +137,7 @@ object BpSync {
                     throw GattException("Nie udało się włączyć powiadomień pamięci na urządzeniu.")
                 }
                 val liveMeasurements = mutableListOf<BpMeasurement>()
-                runCatching { session.subscribe(BraunUuids.MEASUREMENT) }
+                runOptional(session) { session.subscribe(BraunUuids.MEASUREMENT) }
                 delay(100)
 
                 coroutineScope {
@@ -154,18 +154,18 @@ object BpSync {
                         // Odczyt zegara przed ustawieniem, aby zachować clockBefore do korekty czasu rekordów przy looksUnset
                         if (clockBefore == null && session.hasCharacteristic(BraunUuids.CLOCK)) {
                             onPhase(Phase.SyncingClock)
-                            clockBefore = runCatching {
-                                BpMeasurementParser.parseClock(session.read(BraunUuids.CLOCK))
-                            }.getOrNull()
+                            clockBefore = runOptional(session) {
+                                BpMeasurementParser.parseClock(session.read(BraunUuids.CLOCK), aes)
+                            }
                             delay(100)
                         }
                         if (!clockUpdated && session.hasCharacteristic(BraunUuids.CLOCK)) {
                             val use12h = !DateFormat.is24HourFormat(context)
                             val now = LocalDateTime.now().withNano(0)
-                            clockUpdated = runCatching {
+                            clockUpdated = runOptional(session) {
                                 session.write(BraunUuids.CLOCK, BraunCommands.setClock(now, use12h, aes))
                                 true
-                            }.getOrDefault(false)
+                            } == true
                             delay(150)
                         }
 
@@ -218,12 +218,29 @@ object BpSync {
                 val isStatus19 = e.status == BraunBpSession.STATUS_REMOTE_USER_TERMINATED
                 if (!isStatus19 || sessionAttempt >= maxSessionRetries) throw e
             } finally {
-                session.disconnect()
-                delay(100)
-                session.closeNow()
+                // NonCancellable gwarantuje wywołanie closeNow() także przy anulowaniu korutyny (brak wycieku BluetoothGatt).
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    session.disconnect()
+                    delay(100)
+                    session.closeNow()
+                }
             }
         }
         throw lastError ?: GattException("Synchronizacja nie powiodła się.")
+    }
+
+    /** Uruchamia krok opcjonalny bez połykania anulowania korutyny ani rozłączenia GATT status 19. */
+    private suspend inline fun <T> runOptional(session: BraunBpSession, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: GattException) {
+        if (e.status == BraunBpSession.STATUS_REMOTE_USER_TERMINATED || session.state.value == BraunBpSession.State.DISCONNECTED) {
+            throw e
+        }
+        null
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun requestRecordWithRetry(
