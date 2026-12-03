@@ -55,9 +55,22 @@ object BpSync {
         val clockHadWarning: Boolean get() = BpImport.isClockDriftWarning(deviceClockBefore, phoneNow)
     }
 
+    const val DEFAULT_STATUS19_RETRIES = 3
+
+    fun friendlyError(e: GattException): String = when (e.status) {
+        BraunBpSession.STATUS_REMOTE_USER_TERMINATED ->
+            "Ciśnieniomierz rozłączył połączenie (status 19) mimo ponowień. Włącz go ponownie i dotknij „Synchronizuj”."
+        133 ->
+            "Błąd połączenia Bluetooth (status 133). Włącz ciśnieniomierz i spróbuj ponownie za chwilę."
+        8 ->
+            "Przekroczono czas połączenia. Upewnij się, że ciśnieniomierz jest włączony i blisko telefonu."
+        else -> e.message ?: "Błąd połączenia z ciśnieniomierzem."
+    }
+
     /**
      * Pobiera pomiary z pamięci urządzenia o podanym [address] (bez kasowania pamięci).
      * Domyślnie pobiera slot A (0) oraz slot B (1), jeśli zawiera rekordy — o przypisaniu slotu B do osoby decyduje UI.
+     * Przy GATT status 19 automatycznie ponawia sesję do [maxSessionRetries] razy, wznawiając od brakującego indeksu.
      */
     @SuppressLint("MissingPermission")
     suspend fun syncDevice(
@@ -65,7 +78,7 @@ object BpSync {
         address: String,
         deviceName: String = "BUA6350",
         slotsToRead: List<Int> = listOf(0, 1),
-        maxSessionRetries: Int = 1,
+        maxSessionRetries: Int = DEFAULT_STATUS19_RETRIES,
         onPhase: (Phase) -> Unit = {},
     ): SyncOutput {
         when (BpPermissions.checkReadiness(context, forScan = false)) {

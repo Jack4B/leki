@@ -39,10 +39,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.asystent.leki.Store
 import pl.asystent.leki.bp.BpDeviceStore
 import pl.asystent.leki.bp.BpPermissions
 import pl.asystent.leki.bp.BpSync
+import pl.asystent.leki.bp.BpSyncService
 import pl.asystent.leki.bp.GattException
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Bp
@@ -150,9 +152,9 @@ fun BpScreen(
     val ctx = LocalContext.current
     var deviceSheetOpen by rememberSaveable { mutableStateOf(false) }
     var deviceTick by remember { mutableStateOf(0) }
-    var syncPhase by remember { mutableStateOf<BpSync.Phase>(BpSync.Phase.Idle) }
-    var syncError by remember { mutableStateOf("") }
-    var syncOutput by remember { mutableStateOf<BpSync.SyncOutput?>(null) }
+    val syncPhase by BpSyncService.phase.collectAsStateWithLifecycle()
+    val syncError by BpSyncService.lastError.collectAsStateWithLifecycle()
+    val syncOutput by BpSyncService.pendingOutput.collectAsStateWithLifecycle()
     val savedDevice = remember(deviceTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
     val syncing = syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error
 
@@ -163,20 +165,21 @@ fun BpScreen(
             deviceSheetOpen = true
             return
         }
-        syncError = ""
-        syncPhase = BpSync.Phase.Connecting(1)
+        BpSyncService.clearError()
+        // Preferujemy usługę pierwszoplanową connectedDevice; gdy system odrzuci start FGS, używamy fallbacku w korutynie UI.
+        if (BpSyncService.startSync(ctx, address, name)) return
+        BpSyncService.setFallbackState(phase = BpSync.Phase.Connecting(1), error = "")
         scope.launch {
             try {
-                val out = BpSync.syncDevice(ctx, address, name) { phase -> syncPhase = phase }
-                syncPhase = BpSync.Phase.Idle
-                syncOutput = out
+                val out = BpSync.syncDevice(ctx, address, name, maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES) { phase ->
+                    BpSyncService.setFallbackState(phase = phase)
+                }
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, output = out)
                 deviceTick++
             } catch (e: GattException) {
-                syncPhase = BpSync.Phase.Idle
-                syncError = e.message ?: "Błąd połączenia z ciśnieniomierzem."
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = BpSync.friendlyError(e))
             } catch (_: Exception) {
-                syncPhase = BpSync.Phase.Idle
-                syncError = "Synchronizacja nie powiodła się. Sprawdź, czy ciśnieniomierz jest włączony."
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = "Synchronizacja nie powiodła się. Sprawdź, czy ciśnieniomierz jest włączony.")
             }
         }
     }
@@ -336,6 +339,7 @@ fun BpScreen(
                     val d = savedDevice
                     if (d == null) deviceSheetOpen = true else startBraunSync(d.address, d.name)
                 },
+                onCancel = { BpSyncService.cancelSync(ctx) },
                 onDevice = { deviceSheetOpen = true },
                 modifier = Modifier.padding(top = 12.dp),
             )
@@ -423,7 +427,7 @@ fun BpScreen(
         BpImportPreviewSheet(
             output = out,
             store = store,
-            onClose = { syncOutput = null; deviceTick++ },
+            onClose = { BpSyncService.consumePendingOutput(); deviceTick++ },
             onSaved = { added, skipped ->
                 deviceTick++
                 if (added == 0) {
@@ -440,6 +444,7 @@ private fun BpBraunBar(
     phase: BpSync.Phase,
     error: String,
     onSync: () -> Unit,
+    onCancel: () -> Unit,
     onDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -472,14 +477,11 @@ private fun BpBraunBar(
                 Text(error, style = TextStyle(fontSize = 12.5.sp, color = pal.warn))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LekiButton(
-                    if (busy) "Synchronizuję…" else "Synchronizuj",
-                    onSync,
-                    Modifier.weight(1.2f),
-                    tonal = true,
-                    small = true,
-                    enabled = !busy,
-                )
+                if (busy) {
+                    LekiButton("Anuluj synchronizację", onCancel, Modifier.weight(1.2f), danger = true, small = true)
+                } else {
+                    LekiButton("Synchronizuj", onSync, Modifier.weight(1.2f), tonal = true, small = true)
+                }
                 LekiButton(
                     "Urządzenie",
                     onDevice,
