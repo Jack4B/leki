@@ -1,6 +1,6 @@
 # Instrukcja: Antigravity w repo `leki` (gałąź `feat/braun-bua6350`)
 
-Materiały są już w repozytorium na gałęzi **`feat/braun-bua6350`**. Nie kopiujesz zipu. Prompt do wklejenia: **`docs/braun/PROMPT-ANTIGRAVITY.md`**. Makiety: `docs/ux/makiety/`. Skille i reguły: `.agents/` w korzeniu repo.
+Materiały są już w repozytorium na gałęzi **`feat/braun-bua6350`**. Nie kopiujesz zipu. Prompt do wklejenia: **`docs/braun/PROMPT-ANTIGRAVITY.md`**. Skille i reguły: `.agents/` w korzeniu repo. Opcjonalna, nieobowiązująca lista uwag UX: `docs/ux/UX-UWAGI.md` (to nie są makiety do odwzorowania).
 
 ## Ważne: ten sam katalog co praca Claude’a
 
@@ -26,7 +26,7 @@ git commit -m "feat(core): parser, model Bp i import pomiarów z Brauna"
 # 2) Dopiero teraz pobierz materiały z GitHuba
 git fetch origin
 
-# 3) Scal materiały (prompt, skille, makiety) do bieżącej gałęzi, potem ustaw nazwę
+# 3) Scal materiały (prompt, skille) do bieżącej gałęzi, potem ustaw nazwę
 git merge origin/feat/braun-bua6350 --no-edit
 git checkout -B feat/braun-bua6350
 ```
@@ -51,7 +51,7 @@ git stash pop
 2. Customizations → Skills & Rules: 4 reguły, 5 skilli.
 3. Model: Orchestrator albo Gemini 4 Neon (thinking High); tryb **Planning**, przegląd planu „Request review”. Lista modeli bywa zmienna — sprawdź w aplikacji.
 4. Wklej całość `docs/braun/PROMPT-ANTIGRAVITY.md` jako pierwszą wiadomość. Agent zaczyna od Kroku 0 (przegląd lokalnego kodu), nie od pustego parsera.
-5. Zatwierdzaj plan po każdym kamieniu. Po M3–M5 test na telefonie. Push i PR tylko na Twoje polecenie.
+5. Zatwierdzaj plan po każdym kamieniu. Po M3–M5 test na telefonie. W M-UX najpierw akceptujesz listę ustaleń i paletę (bez zieleni). Push, PR i wydanie dopiero w M9, po Twoim „dalej” — wtedy Obtainium (z włączonymi wersjami wstępnymi) zobaczy nowe wydanie `Asystent leków …` z plikiem APK.
 
 ## Uwagi
 

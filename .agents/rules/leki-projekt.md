@@ -14,5 +14,5 @@ description: "Stałe zasady projektu Asystent leków (Jack4B/leki): stos, moduł
 - **Dane w repo tylko zmyślone.** Żadnych prawdziwych pomiarów, dat, adresów MAC, numerów seryjnych, logów z urządzenia. Repo jest publiczne.
 - **Edycje punktowe:** nie przepisuj w całości dużych plików (`BpScreen.kt`, `Backup.kt`). Zależności tylko przez `gradle/libs.versions.toml`, z uzasadnieniem (co daje, rozmiar, licencja, brak sieci).
 - **Commity:** Conventional Commits (`feat(core): …`, `test: …`, `docs: …`). Małe commity, testy zielone przed każdym.
-- **Git:** pracuj na gałęzi `feat/…`. Nie pushuj na domyślną `ccr-f03160aa-sp7qz7`, nie scalaj PR, nie uruchamiaj ręcznie workflow „Zbuduj APK”. Push buduje APK w CI, więc pushuj rzadko i tylko gdy właściciel poprosi.
+- **Git:** pracuj na gałęzi `feat/…`. **Nie pushuj na domyślną** `ccr-f03160aa-sp7qz7`. Push gałęzi roboczej, otwarcie PR i publikację wydania rób tylko w kamieniu M9, za każdym razem po „dalej” właściciela. Nie uruchamiaj „Zbuduj APK” na gałęzi domyślnej (zawsze publikuje wydanie). Z gałęzi `feat/` „Opublikuj wydanie testowe” tylko po „dalej” w M9. Każdy push buduje APK w CI, więc nie wypychaj „na próbę”.
 - Pełne zasady repo: @[CLAUDE.md](../../CLAUDE.md)
