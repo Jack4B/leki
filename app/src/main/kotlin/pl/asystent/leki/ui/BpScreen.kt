@@ -475,18 +475,26 @@ private fun BpBraunBar(
     }
     LekiCard(modifier) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ciśnieniomierz Bluetooth", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                    Text(statusLine, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = if (busy) pal.accent else pal.ink3))
+                    Text("Ciśnieniomierz Bluetooth", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                    Text(statusLine, style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = if (busy) pal.accent else pal.ink3))
                 }
+                StatusPill(
+                    text = when {
+                        busy -> "W toku"
+                        saved != null -> "Gotowy"
+                        else -> "Skonfiguruj"
+                    },
+                    kind = if (busy || saved != null) "ok" else "neutral",
+                )
             }
             if (error.isNotEmpty() && !busy) {
-                Text(error, style = TextStyle(fontSize = 12.5.sp, color = pal.warn))
+                Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) {
-                    LekiButton("Anuluj synchronizację", onCancel, Modifier.weight(1.2f), danger = true, small = true)
+                    LekiButton("Anuluj", onCancel, Modifier.weight(1.2f), danger = true, small = true)
                 } else {
                     LekiButton("Synchronizuj", onSync, Modifier.weight(1.2f), tonal = true, small = true)
                 }
@@ -517,24 +525,24 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
         } else null
         val meta = listOfNotNull(r.pulse?.let { "♥ $it/min" }, sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(if (f.isNotEmpty()) pal.warnBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(r.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink2))
-                Text(r.ctx, style = TextStyle(fontSize = 11.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                Text(r.time.hhmm(), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink2))
+                Text(r.ctx, style = TextStyle(fontSize = 11.5.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
             }
             Column(Modifier.weight(1f)) {
                 Text("${r.sys}/${r.dia}", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink))
                 val subText = listOfNotNull(meta.takeIf { it.isNotEmpty() }, f.takeIf { it.isNotEmpty() }).joinToString(" · ")
-                if (subText.isNotEmpty()) Text(subText, style = TextStyle(fontSize = 12.5.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                if (subText.isNotEmpty()) Text(subText, style = TextStyle(fontSize = 13.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
                 if (r.irregularHeartbeat) {
                     Text(
                         BpImport.IRREGULAR_HEARTBEAT_LABEL,
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn),
+                        style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.warn),
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -542,7 +550,7 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
                 if (linked.isNotEmpty()) {
                     Text(
                         pl.asystent.leki.core.BpMedLink.summaryText(linked),
-                        style = TextStyle(fontSize = 12.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3),
+                        style = TextStyle(fontSize = 12.5.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3),
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
