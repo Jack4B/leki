@@ -1,5 +1,9 @@
 # Zmiany
 
+## 0.18.1-preview
+
+Poprawki z kompleksowego przeglądu kodu (bezpieczeństwo, BLE Braun, raporty PDF/AI/CSV w palecie Kobalt, trwałość danych, pamięć i Android Lint) oraz odświeżone kobaltowe zrzuty modułu Cykl.
+
 ## 0.18.0-preview
 
 Integracja ciśnieniomierza Bluetooth **Braun ExactFit 5 Connect (BUA6350)** (całkowicie offline, bez kasowania pamięci urządzenia) oraz odświeżenie palety kolorów i czytelności interfejsu (**Kobalt i Łupek**, bez zieleni Sage). Format kopii zapasowej v3 pozostaje w pełni zgodny wstecz, a aplikacja nadal nie ma uprawnienia `INTERNET`.
