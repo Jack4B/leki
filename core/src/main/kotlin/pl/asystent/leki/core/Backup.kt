@@ -188,6 +188,7 @@ object Backup {
                 timerMin = intOr(o["timerMin"], 0, 0, 600), mmol = numOr(o["mmol"], 0.0, 0.0, 1000.0),
                 end = o["end"].date(), phases = phases,
                 stock = o["stock"].number()?.takeIf { it in 0.0..100000.0 }, stockDate = o["stockDate"].date(),
+                bpRelated = o["bpRelated"].bool(false),
             ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
         }
 
@@ -390,6 +391,7 @@ object Backup {
                     put("timerMin", m.timerMin); put("mmol", numberOrInt(m.mmol))
                     if (m.end != null) put("end", m.end.toString()) else put("end", JsonNull)
                     if (m.stock != null && m.stockDate != null) { put("stock", numberOrInt(m.stock)); put("stockDate", m.stockDate.toString()) }
+                    if (m.bpRelated) put("bpRelated", true)
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {

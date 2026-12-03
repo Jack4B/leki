@@ -325,6 +325,14 @@ fun BpScreen(
                             if (latest.irregularHeartbeat) {
                                 Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
                             }
+                            val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
+                            if (latestLinked.isNotEmpty()) {
+                                Text(
+                                    pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
+                                    style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
                         }
                         LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
                     }
@@ -527,6 +535,14 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
                     Text(
                         BpImport.IRREGULAR_HEARTBEAT_LABEL,
                         style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn),
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                val linked = remember(r, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, r) }
+                if (linked.isNotEmpty()) {
+                    Text(
+                        pl.asystent.leki.core.BpMedLink.summaryText(linked),
+                        style = TextStyle(fontSize = 12.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3),
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }

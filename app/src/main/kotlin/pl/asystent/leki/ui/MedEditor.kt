@@ -81,6 +81,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     var mmol by remember(medId, replaces) { mutableStateOf(if ((m?.mmol ?: 0.0) > 0) num(m!!.mmol) else "") }
     val stockInit = remember(medId, replaces) { m?.let { s.stockLeft(it, today) }?.let { num(it) } ?: "" }
     var stock by remember(medId, replaces) { mutableStateOf(if (stockInit.isEmpty()) pre?.count?.let { num(it) } ?: "" else stockInit) }
+    var bpRelated by remember(medId, replaces) { mutableStateOf(m?.bpRelated ?: oldMed?.bpRelated ?: false) }
     // pole, do którego trafia dotknięty napis z rozpoznanego tekstu (0 nazwa, 1 substancja, 2 wskazówka); ustawia je też fokus na polu
     var target by remember { mutableStateOf(0) }
     var pickPhoto by remember { mutableStateOf(false) }
@@ -103,7 +104,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     fun edit(endOverride: LocalDate?, useEnd: Boolean) = MedEdit(
         id = medId, name = name, substance = substance, note = note, unit = unit, timerMin = timer.toIntOrNull() ?: 0, mmol = parseNum(mmol) ?: 0.0,
         end = if (useEnd) endOverride else end, from = from, doses = doses.toMap(), dow = dow.toList(), replaces = replaces,
-        stockLeft = parseNum(stock)?.takeIf { it >= 0 }, stockEdited = stock.trim() != stockInit, today = today,
+        stockLeft = parseNum(stock)?.takeIf { it >= 0 }, stockEdited = stock.trim() != stockInit, today = today, bpRelated = bpRelated,
     )
 
     fun save(endOverride: LocalDate? = null, useEnd: Boolean = false, message: String? = null) {
@@ -223,6 +224,10 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                 Column {
                     LekiField("Ile zostało w opakowaniu, ${unit.ifEmpty { "tabl." }} (opcjonalnie)", stock, { stock = it }, keyboard = KeyboardType.Decimal, mono = true, placeholder = "np. 28")
                     Hint("Aplikacja odlicza odhaczone dawki i ostrzega, gdy zapasu zostanie na kilka dni. Puste pole wyłącza śledzenie.", Modifier.padding(top = 6.dp))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ToggleChip("Lek na ciśnienie", bpRelated) { bpRelated = !bpRelated }
+                    Hint("Wyróżnia ten lek na górze listy dawek przyjętych w oknie ±60 min przy pomiarach ciśnienia.")
                 }
                 LinkButton((if (advOpen) "▾ " else "▸ ") + "Stoper po dawce, potas w tabletce, data zakończenia", { advOpen = !advOpen })
                 if (advOpen) {

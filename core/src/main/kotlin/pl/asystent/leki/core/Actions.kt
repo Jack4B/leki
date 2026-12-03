@@ -268,6 +268,7 @@ data class MedEdit(
     val doses: Map<String, Double>, val dow: List<Int>, val replaces: String? = null,
     /** Ile zostało w opakowaniu teraz (null = zapasu nie śledzimy). [stockEdited]: użytkownik zmienił tę liczbę (inaczej zostaje zapisany stan). */
     val stockLeft: Double? = null, val stockEdited: Boolean = false, val today: LocalDate = LocalDate.now(),
+    val bpRelated: Boolean = false,
 )
 
 sealed class MedSave {
@@ -286,7 +287,7 @@ fun AppState.saveMed(e: MedEdit): MedSave {
     if (e.end != null && e.end < first) return MedSave.Error("Ostatni dzień przyjmowania nie może być przed początkiem dawkowania.")
     var m = existing ?: Med(id = newId(), name = name, phases = emptyList())
     m = m.copy(name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
-        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end)
+        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end, bpRelated = e.bpRelated)
     m = m.upsertPhase(e.from, doses, e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })
     // zapas: wpisana liczba oznacza stan „teraz”; bez zmiany liczby zostaje poprzedni zapis, a puste pole wyłącza śledzenie

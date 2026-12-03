@@ -22,6 +22,8 @@ data class Med(
     /** Zapas: stan z początku dnia [stockDate] w jednostkach leku (patrz Stock.kt); null = zapasu nie śledzimy. */
     val stock: Double? = null,
     val stockDate: LocalDate? = null,
+    /** Wyróżnia lek na ciśnienie na górze powiązań ±60 min przy pomiarach ciśnienia. */
+    val bpRelated: Boolean = false,
 )
 
 data class Event(
