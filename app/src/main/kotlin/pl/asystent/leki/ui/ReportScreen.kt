@@ -100,7 +100,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Pakiet na wizytę u lekarza", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink), modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Text("Pakiet na wizytę u lekarza", style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = pal.ink), modifier = Modifier.weight(1f).padding(end = 8.dp))
                         StatusPill("Ostatnie 30 dni", kind = "ok")
                     }
                     BodyText("Jednym dotknięciem zbiera " + listOfNotNull("ciśnienie".takeIf { s.settings.bpOn }, "historię wyników badań".takeIf { s.settings.labsOn }, "leki i zgodność z planem", "kontrole", "EKG".takeIf { s.settings.labsOn }, "badania opisowe i obrazowe".takeIf { s.settings.labsOn && s.studies.isNotEmpty() }).joinToString(", ") + (if (s.analyses.isNotEmpty()) " oraz analizę AI" else "") + " i otwiera podgląd PDF.")

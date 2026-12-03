@@ -200,7 +200,7 @@ fun SettingsScreen(
                         LekiButton("Dodaj lek ze zdjęcia opakowania", { medScan = true }, tonal = true, icon = Ph.Camera)
                     })
                     else LekiCard { active.forEachIndexed { i, m -> if (i > 0) Divider(); MedRow(s, m, today) { medEdit = m.id to null } } }
-                    if (active.any { it.stock != null }) Hint("Pasek zapasu: zielony to wystarczy, pomarańczowy to kończy się (próg w Ustawieniach → Przypomnienia), czerwony to krytycznie mało. Dotknij leku, żeby uzupełnić zapas.", Modifier.padding(top = 8.dp))
+                    if (active.any { it.stock != null }) Hint("Pasek zapasu: niebieski to wystarczy, pomarańczowy to kończy się (próg w Ustawieniach → Przypomnienia), czerwony to krytycznie mało. Dotknij leku, żeby uzupełnić zapas.", Modifier.padding(top = 8.dp))
                     if (ended.isNotEmpty()) {
                         LinkButton((if (showEnded) "▾ " else "▸ ") + "Zakończone (${ended.size})", { showEnded = !showEnded }, Modifier.padding(top = 8.dp))
                         if (showEnded) LekiCard { ended.forEachIndexed { i, m -> if (i > 0) Divider(); MedRow(s, m, today) { medEdit = m.id to null } } }
@@ -394,8 +394,9 @@ private fun GeneralSection(s: AppState, store: Store, setCfg: ((AppSettings) -> 
                 }
             }
             Column {
-                Text("Motyw", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
-                SegRow(listOf("Auto", "Jasny", "Ciemny"), ThemeMode.values().indexOf(c.theme), { i -> store.updateAll { it.copy(settings = it.settings.copy(theme = ThemeMode.values()[i])) } })
+                Text("Motyw", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+                SegRow(listOf("Systemowy", "Jasny", "Ciemny"), ThemeMode.values().indexOf(c.theme), { i -> store.updateAll { it.copy(settings = it.settings.copy(theme = ThemeMode.values()[i])) } })
+                Hint("„Systemowy” dopasowuje jasny i ciemny motyw do ustawień telefonu.", Modifier.padding(top = 6.dp))
             }
             LekiField("Dopisek na raporcie", reportNote, { reportNote = it; setCfg { c2 -> c2.copy(reportNote = it) } }, singleLine = false, minLines = 3, placeholder = "np. rozpoznanie, cel kuracji")
             LekiField("Zasady i notatki (przycisk Zasady u góry)", rules, { rules = it; store.update { st -> st.copy(rules = it) } }, singleLine = false, minLines = 5)
