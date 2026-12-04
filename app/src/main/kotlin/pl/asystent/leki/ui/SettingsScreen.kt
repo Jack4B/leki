@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ import pl.asystent.leki.core.reminders
 import pl.asystent.leki.core.saveEvent
 import pl.asystent.leki.core.saveMarker
 import pl.asystent.leki.core.saveSlot
+import pl.asystent.leki.core.setEventResult
 import pl.asystent.leki.core.deleteMarker
 import pl.asystent.leki.core.slotUsage
 import pl.asystent.leki.reminders.Reminders
@@ -110,6 +112,7 @@ fun SettingsScreen(
     var medScan by remember { mutableStateOf(false) }
     var medDraft by remember { mutableStateOf<MedDraft?>(null) }
     var medPhoto by remember { mutableStateOf<pl.asystent.leki.ocr.ScanPhoto?>(null) }
+    DisposableEffect(Unit) { onDispose { medPhoto?.release(); medPhoto = null } }
     var slotEdit by remember { mutableStateOf<Slot?>(null) }
     var slotNew by remember { mutableStateOf(false) }
     var eventEdit by remember { mutableStateOf<Event?>(null) }
@@ -302,7 +305,16 @@ fun SettingsScreen(
         }, onDismiss = { slotEdit = null; slotNew = false })
     if (eventEdit != null || eventNew) EventEditor(s, eventEdit, onSave = { store.update { st -> st.saveEvent(it) }; eventEdit = null; eventNew = false; toast("Zapisano kontrolę") },
         onDelete = { id ->
-            s.event(id)?.let { ev -> store.update { it.deleteEvent(id) }; undo("Usunięto kontrolę: ${ev.title}") { store.update { it.saveEvent(ev) } } }
+            s.event(id)?.let { ev ->
+                val prevRes = s.day(ev.date).results[id]
+                store.update { it.deleteEvent(id) }
+                undo("Usunięto kontrolę: ${ev.title}") {
+                    store.update { st ->
+                        val r = st.saveEvent(ev)
+                        if (prevRes != null) r.setEventResult(id, prevRes) else r
+                    }
+                }
+            }
             eventEdit = null; eventNew = false
         }, onDismiss = { eventEdit = null; eventNew = false })
     if (encrypt) EncryptBackupDialog(s, store, backupOnly) { encrypt = false }

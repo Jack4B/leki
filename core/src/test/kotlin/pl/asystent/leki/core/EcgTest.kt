@@ -575,4 +575,12 @@ class EcgTest {
         assertTrue("class=\"evn\"" !in cleanSvg)
         assertTrue("Numery na wykresie" !in EcgReport.html(listOf(clean)))
     }
+
+    @Test fun poorFlagForcesPoorQuality() {
+        val clean = Ecg("c2", LocalDate.of(2026, 1, 1), LocalTime.of(8, 0), fs = 125, cmv = EcgAnalysis.toRecord(ecg(regular(0.8)), fs, 125))
+        val base = EcgAnalysis.analyze(clean)
+        assertEquals("dobra", base.quality)
+        val withPoor = base.copy(flags = base.flags + EcgFlag("poor", "Słaba jakość zapisu", "Szum", EcgSeverity.Attention))
+        assertEquals("słaba", withPoor.quality)
+    }
 }

@@ -32,17 +32,31 @@ object StudyImages {
      */
     suspend fun fromUri(ctx: Context, uri: Uri, fix: Boolean = true): String? {
         val src = ScanImages.load(ctx, uri) ?: return null
-        return withContext(Dispatchers.Default) { finish(src, fix) }
+        return try {
+            withContext(Dispatchers.Default) { finish(src, fix) }
+        } catch (t: Throwable) {
+            if (!src.isRecycled) src.recycle()
+            throw t
+        }
     }
 
     /** Poprawia zapisane już zdjęcie (JPEG w base64) tak jak przy dodawaniu; null, gdy nie ma czego poprawiać (nie znaleziono tła do odcięcia) albo nie da się go odczytać. */
     suspend fun fixStored(data: String): String? = withContext(Dispatchers.Default) {
         val bytes = runCatching { Base64.decode(data, Base64.NO_WRAP) }.getOrNull() ?: return@withContext null
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
-        val (fixed, changed) = autoFix(src)
-        if (!changed) { if (fixed !== src) fixed.recycle(); src.recycle(); return@withContext null }
-        src.recycle()
-        finish(fixed, fix = false)
+        var handedOff = false
+        try {
+            val (fixed, changed) = autoFix(src)
+            if (!changed) {
+                if (fixed !== src) fixed.recycle()
+                return@withContext null
+            }
+            if (fixed !== src) src.recycle()
+            handedOff = true
+            finish(fixed, fix = false)
+        } finally {
+            if (!handedOff && !src.isRecycled) src.recycle()
+        }
     }
 
     /** Zmniejsza do [MAX_SIDE] i koduje; [bmp] jest zwalniany. */

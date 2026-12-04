@@ -169,9 +169,17 @@ private suspend fun readPdfEcg(ctx: android.content.Context, uri: android.net.Ur
     // nagłówek wydruku (data, tętno, ocena rytmu): osobny, mały render 200 dpi, na którym OCR był sprawdzony
     val meta = runCatching {
         val small = ScanImages.renderFirstPdfPage(ctx, uri, DPI_FALLBACK)
-        val upright = if (dig.vertical) Bitmap.createBitmap(small, 0, 0, small.width, small.height, Matrix().apply { postRotate(-90f) }, true).also { small.recycle() } else small
-        OcrEngine().use { eng -> EcgMeta.parse(LabScan.rows(eng.recognize(upright))) }
-    }.getOrNull()
+        val upright = try {
+            if (dig.vertical) Bitmap.createBitmap(small, 0, 0, small.width, small.height, Matrix().apply { postRotate(-90f) }, true) else small
+        } finally {
+            if (dig.vertical && !small.isRecycled) small.recycle()
+        }
+        try {
+            OcrEngine().use { eng -> EcgMeta.parse(LabScan.rows(eng.recognize(upright))) }
+        } finally {
+            if (!upright.isRecycled) upright.recycle()
+        }
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
     val now = java.time.LocalDateTime.now()
     val ecg = Ecg(
         newId(), meta?.date ?: now.toLocalDate(), meta?.time ?: now.toLocalTime().withSecond(0).withNano(0),

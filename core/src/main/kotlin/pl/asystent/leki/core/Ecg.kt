@@ -64,7 +64,7 @@ data class EcgResult(
 ) {
     val validRr: List<Double> get() = rr.filterNotNull()
     val quality: String get() = when {
-        beats.size < 8 || artifactRatio > 0.35 || (shapeCorr != null && shapeCorr < 0.6) -> "słaba"
+        beats.size < 8 || artifactRatio > 0.35 || (shapeCorr != null && shapeCorr < 0.6) || flags.any { it.code == "poor" } -> "słaba"
         artifactRatio > 0.1 || (shapeCorr != null && shapeCorr < 0.8) -> "umiarkowana"
         else -> "dobra"
     }

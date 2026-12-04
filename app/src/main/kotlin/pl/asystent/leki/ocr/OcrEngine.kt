@@ -16,6 +16,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -48,7 +49,13 @@ class OcrEngine : AutoCloseable {
         return try {
             val b = recognize(boosted)
             if (pl.asystent.leki.core.ocrScore(b) > pl.asystent.leki.core.ocrScore(plain) * 1.05) b else plain
-        } catch (e: Exception) { plain } finally { boosted.recycle() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            plain
+        } finally {
+            boosted.recycle()
+        }
     }
 
     /** Odczyt zaznaczonego fragmentu ([rect] we współrzędnych [src]): wycinek jest powiększany (do 4 razy), co poprawia odczyt małego druku. Współrzędne wyniku dotyczą wycinka. */
@@ -156,8 +163,11 @@ object ScanImages {
                             b
                         }
                     }
-                    onPage(i, total, bmp)
-                    bmp.recycle()
+                    try {
+                        onPage(i, total, bmp)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
                 }
                 return total
             }

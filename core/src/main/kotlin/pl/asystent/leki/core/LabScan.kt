@@ -379,10 +379,11 @@ object LabScan {
         for (c in items) {
             if (st.marker(c.markerId) == null) st = st.saveMarker(c.proposed ?: Marker(c.markerId, c.rawName, c.unit))
             val existing = st.labs.firstOrNull { it.marker == c.markerId && it.date == date }
+            val targetId = existing?.id?.takeUnless { it.startsWith("ev:") } ?: newId()
             // własny zakres zapisujemy tylko wtedy, gdy różni się od zakresu parametru (nowy parametr dostaje go już od skanu)
             val m = st.marker(c.markerId)
             val own = (c.lo != null || c.hi != null) && m != null && (c.lo != m.lo || c.hi != m.hi)
-            st = st.saveLab(Lab(existing?.id ?: newId(), date, c.markerId, c.value, "ze skanu", if (own) c.lo else null, if (own) c.hi else null))
+            st = st.saveLab(Lab(targetId, date, c.markerId, c.value, "ze skanu", if (own) c.lo else null, if (own) c.hi else null))
         }
         return st
     }

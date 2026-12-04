@@ -242,6 +242,7 @@ object Backup {
             if (sys !in 30.0..300.0 || dia !in 20.0..200.0) return@mapNotNull null
             val sysI = Math.round(sys).toInt()
             val diaI = Math.round(dia).toInt()
+            if (sysI <= diaI) return@mapNotNull null
             val pulse = o["pulse"].number()?.takeIf { it != 0.0 && it in 20.0..300.0 }?.let { Math.round(it).toInt() }
             val source = o["source"].str()?.takeIf { it.isNotEmpty() } ?: "ręczny"
             val map = o["map"].number()
@@ -250,8 +251,8 @@ object Backup {
                 ?.takeIf { it > diaI && it < sysI }
             val unit = o["unit"].str()?.takeIf { it.isNotEmpty() } ?: "mmHg"
             val deviceId = o["deviceId"].strOr()
-            val deviceUser = o["deviceUser"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..1 }
-            val statusRaw = o["statusRaw"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..0xFFFF }
+            val deviceUser = o["deviceUser"].number()?.let { Math.round(it) }?.takeIf { it in 0L..1L }?.toInt()
+            val statusRaw = o["statusRaw"].number()?.let { Math.round(it) }?.takeIf { it in 0L..0xFFFFL }?.toInt()
             val clockNotSet = o["clockNotSet"].bool(false)
             val zoneId = o["zoneId"].strOr()
             val rawHex = o["rawHex"].strOr()
@@ -291,7 +292,7 @@ object Backup {
             val id = o["id"].str()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val date = o["date"].date() ?: return@mapNotNull null
             val time = o["time"].time() ?: return@mapNotNull null
-            val fs = o["fs"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 50..1000 } ?: return@mapNotNull null
+            val fs = o["fs"].number()?.let { Math.round(it) }?.takeIf { it in 50L..1000L }?.toInt() ?: return@mapNotNull null
             // nowy zapis zwarty (cmvz) albo starszy, jako lista liczb (cmv)
             val vec = o["cmvp"].str(); val packed = o["cmvz"].str()
             // uszkodzony zapis jednego EKG nie może przerwać wczytywania całej kopii
@@ -324,7 +325,7 @@ object Backup {
             if (e.marker.isEmpty()) continue
             val n = parseNum(days[e.date]?.results?.get(e.id)) ?: continue
             val id = "ev:" + e.id
-            if (labs.none { it.id == id }) labs.add(Lab(id, e.date, e.marker, n, e.title))
+            if (labs.none { it.id == id || (it.marker == e.marker && it.date == e.date) }) labs.add(Lab(id, e.date, e.marker, n, e.title))
         }
 
         return AppState(
@@ -511,7 +512,12 @@ object Backup {
             val d = x.obj()["data"]
             if (d is JsonObject && d["days"] is JsonObject && (d["v"].number() ?: 3.0) == 3.0) normalize(d) else null
         }.take(MAX_PROFILES - 1)
-        return listOf(first) + more
+        var leftAll = Studies.MAX_ALL_CHARS
+        return (listOf(first) + more).map { st ->
+            val capped = Studies.capTotal(st.studies, minOf(Studies.MAX_TOTAL_CHARS, leftAll))
+            leftAll = (leftAll - Studies.imageChars(capped)).coerceAtLeast(0)
+            if (capped == st.studies) st else st.copy(studies = capped)
+        }
     }
 
     fun parseAll(text: String): List<AppState> = parseAll(parseEnvelope(text))

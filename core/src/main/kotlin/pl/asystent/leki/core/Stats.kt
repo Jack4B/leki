@@ -33,7 +33,7 @@ fun Settings.thresholdText() = "podwyższone od $hiSys/$hiDia, niskie poniżej $
  * albo null, gdy wartości są jeszcze niepełne lub poza zakresem aplikacji.
  */
 fun Settings.bpLiveStatus(sys: Int?, dia: Int?): Pair<String, String>? {
-    if (sys == null || dia == null || sys !in 60..260 || dia !in 30..160 || sys <= dia) return null
+    if (sys == null || dia == null || sys !in 30..300 || dia !in 20..200 || sys <= dia) return null
     val sample = Bp("", LocalDate.MIN, java.time.LocalTime.MIDNIGHT, sys, dia)
     return when {
         bpVeryHigh(sample) -> "danger" to "Bardzo wysokie (od 180/110) — przy objawach zadzwoń pod 112"

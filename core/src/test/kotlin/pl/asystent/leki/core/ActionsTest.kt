@@ -165,5 +165,17 @@ class ActionsTest {
         assertEquals("ok", cfg.bpLiveStatus(124, 78)?.first)
         assertEquals("warn", cfg.bpLiveStatus(138, 82)?.first)
         assertEquals("danger", cfg.bpLiveStatus(184, 102)?.first)
+        // skrajne wartości w granicach 30..300 / 20..200 też pokazują ostrzeżenie
+        assertEquals("danger", cfg.bpLiveStatus(270, 120)?.first)
+        assertEquals("warn", cfg.bpLiveStatus(55, 35)?.first)
+
+        // setWater(d, 0) nie schodzi poniżej 0
+        assertEquals(0, base().setWater(today, 0).day(today).water)
+
+        // edycja ciśnienia z urządzenia czyści nieaktualne MAP, gdy przestaje być wiarygodne
+        val dev = Bp("b-dev", today, java.time.LocalTime.of(8, 0), 140, 90, 70, "rano", source = "braun", map = 107, originKey = "AA|0|t|140|90|70")
+        val edited = base().addBp(dev).saveBp(Bp("b-dev", today, java.time.LocalTime.of(8, 0), 100, 60, 70, "rano"))
+        assertEquals(null, edited.bp.single().map)
+        assertEquals("braun", edited.bp.single().source)
     }
 }

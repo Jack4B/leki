@@ -64,7 +64,7 @@ fun AppState.skipDose(d: LocalDate, key: String, reason: String, note: String): 
 
 fun AppState.clearSkip(d: LocalDate, key: String): AppState = updateDay(d) { it.copy(skipped = it.skipped - key) }
 
-fun AppState.setWater(d: LocalDate, n: Int): AppState = updateDay(d) { it.copy(water = if (it.water == n) n - 1 else n) }
+fun AppState.setWater(d: LocalDate, n: Int): AppState = updateDay(d) { it.copy(water = (if (it.water == n) n - 1 else n).coerceAtLeast(0)) }
 
 /** Zmienia liczbę wypitych szklanek o [delta] (np. −1 / +1), w granicach 0..[maxGlasses]. */
 fun AppState.stepWater(d: LocalDate, delta: Int, maxGlasses: Int = 40): AppState =
@@ -119,9 +119,10 @@ fun AppState.saveBp(b: Bp): AppState =
         copy(bp = bp.map { old ->
             if (old.id != b.id) old
             else if (b.originKey.isEmpty() && old.originKey.isNotEmpty()) {
+                val keepMap = old.map?.takeIf { BpMeasurementParser.isPlausibleMap(b.sys.toDouble(), b.dia.toDouble(), it.toDouble()) }
                 b.copy(
                     source = old.source,
-                    map = old.map,
+                    map = keepMap,
                     unit = old.unit,
                     deviceId = old.deviceId,
                     deviceUser = old.deviceUser,
@@ -245,7 +246,11 @@ fun AppState.saveEvent(e: Event): AppState {
     return s.eventLab(e)?.let { s.linkLabToEvents(it) } ?: s
 }
 
-fun AppState.deleteEvent(id: String): AppState = copy(events = events.filter { it.id != id })
+fun AppState.deleteEvent(id: String): AppState {
+    val ev = event(id)
+    val s = copy(events = events.filter { it.id != id })
+    return if (ev != null && id in s.day(ev.date).results) s.updateDay(ev.date) { it.copy(results = it.results - id) } else s
+}
 
 // ---------- Pory dnia ----------
 

@@ -71,13 +71,13 @@ private class CyklBridge(
     @JavascriptInterface fun get(key: String): String = store.cyklOf(pid).get(key) ?: ""
 
     @JavascriptInterface fun set(key: String, value: String): Boolean {
-        if (CyklData().put(key, value) == null) return false
+        if (store.readOnly || CyklData().put(key, value) == null) return false
         store.updateCykl(pid) { c -> c.put(key, value) ?: c }
         return true
     }
 
     @JavascriptInterface fun remove(key: String): Boolean {
-        if (CyklData().remove(key) == null) return false
+        if (store.readOnly || CyklData().remove(key) == null) return false
         store.updateCykl(pid) { c -> c.remove(key) ?: c }
         return true
     }
@@ -174,7 +174,12 @@ fun CyklScreen(store: Store, modifier: Modifier = Modifier) {
                         addJavascriptInterface(
                             CyklBridge(store, pid, dark, onSave = { f ->
                                 pendingFile = f
-                                saver.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(f.mime).putExtra(Intent.EXTRA_TITLE, f.name))
+                                runCatching {
+                                    saver.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(f.mime).putExtra(Intent.EXTRA_TITLE, f.name))
+                                }.onFailure {
+                                    pendingFile = null
+                                    toast("Nie można otworzyć zapisu pliku.")
+                                }
                             }, onSheet = { sheetOpen = it }, onError = { toast("Moduł Cykl napotkał błąd. Zamknij zakładkę i otwórz ją ponownie.") }, context = c.applicationContext),
                             "LekiHost",
                         )

@@ -26,8 +26,12 @@ object BackupCrypto {
 
     private fun key(password: String, salt: ByteArray, iter: Int): SecretKeySpec {
         val spec = PBEKeySpec(password.toCharArray(), salt, iter, 256)
-        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        return SecretKeySpec(bytes, "AES")
+        return try {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            SecretKeySpec(bytes, "AES")
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     fun encrypt(password: String, plain: String, iter: Int = ITERATIONS): String {
@@ -49,6 +53,8 @@ object BackupCrypto {
     fun decrypt(password: String, envelope: JsonElement): String {
         val o = envelope as? JsonObject ?: throw Backup.FormatException("format")
         fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw Backup.FormatException("format")
+        val v = (o["v"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+        if (v != 1.0 || s("kdf") != "PBKDF2-SHA256" || s("cipher") != "AES-256-GCM") throw Backup.FormatException("format")
         val iterD = (o["iter"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: throw Backup.FormatException("format")
         // zakres sprawdzamy przed zamianą na Int (inaczej ogromna liczba zawija się do małej) i z rozsądną górną granicą (czas na telefonie)
         if (iterD !in 100_000.0..2_000_000.0) throw Backup.FormatException("format")

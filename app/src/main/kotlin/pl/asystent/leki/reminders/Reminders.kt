@@ -56,7 +56,6 @@ object Reminders {
     fun snoozeId(pid: String, date: String, slot: String): Int = SNOOZE_BASE + Math.floorMod("$pid|$date|$slot".hashCode(), 100_000)
 
     fun ensureChannel(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             val ch = NotificationChannel(CHANNEL, ctx.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH)
@@ -122,14 +121,13 @@ object Reminders {
 
     /** Kanał powiadomień wyłączony przez użytkownika w ustawieniach systemu (zgoda ogólna może być przy tym udzielona). */
     fun channelBlocked(ctx: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 26) return false
         ensureChannel(ctx)
         return ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
     }
 
     /** Otwiera ustawienia powiadomień aplikacji (a gdy zablokowany jest sam kanał, ustawienia tego kanału). */
     fun openNotificationSettings(ctx: Context) {
-        val i = if (Build.VERSION.SDK_INT >= 26 && channelBlocked(ctx)) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+        val i = if (channelBlocked(ctx)) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
         else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         runCatching { ctx.startActivity(i.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
@@ -260,13 +258,14 @@ class ReminderReceiver : BroadcastReceiver() {
                 Thread {
                     try {
                         val store = (context.applicationContext as pl.asystent.leki.LekiApp).store
+                        if (store.readOnly) return@Thread
                         val keys = (store.profileState(pid) ?: return@Thread).openDoses(date, slot).map { it.key }
                         store.updateProfile(pid) { it.markSlot(date, slot, LocalDate.now(), LocalDateTime.now()) }
                         store.flush()   // zapis od razu: proces może zostać zabity zaraz po odebraniu komunikatu
                         // potwierdzenie z możliwością cofnięcia: jeden dotyk w powiadomieniu nie może po cichu psuć statystyk zgodności
                         if (keys.isNotEmpty()) Reminders.showTaken(context, id, intent.getStringExtra("title")?.removePrefix("Pora na leki: ") ?: "dawki", dateStr!!, keys, pid)
                     } catch (e: Exception) {
-                        android.util.Log.e("Reminders", "Nie udało się odhaczyć dawek z powiadomienia", e)
+                        android.util.Log.e("Reminders", "Nie udało się odhaczyć dawek z powiadomienia: ${e.javaClass.simpleName}")
                     } finally {
                         pending.finish()
                     }
@@ -280,6 +279,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 Thread {
                     try {
                         val store = (context.applicationContext as pl.asystent.leki.LekiApp).store
+                        if (store.readOnly) return@Thread
                         store.updateProfile(pid) { st ->
                             // stoper po cofniętej dawce też gasimy (tylko wtedy, gdy odlicza właśnie ten lek)
                             val timerMeds = keys.mapNotNull { k -> st.med(k.substringBefore('|'))?.takeIf { it.timerMin > 0 }?.name }
@@ -288,7 +288,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         }
                         store.flush()
                     } catch (e: Exception) {
-                        android.util.Log.e("Reminders", "Nie udało się cofnąć odhaczenia z powiadomienia", e)
+                        android.util.Log.e("Reminders", "Nie udało się cofnąć odhaczenia z powiadomienia: ${e.javaClass.simpleName}")
                     } finally {
                         pending.finish()
                     }
@@ -310,7 +310,7 @@ private fun BroadcastReceiver.refresh(context: Context) {
             val store = (context.applicationContext as? pl.asystent.leki.LekiApp)?.store
             Reminders.reschedule(context, if (store != null) Reminders.people(store) else Reminders.peopleFromDisk(context.filesDir))
         } catch (e: Exception) {
-            android.util.Log.e("Reminders", "Nie udało się odświeżyć alarmów", e)
+            android.util.Log.e("Reminders", "Nie udało się odświeżyć alarmów: ${e.javaClass.simpleName}")
         } finally {
             pending.finish()
         }

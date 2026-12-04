@@ -65,8 +65,8 @@ object Studies {
     fun imageChars(studies: List<Study>): Int = studies.sumOf { st -> st.images.sumOf { it.data.length } }
 
     /** Zostawia zdjęcia do limitu łącznego: badania po kolei, zdjęcia ponad limit są pomijane. */
-    fun capTotal(studies: List<Study>): List<Study> {
-        var left = MAX_TOTAL_CHARS
+    fun capTotal(studies: List<Study>, limit: Int = MAX_TOTAL_CHARS): List<Study> {
+        var left = limit.coerceAtLeast(0)
         return studies.map { st -> st.copy(images = st.images.filter { im -> (im.data.length <= left).also { ok -> if (ok) left -= im.data.length } }) }
     }
 
