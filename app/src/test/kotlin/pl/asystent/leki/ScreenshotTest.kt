@@ -282,6 +282,7 @@ class ScreenshotTest {
             bpRelated = true,
         )
         state.copy(
+            settings = state.settings.copy(bpBleOn = true),
             meds = listOf(med) + state.meds,
             days = state.days + (d to pl.asystent.leki.core.DayRec(taken = setOf("bp-med|morning"), times = mapOf("bp-med|morning" to LocalTime.of(7, 45)))),
             bp = listOf(

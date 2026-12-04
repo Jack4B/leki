@@ -467,6 +467,10 @@ private fun ModulesSection(s: AppState, store: Store) {
             BodyText("Wybierz zakładki, które mają być na dolnym pasku. Ukrycie niczego nie kasuje: dane zostają w aplikacji i w kopii zapasowej, a ukryte moduły nie wchodzą do raportów.")
             if (people.size > 1) Hint("Dotyczy osoby: ${people.firstOrNull { it.id == activeId }?.name ?: ""}. Każda osoba ma własny wybór.")
             module("Ciśnienie", "Pomiary, wykres i progi ciśnienia. Widżet i skrót pokażą wtedy, że moduł jest ukryty.", c.bpOn) { it.copy(bpOn = !it.bpOn) }
+            if (c.bpOn) {
+                Divider()
+                module("Ciśnieniomierz Bluetooth (Braun)", "Karta synchronizacji z ciśnieniomierzem Braun ExactFit 5 Connect (BUA6350) na ekranie Ciśnienia. Domyślnie ukryta, gdy pomiary wpisujesz ręcznie.", c.bpBleOn) { it.copy(bpBleOn = !it.bpBleOn) }
+            }
             Divider()
             module("Badania", "Wyniki badań, kontrole z wynikami i EKG z zegarka.", c.labsOn) { it.copy(labsOn = !it.labsOn) }
             Divider()

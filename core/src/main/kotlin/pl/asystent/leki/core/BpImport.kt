@@ -99,6 +99,29 @@ object BpImport {
         return "$deviceId|${deviceUser ?: ""}|$ts|$sys|$dia|${pulse ?: ""}"
     }
 
+    /** Ile kolejnych już zapisanych pomiarów (czytanych od najnowszego) kończy szybkie pobieranie przyrostowe. */
+    const val INCREMENTAL_STOP_AFTER_KNOWN = 3
+
+    /**
+     * Czy rekord [m] z [deviceId] jest już w [knownOriginKeys] z pewnym czasem urządzenia,
+     * więc może przybliżyć wczesne zakończenie szybkiej synchronizacji (czytanej od najnowszego).
+     * Gdy zegar urządzenia był nieustawiony ([deviceClock]?.looksUnset == true lub [m].clockNotSet),
+     * zwraca false — wtedy pobierana jest cała pamięć, bo czasy rekordów są względne.
+     */
+    fun isKnownForIncrementalStop(
+        m: BpMeasurement,
+        deviceId: String,
+        phoneNow: LocalDateTime,
+        deviceClock: DeviceClock?,
+        knownOriginKeys: Set<String>,
+    ): Boolean {
+        if (knownOriginKeys.isEmpty() || m.clockNotSet || deviceClock?.looksUnset == true) return false
+        val rawTime = m.deviceTime ?: return false
+        if (rawTime.year <= 2000) return false
+        val key = toBp(m, deviceId, phoneNow, "", deviceClock)?.originKey.orEmpty()
+        return key.isNotEmpty() && key in knownOriginKeys
+    }
+
     /** Konwertuje surowy pomiar z urządzenia na wpis [Bp] lub zwraca null, gdy wartości są poza zakresem. */
     fun toBp(
         m: BpMeasurement,

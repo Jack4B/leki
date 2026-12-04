@@ -160,5 +160,15 @@ class BackupTest {
         assertFailsWith<Backup.FormatException> { BackupCrypto.decrypt("haslo-12345", Backup.parseEnvelope(badV)) }
         assertFailsWith<Backup.FormatException> { BackupCrypto.decrypt("haslo-12345", Backup.parseEnvelope(badCipher)) }
     }
+
+    @Test fun bpBleOnDefaultsToFalseAndRoundTripsWhenEnabled() {
+        val defJson = Backup.export(AppState())
+        assertTrue("bpBleOn" !in defJson)
+        assertEquals(false, Backup.parseState(defJson).settings.bpBleOn)
+        val on = AppState(settings = Settings(bpBleOn = true))
+        val onJson = Backup.export(on)
+        assertTrue("\"bpBleOn\"" in onJson)
+        assertEquals(true, Backup.parseState(onJson).settings.bpBleOn)
+    }
 }
 

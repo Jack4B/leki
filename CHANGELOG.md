@@ -1,5 +1,20 @@
 # Zmiany
 
+## 0.18.2-preview
+
+Domyślne ukrycie karty ciśnieniomierza Bluetooth dla osób, które go nie używają, spójna kolorystyka pomiarów ciśnienia i ikony tętna oraz szybka przyrostowa synchronizacja pamięci Braun BUA6350.
+
+- **Ciśnieniomierz Bluetooth ukryty domyślnie (`Settings.bpBleOn = false`):**
+  - Karta synchronizacji Braun ExactFit 5 Connect (BUA6350) na ekranie **Ciśnienie** jest domyślnie ukryta, dzięki czemu osoby wpisujące pomiary ręcznie mają czystszy ekran.
+  - Włącznik **„Ciśnieniomierz Bluetooth (Braun)”** dodano w **Ustawienia → Moduły aplikacji** (pod modułem Ciśnienie, per osoba). Format kopii zapasowej v3 zachowuje pełną zgodność wstecz (pole zapisywane wyłącznie gdy włączone).
+- **Spójne kolory pomiarów ciśnienia i monochromatyczna ikona tętna:**
+  - Zastąpiono systemowe czerwone emoji `♥` monochromatyczną ikoną wektorową `Ph.Heart` (dopasowaną do palety Kobalt i Łupek w motywie jasnym i ciemnym) na ekranie Ciśnienia i w podglądzie importu z Brauna.
+  - Ujednolicono kolory liczb pomiarów (`LatestInfo`, `BpRows`): wartości skurczowe/rozkurczowe wyświetlane są neutralnym, kontrastowym kolorem tekstu (`pal.ink`), a kolor alarmowy (`pal.danger`) zarezerwowano wyłącznie dla progu krytycznego ≥180/110. Podwyższone i niskie pomiary sygnalizuje zwarta plakietka statusu (`StatusPill`), a karty historii (`PeriodCard`) używają neutralnego opisu z subtelną kropką statusu zamiast brązowego tekstu.
+  - Złagodzono odcień ostrzeżeń w motywie jasnym (`LightPalette.warn`: `#B45309` na `#FFF7ED`, kontrast WCAG AA) zamiast ciemnego brązu.
+- **Szybka synchronizacja przyrostowa Bluetooth Braun BUA6350 (`BpSync`, `BpImport`):**
+  - Ciśnieniomierz przechowuje maksymalnie **60 pomiarów na użytkownika** (120 łącznie w pamięciach A i B). Zwykła synchronizacja czyta teraz pamięć **od najnowszych rekordów** i kończy pobieranie wcześnie po napotkaniu **3 kolejnych już zapisanych pomiarów** (`BpImport.INCREMENTAL_STOP_AFTER_KNOWN`), skracając typowy codzienny odczyt z ok. 12–15 s do ok. 1 s (przy nieustawionym zegarze urządzenia nadal czytana jest cała pamięć).
+  - W arkuszu **Urządzenie** dodano przycisk **„Pobierz całą pamięć”**, gdy potrzebny jest pełny ponowny odczyt całego slotu.
+
 ## 0.18.1-preview
 
 Kompleksowe poprawki po przeglądzie kodu (4 paczki: bezpieczeństwo i BLE Braun, raporty PDF/AI/CSV w palecie Kobalt, trwałość danych i pamięć, Android Lint oraz bramka jakości w CI) i odświeżone kobaltowe zrzuty modułu Cykl.

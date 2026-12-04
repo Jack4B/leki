@@ -76,6 +76,7 @@ fun BpDeviceSheet(
     store: Store,
     onClose: () -> Unit,
     onSyncNow: (address: String, name: String) -> Unit,
+    onSyncFull: ((address: String, name: String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val toast = LocalToast.current
@@ -210,15 +211,25 @@ fun BpDeviceSheet(
                         } else {
                             Hint("Jeszcze nie synchronizowano.")
                         }
+                        val canSync = readiness == BpPermissions.Readiness.Ready || BpPermissions.checkReadiness(ctx, forScan = false) == BpPermissions.Readiness.Ready
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             LekiButton(
                                 "Synchronizuj",
                                 { stopScan(); onClose(); onSyncNow(saved.address, saved.name) },
                                 Modifier.weight(1.3f),
                                 primary = true,
-                                enabled = readiness == BpPermissions.Readiness.Ready || BpPermissions.checkReadiness(ctx, forScan = false) == BpPermissions.Readiness.Ready,
+                                enabled = canSync,
                             )
                             LekiButton("Zapomnij", { confirmForget = true }, Modifier.weight(1f), danger = true)
+                        }
+                        if (onSyncFull != null) {
+                            LekiButton(
+                                "Pobierz całą pamięć",
+                                { stopScan(); onClose(); onSyncFull(saved.address, saved.name) },
+                                Modifier.fillMaxWidth(),
+                                small = true,
+                                enabled = canSync,
+                            )
                         }
                     }
                 }
@@ -305,8 +316,8 @@ fun BpDeviceSheet(
             LekiCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Wskazówki", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                    BodyText("• Najpierw wykonaj pomiar na ciśnieniomierzu, potem dotknij „Synchronizuj” — aplikacja odczytuje pamięć urządzenia i nigdy jej nie kasuje.")
-                    BodyText("• Ponowna synchronizacja pomija już zapisane pomiary (nawet jeśli poprawisz ich notatkę lub wartości).")
+                    BodyText("• Najpierw wykonaj pomiar na ciśnieniomierzu, potem dotknij „Synchronizuj” — aplikacja odczytuje pamięć urządzenia (maks. 60 pomiarów na użytkownika) i nigdy jej nie kasuje.")
+                    BodyText("• Zwykła synchronizacja czyta od najnowszych pomiarów i kończy pobieranie po napotkaniu już zapisanych wpisów. Jeśli chcesz odczytać całą pamięć jeszcze raz, użyj „Pobierz całą pamięć”.")
                     Notice("Oficjalna aplikacja Braun Healthy Heart kasuje pamięć ciśnieniomierza po synchronizacji i może zająć slot parowania. Jeśli z niej korzystasz, zsynchronizuj pomiary w Asystencie leków najpierw.")
                 }
             }
@@ -492,6 +503,10 @@ fun BpImportPreviewSheet(
                 Notice(msg)
             }
 
+            if (output.incrementalStopped) {
+                Hint("Szybka synchronizacja: pobrano najnowsze pomiary i zatrzymano po napotkaniu już zapisanych wpisów. Pełny odczyt pamięci dostępny jest w arkuszu „Urządzenie”.")
+            }
+
             if (output.measurements.isEmpty()) {
                 EmptyBox("Pamięć ciśnieniomierza jest pusta (0 rekordów). Wykonaj pomiar na urządzeniu i spróbuj ponownie.")
             }
@@ -565,9 +580,14 @@ fun BpImportPreviewSheet(
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     if (bp != null) {
-                                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text("${bp.sys}/${bp.dia}", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink))
-                                            bp.pulse?.let { Text("♥ $it/min", style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2)) }
+                                            bp.pulse?.let {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    PhIcon(Ph.Heart, size = 13.dp, tint = pal.ink3)
+                                                    Text("$it/min", style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                                                }
+                                            }
                                             Text("${shortDate(bp.date)}, ${bp.time.hhmm()}", style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
                                         }
                                         if (bp.irregularHeartbeat) {

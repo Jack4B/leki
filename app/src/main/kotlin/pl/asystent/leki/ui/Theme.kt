@@ -32,7 +32,7 @@ val LightPalette = Palette(
     bg = Color(0xFFF4F6FA), surface = Color(0xFFFFFFFF), sunken = Color(0xFFE8EDF5),
     ink = Color(0xFF121826), ink2 = Color(0xFF39445A), ink3 = Color(0xFF535F76), line = Color(0xFFD6DEEB),
     accent = Color(0xFF1E4DB7), accentInk = Color(0xFFFFFFFF), accentSoft = Color(0xFFDCE6FB),
-    warn = Color(0xFF8A4F00), warnBg = Color(0xFFFEF3DF), warnLine = Color(0xFFEBD09B), danger = Color(0xFFB3261E), dark = false,
+    warn = Color(0xFFB45309), warnBg = Color(0xFFFFF7ED), warnLine = Color(0xFFF5D0A9), danger = Color(0xFFB3261E), dark = false,
 )
 
 val DarkPalette = Palette(

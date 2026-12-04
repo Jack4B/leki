@@ -51,6 +51,7 @@ object BpSync {
         val measurements: List<BpMeasurement>,
         val phoneNow: LocalDateTime,
         val zoneId: String,
+        val incrementalStopped: Boolean = false,
     ) {
         val clockHadWarning: Boolean get() = BpImport.isClockDriftWarning(deviceClockBefore, phoneNow)
     }
@@ -69,7 +70,8 @@ object BpSync {
 
     /**
      * Pobiera pomiary z pamięci urządzenia o podanym [address] (bez kasowania pamięci).
-     * Domyślnie pobiera slot A (0) oraz slot B (1), jeśli zawiera rekordy — o przypisaniu slotu B do osoby decyduje UI.
+     * Czyta od najnowszych rekordów (indeks `total - 1` w dół) i gdy [fullSync] = false oraz podano [knownOriginKeys],
+     * kończy szybciej po napotkaniu [BpImport.INCREMENTAL_STOP_AFTER_KNOWN] kolejnych już zapisanych pomiarów.
      * Przy GATT status 19 automatycznie ponawia sesję do [maxSessionRetries] razy, wznawiając od brakującego indeksu.
      */
     @SuppressLint("MissingPermission")
@@ -79,6 +81,8 @@ object BpSync {
         deviceName: String = "BUA6350",
         slotsToRead: List<Int> = listOf(0, 1),
         maxSessionRetries: Int = DEFAULT_STATUS19_RETRIES,
+        knownOriginKeys: Set<String> = emptySet(),
+        fullSync: Boolean = false,
         onPhase: (Phase) -> Unit = {},
     ): SyncOutput {
         when (BpPermissions.checkReadiness(context, forScan = false)) {
@@ -94,7 +98,9 @@ object BpSync {
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull()
             ?: throw GattException("Nieprawidłowy adres urządzenia.")
 
-        val downloadedBySlot = mutableMapOf<Int, MutableList<BpMeasurement>>()
+        val downloadedBySlot = mutableMapOf<Int, LinkedHashMap<Int, BpMeasurement>>()
+        val slotFinished = mutableSetOf<Int>()
+        var incrementalStopped = false
         var model = ""
         var firmware = ""
         var clockBefore: DeviceClock? = null
@@ -174,31 +180,52 @@ object BpSync {
                         counts = BpMeasurementParser.parseStoredCounts(rawCounts, aes)
                         delay(100)
 
-                        // Pobranie rekordów z pamięci bez kasowania (indeks 0 = najstarszy)
+                        // Pobranie rekordów od NAJNOWSZEGO (total - 1 w dół), z wczesnym zatrzymaniem po trafieniu na już zapisane
                         for (slot in slotsToRead) {
+                            if (slot in slotFinished) continue
                             val total = counts.forUser(slot)
-                            if (total <= 0) continue
-                            val list = downloadedBySlot.getOrPut(slot) { mutableListOf() }
-                            val startIdx = list.size
-                            for (i in startIdx until total) {
-                                onPhase(Phase.Downloading(slot, i, total))
-                                val packet = requestRecordWithRetry(session, slot, i, aes)
-                                    ?: throw GattException("Ciśnieniomierz nie odesłał rekordu ${i + 1} z $total.")
-                                val measurement = BpMeasurementParser.parseMeasurement(packet, aes)
-                                list.add(measurement)
-                                onPhase(Phase.Downloading(slot, i + 1, total))
-                                delay(100)
+                            if (total <= 0) {
+                                slotFinished.add(slot)
+                                continue
                             }
+                            val slotMap = downloadedBySlot.getOrPut(slot) { LinkedHashMap() }
+                            var consecutiveKnown = 0
+                            for (i in (total - 1) downTo 0) {
+                                val existing = slotMap[i]
+                                val measurement = if (existing != null) {
+                                    existing
+                                } else {
+                                    onPhase(Phase.Downloading(slot, slotMap.size, total))
+                                    val packet = requestRecordWithRetry(session, slot, i, aes)
+                                        ?: throw GattException("Ciśnieniomierz nie odesłał rekordu ${i + 1} z $total.")
+                                    val parsed = BpMeasurementParser.parseMeasurement(packet, aes)
+                                    slotMap[i] = parsed
+                                    onPhase(Phase.Downloading(slot, slotMap.size, total))
+                                    delay(100)
+                                    parsed
+                                }
+                                if (!fullSync && BpImport.isKnownForIncrementalStop(measurement, address, phoneNow, clockBefore, knownOriginKeys)) {
+                                    consecutiveKnown++
+                                    if (consecutiveKnown >= BpImport.INCREMENTAL_STOP_AFTER_KNOWN) {
+                                        if (i > 0) incrementalStopped = true
+                                        break
+                                    }
+                                } else {
+                                    consecutiveKnown = 0
+                                }
+                            }
+                            slotFinished.add(slot)
                         }
                     } finally {
                         liveJob.cancel()
                     }
                 }
 
-                // Wszystkie rekordy pobrane — rozłączamy bez kasowania pamięci
+                // Rekordy pobrane — zwracamy w kolejności chronologicznej (od najstarszego pobranego), bez kasowania pamięci
                 BpDeviceStore.updateInfo(context, model, firmware)
-                val allMeasurements = slotsToRead.flatMap { downloadedBySlot[it].orEmpty() } +
-                    synchronized(liveMeasurements) { liveMeasurements.toList() }
+                val allMeasurements = slotsToRead.flatMap { slot ->
+                    downloadedBySlot[slot]?.entries?.sortedBy { it.key }?.map { it.value }.orEmpty()
+                } + synchronized(liveMeasurements) { liveMeasurements.toList() }
                 val output = SyncOutput(
                     deviceAddress = address,
                     deviceName = deviceName,
@@ -210,6 +237,7 @@ object BpSync {
                     measurements = allMeasurements,
                     phoneNow = phoneNow,
                     zoneId = zoneId,
+                    incrementalStopped = incrementalStopped,
                 )
                 onPhase(Phase.Done(output))
                 return output

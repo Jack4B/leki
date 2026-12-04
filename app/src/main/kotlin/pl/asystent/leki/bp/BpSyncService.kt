@@ -71,12 +71,18 @@ class BpSyncService : Service() {
 
         val address = intent?.getStringExtra(EXTRA_ADDRESS).orEmpty()
         val name = intent?.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "BUA6350" }
+        val fullSync = intent?.getBooleanExtra(EXTRA_FULL_SYNC, false) == true
         if (address.isBlank() || !BpPermissions.hasConnectPermission(this)) {
             _lastError.value = "Brak uprawnień Bluetooth albo zapisanego urządzenia."
             _phase.value = BpSync.Phase.Idle
             finishForeground()
             return START_NOT_STICKY
         }
+
+        val knownKeys = if (fullSync) emptySet() else runCatching {
+            val app = applicationContext as? pl.asystent.leki.LekiApp
+            app?.store?.allStates()?.flatMap { (_, st) -> st.bp.mapNotNull { it.originKey.takeIf(String::isNotEmpty) } }?.toSet()
+        }.getOrNull().orEmpty()
 
         _lastError.value = ""
         _pendingOutput.value = null
@@ -88,6 +94,8 @@ class BpSyncService : Service() {
                         address = address,
                         deviceName = name,
                         maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES,
+                        knownOriginKeys = knownKeys,
+                        fullSync = fullSync,
                     ) { ph ->
                         _phase.value = ph
                         updateNotification(phaseNoticeText(ph))
@@ -233,6 +241,7 @@ class BpSyncService : Service() {
         private const val ALERT_NOTIF_ID = 4102
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_NAME = "name"
+        private const val EXTRA_FULL_SYNC = "full_sync"
         private const val ACTION_CANCEL = "pl.asystent.leki.BP_SYNC_CANCEL"
 
         private val _phase = MutableStateFlow<BpSync.Phase>(BpSync.Phase.Idle)
@@ -278,12 +287,13 @@ class BpSyncService : Service() {
          * Uruchamia synchronizację w usłudze pierwszoplanowej `connectedDevice` (z widocznej aktywności).
          * Zwraca `false`, gdy system odrzuci start FGS (wywołujący może wtedy uruchomić sesję bezpośrednio w korutynie UI).
          */
-        fun startSync(ctx: Context, address: String, name: String): Boolean {
+        fun startSync(ctx: Context, address: String, name: String, fullSync: Boolean = false): Boolean {
             if (!BpPermissions.hasConnectPermission(ctx)) return false
             ensureChannel(ctx)
             val intent = Intent(ctx, BpSyncService::class.java)
                 .putExtra(EXTRA_ADDRESS, address)
                 .putExtra(EXTRA_NAME, name)
+                .putExtra(EXTRA_FULL_SYNC, fullSync)
             return runCatching {
                 ContextCompat.startForegroundService(ctx, intent)
                 true

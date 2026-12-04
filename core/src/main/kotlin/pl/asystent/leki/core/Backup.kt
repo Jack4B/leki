@@ -152,6 +152,7 @@ object Backup {
             cyklOn = st["cyklOn"].bool(false),
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
+            bpBleOn = st["bpBleOn"].bool(false),
             labsOn = st["labsOn"].bool(true),
             birthYear = intOr(st["birthYear"], 0, 0, 9999).takeIf { it == 0 || it >= BodyInfo.MIN_YEAR } ?: 0,
             weightKg = st["weightKg"].number()?.let { Math.round(it * 10) / 10.0 }?.takeIf { it in BodyInfo.WEIGHT_KG } ?: 0.0,
@@ -378,6 +379,7 @@ object Backup {
             if (c.cyklOn) put("cyklOn", true)
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)
+            if (c.bpBleOn) put("bpBleOn", true)
             if (!c.labsOn) put("labsOn", false)
             if (c.birthYear != 0) put("birthYear", c.birthYear)
             if (c.weightKg != 0.0) put("weightKg", numberOrInt(c.weightKg))

@@ -207,4 +207,18 @@ class BpImportTest {
         assertEquals(0, second.added.size)
         assertEquals(1, second.skippedOriginKey)
     }
+
+    @Test fun `szybka synchronizacja przyrostowa rozpoznaje znany rekord i nie zatrzymuje sie przy nieustawionym zegarze`() {
+        val rec0 = sampleRec0()
+        val rec1 = sampleRec1()
+        val first = AppState(created = LocalDate.of(2030, 1, 1)).importDeviceBp(listOf(rec0), deviceId, syncNow)
+        val known = first.state.bp.map { it.originKey }.toSet()
+        val validClock = DeviceClock(syncNow, clockNotSet = false)
+        val unsetClock = DeviceClock(LocalDateTime.of(2000, 1, 1, 1, 0, 0), clockNotSet = true)
+
+        assertTrue(BpImport.isKnownForIncrementalStop(rec0, deviceId, syncNow, validClock, known))
+        assertFalse(BpImport.isKnownForIncrementalStop(rec1, deviceId, syncNow, validClock, known))
+        assertFalse(BpImport.isKnownForIncrementalStop(rec0, deviceId, syncNow, unsetClock, known))
+        assertFalse(BpImport.isKnownForIncrementalStop(rec0, deviceId, syncNow, validClock, emptySet()))
+    }
 }
