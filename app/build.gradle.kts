@@ -57,8 +57,12 @@ android {
 
     buildTypes {
         release {
-            // Wersja preview: bez minifikacji (mniejsze ryzyko błędów w czasie działania).
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseKey) signingConfigs.getByName("leki") else signingConfigs.getByName("debug")
         }
         create("obok") {

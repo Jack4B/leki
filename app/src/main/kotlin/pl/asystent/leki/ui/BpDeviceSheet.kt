@@ -428,6 +428,9 @@ fun BpImportPreviewSheet(
         if (pid.isEmpty()) 0
         else items.indices.count { idx -> items[idx].bp != null && checkedMap["$slot:$idx"] == true }
     }
+    val newCount = preparedBySlot.values.sumOf { items -> items.count { it.bp != null && it.duplicate == BpDupKind.NONE } }
+    val dupCount = preparedBySlot.values.sumOf { items -> items.count { it.duplicate != BpDupKind.NONE } }
+    var onlyNew by remember(output) { mutableStateOf(newCount > 0 && dupCount > 0) }
 
     fun saveSelected() {
         val addedByProfile = mutableMapOf<String, MutableList<Bp>>()
@@ -507,6 +510,17 @@ fun BpImportPreviewSheet(
                 Hint("Szybka synchronizacja: pobrano najnowsze pomiary i zatrzymano po napotkaniu już zapisanych wpisów. Pełny odczyt pamięci dostępny jest w arkuszu „Urządzenie”.")
             }
 
+            if (output.measurements.isNotEmpty() && dupCount > 0) {
+                if (newCount == 0) {
+                    Notice("Wszystkie pobrane pomiary ($dupCount) są już zapisane w dzienniku.")
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToggleChip("Tylko nowe ($newCount)", onlyNew) { onlyNew = !onlyNew }
+                        if (onlyNew) Hint("Ukryto już zapisane: $dupCount", Modifier.align(Alignment.CenterVertically))
+                    }
+                }
+            }
+
             if (output.measurements.isEmpty()) {
                 EmptyBox("Pamięć ciśnieniomierza jest pusta (0 rekordów). Wykonaj pomiar na urządzeniu i spróbuj ponownie.")
             }
@@ -515,10 +529,11 @@ fun BpImportPreviewSheet(
                 val slotLabel = if (slot == 0) "Użytkownik A (slot A)" else "Użytkownik B (slot B)"
                 val items = preparedBySlot[slot].orEmpty()
                 val targetPid = slotTargets[slot].orEmpty()
+                val visibleIndexed = items.withIndex().filter { (_, it) -> !onlyNew || it.duplicate == BpDupKind.NONE }
 
                 LekiCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("$slotLabel · ${items.size}", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                        Text("$slotLabel · ${if (onlyNew) "${visibleIndexed.size} z ${items.size}" else "${items.size}"}", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
 
                         if (slot == 1 && targetPid.isEmpty()) {
                             Notice("Wykryto pomiary w pamięci użytkownika B. Wybierz osobę, do której chcesz je zapisać, albo pomiń ten slot.")
@@ -550,8 +565,11 @@ fun BpImportPreviewSheet(
                             }
                         }
 
-                        items.forEachIndexed { idx, item ->
-                            if (idx > 0) Divider()
+                        if (visibleIndexed.isEmpty()) {
+                            Hint("Brak nowych pomiarów w tym slocie (wszystkie są już w dzienniku).")
+                        }
+                        visibleIndexed.forEachIndexed { visPos, (idx, item) ->
+                            if (visPos > 0) Divider()
                             val key = "$slot:$idx"
                             val bp = item.bp
                             val isDup = item.duplicate != BpDupKind.NONE

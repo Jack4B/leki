@@ -43,8 +43,13 @@ data class ProfileInfo(val id: String, val name: String)
  * Zmiany są zapisywane z krótkim opóźnieniem przez [android.util.AtomicFile]: nowa treść trafia do osobnego pliku, jest synchronizowana
  * z dyskiem (fsync) i dopiero wtedy zastępuje poprzednią, więc utrata zasilania w trakcie zapisu nie psuje ostatniego dobrego pliku.
  */
-class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> android.util.Log.e("Store", "Błąd w zadaniu zapisu: ${e.javaClass.simpleName}") })
+class Store(
+    private val dir: File,
+    private val ops: pl.asystent.leki.core.storage.FileOps = AndroidFileOps(dir),
+    private val onLog: (String) -> Unit = { android.util.Log.e("Store", it) },
+    private val onSaved: (Store) -> Unit = {},
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> onLog("Błąd w zadaniu zapisu: ${e.javaClass.simpleName}") })
     @Volatile private var saveJob: Job? = null
     @Volatile private var notifyPending = false
     private val lock = Any()
@@ -113,7 +118,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
     val saveFailed: StateFlow<Boolean> get() = _saveFailed.asStateFlow()
 
     private fun hasEncRelatedFiles(): Boolean {
-        val names = AndroidFileOps(dir).list()
+        val names = ops.list()
         return names.any { StorageNames.isEncFile(it) } || StorageNames.KEYS in names || StorageNames.KEYS2 in names || StorageNames.MARKER in names || StartOver.PENDING_FILE in names
     }
 
@@ -122,8 +127,8 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         // i usuwania kluczy w Keystore (unwrap jest odczytem), bez sprzątania. Dokończenie „Zaczynam od nowa”, cofanie migracji i sprzątanie
         // robi dopiero [bootstrap] wołane przy starcie Activity poza wątkiem głównym; do tego czasu zapisy są wyłączone tylko wtedy, gdy jest co
         // dokończyć ([Migration.hasPendingWork]); zdrowy tryb enc zapisuje od razu (odhaczenie dawki z powiadomienia, widżet).
-        bootPending = Migration.hasPendingWork(AndroidFileOps(dir))   // zdrowy tryb enc (nic do dokończenia) jest zapisywalny od startu procesu
-        val full = loadFull(dir, foreground = false)
+        bootPending = Migration.hasPendingWork(ops)   // zdrowy tryb enc (nic do dokończenia) jest zapisywalny od startu procesu
+        val full = loadFull(dir, foreground = false, ops = ops)
         val loaded = full.loaded
         loaded.states.forEach { states[it.first] = it.second }
         active = loaded.active
@@ -565,44 +570,32 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         if (encMode) {
             val c = cipher ?: return true
             return try {
-                StorageWriter.writePerson(AndroidFileOps(dir), c, encDekId, id, Backup.serialize(s).toByteArray(Charsets.UTF_8))
+                StorageWriter.writePerson(ops, c, encDekId, id, Backup.serialize(s).toByteArray(Charsets.UTF_8))
                 true
             } catch (e: Exception) {
                 synchronized(lock) { dirty.add(id) }
-                android.util.Log.e("Store", "Nie udało się zapisać danych: ${e.javaClass.simpleName}")
+                onLog("Nie udało się zapisać danych: ${e.javaClass.simpleName}")
                 false
             }
         }
-        var out: java.io.FileOutputStream? = null
-        val atomic = android.util.AtomicFile(File(dir, fileOf(id)))
         return try {
-            dir.mkdirs()
-            out = atomic.startWrite()
-            out.write(Backup.serialize(s).toByteArray(Charsets.UTF_8))
-            atomic.finishWrite(out)
+            ops.write(fileOf(id), Backup.serialize(s).toByteArray(Charsets.UTF_8))
             true
         } catch (e: Exception) {
-            out?.let { atomic.failWrite(it) }
             synchronized(lock) { dirty.add(id) }
-            android.util.Log.e("Store", "Nie udało się zapisać danych: ${e.javaClass.simpleName}")
+            onLog("Nie udało się zapisać danych: ${e.javaClass.simpleName}")
             false
         }
     }
 
     private fun writeIndex(): Boolean = synchronized(indexLock) {
         val (ids, act) = synchronized(lock) { states.keys.toList() to active }
-        val atomic = android.util.AtomicFile(File(dir, INDEX))
-        var out: java.io.FileOutputStream? = null
         try {
-            dir.mkdirs()
-            out = atomic.startWrite()
             val json = JsonObject(mapOf("active" to JsonPrimitive(act), "ids" to JsonArray(ids.map { JsonPrimitive(it) })))
-            out.write(json.toString().toByteArray(Charsets.UTF_8))
-            atomic.finishWrite(out)
+            ops.write(INDEX, json.toString().toByteArray(Charsets.UTF_8))
             true
         } catch (e: Exception) {
-            out?.let { atomic.failWrite(it) }
-            android.util.Log.e("Store", "Nie udało się zapisać listy osób: ${e.javaClass.simpleName}")
+            onLog("Nie udało się zapisać listy osób: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -634,14 +627,10 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
 
         class Full(val loaded: Profiles.Loaded, val result: StorageReader.Result?)
 
-        private fun plainLoad(dir: File): Profiles.Loaded = Profiles.load(
+        private fun plainLoad(dir: File, ops: pl.asystent.leki.core.storage.FileOps): Profiles.Loaded = Profiles.load(
             // AtomicFile ma kopię zapasową "<plik>.bak" (zostaje po przerwanym zapisie), więc brak głównego pliku nie oznacza jeszcze braku danych
-            read = { name ->
-                val f = File(dir, name)
-                if (!f.exists() && !File(dir, "$name.bak").exists()) null
-                else String(android.util.AtomicFile(f).readFully(), Charsets.UTF_8)
-            },
-            listNames = { dir.list()?.toList().orEmpty() },
+            read = { name -> ops.read(name)?.let { String(it, Charsets.UTF_8) } },
+            listNames = { ops.list() },
             quarantine = { name, side ->
                 val src = File(dir, name).takeIf { it.exists() } ?: File(dir, "$name.bak")
                 if (src.exists()) src.copyTo(File(dir, side), overwrite = true)
@@ -652,11 +641,10 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
          * Odczyt danych bez żadnego zapisu poza (tylko na pierwszym planie, [foreground]) kopią uszkodzonego zaszyfrowanego pliku osoby.
          * Bez plików związanych z szyfrowaniem to dotychczasowy odczyt jawny; inaczej odczyt według znacznika ([StorageReader]).
          */
-        fun loadFull(dir: File, foreground: Boolean): Full {
-            val ops = AndroidFileOps(dir)
+        fun loadFull(dir: File, foreground: Boolean, ops: pl.asystent.leki.core.storage.FileOps = AndroidFileOps(dir)): Full {
             val names = ops.list()
             val encRelated = names.any { StorageNames.isEncFile(it) } || StorageNames.KEYS in names || StorageNames.KEYS2 in names || StorageNames.MARKER in names
-            if (!encRelated) return Full(plainLoad(dir), null)
+            if (!encRelated) return Full(plainLoad(dir, ops), null)
             val idx = Profiles.load(read = { n -> if (n == Profiles.INDEX) ops.read(n)?.let { String(it, Charsets.UTF_8) } else null }, listNames = { names }, quarantine = { _, _ -> })
             val ids = idx.states.map { it.first }
             val r = StorageReader.read(ops, KeystoreKeyWrap, { AesGcmCipher(it) }, ids)

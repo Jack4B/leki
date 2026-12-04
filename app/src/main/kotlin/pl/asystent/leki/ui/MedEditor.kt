@@ -82,6 +82,8 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     val stockInit = remember(medId, replaces) { m?.let { s.stockLeft(it, today) }?.let { num(it) } ?: "" }
     var stock by remember(medId, replaces) { mutableStateOf(if (stockInit.isEmpty()) pre?.count?.let { num(it) } ?: "" else stockInit) }
     var bpRelated by remember(medId, replaces) { mutableStateOf(m?.bpRelated ?: oldMed?.bpRelated ?: false) }
+    var prn by remember(medId, replaces) { mutableStateOf(m?.prn ?: oldMed?.prn ?: false) }
+    var prnDose by remember(medId, replaces) { mutableStateOf(m?.prnDose ?: oldMed?.prnDose ?: 1.0) }
     // pole, do którego trafia dotknięty napis z rozpoznanego tekstu (0 nazwa, 1 substancja, 2 wskazówka); ustawia je też fokus na polu
     var target by remember { mutableStateOf(0) }
     var pickPhoto by remember { mutableStateOf(false) }
@@ -105,6 +107,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
         id = medId, name = name, substance = substance, note = note, unit = unit, timerMin = timer.toIntOrNull() ?: 0, mmol = parseNum(mmol) ?: 0.0,
         end = if (useEnd) endOverride else end, from = from, doses = doses.toMap(), dow = dow.toList(), replaces = replaces,
         stockLeft = parseNum(stock)?.takeIf { it >= 0 }, stockEdited = stock.trim() != stockInit, today = today, bpRelated = bpRelated,
+        prn = prn, prnDose = prnDose,
     )
 
     fun save(endOverride: LocalDate? = null, useEnd: Boolean = false, message: String? = null) {
@@ -166,54 +169,79 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
             }
         }
 
-        // Krok 2: Harmonogram i dawki z szybkimi presetami dni tygodnia
+        // Krok 2: Harmonogram i dawki (stałe pory albo lek doraźny „w razie potrzeby”)
         LekiCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("2. Kiedy i ile bierzesz", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                SegRow(
+                    listOf("Stałe pory", "Doraźnie (w razie potrzeby)"),
+                    if (prn) 1 else 0,
+                    { prn = it == 1; err = "" },
+                )
                 Column {
                     DateField("Obowiązuje od", from, { from = it })
                     Hint(if (m == null) "Pierwszy dzień przyjmowania." else "Nowe dawkowanie zaczyna obowiązywać od tego dnia. Wcześniejsze dni zostają bez zmian.", Modifier.padding(top = 6.dp))
                 }
-                Column {
-                    Text("Dni tygodnia", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
-                    SegRow(
-                        listOf("Codziennie", "Pn–Pt", "Wybrane dni"),
-                        if (customDowOpen) 2 else dowMode,
-                        { idx ->
-                            when (idx) {
-                                0 -> { customDowOpen = false; dow.clear(); dow.addAll(Defaults.allDow); err = "" }
-                                1 -> { customDowOpen = false; dow.clear(); dow.addAll(weekdays); err = "" }
-                                else -> customDowOpen = true
-                            }
-                        },
-                    )
-                    if (customDowOpen || dowMode == 2) {
-                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Defaults.dowOrder.forEach { d -> Pill(Pl.dowShort[d], d in dow) { if (d in dow) dow.remove(d) else dow.add(d); err = "" } }
-                        }
-                    }
-                }
-                Divider()
-                s.sortedSlots().forEach { sl ->
-                    val v = doses[sl.id] ?: 0.0
+                if (prn) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(sl.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                            Text(sl.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+                            Text("Domyślna dawka jednorazowa", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                            Hint("W ${unit.ifEmpty { "tabl." }}; przy zapisie można ją zmienić.")
                         }
                         Row(
-                            Modifier.clip(CtlShape).background(pal.sunken).border(1.dp, if (v > 0) pal.accent.copy(alpha = 0.5f) else pal.line, CtlShape),
+                            Modifier.clip(CtlShape).background(pal.sunken).border(1.dp, pal.accent.copy(alpha = 0.5f), CtlShape),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            StepBtn("−") { val n = Math.round((v - 0.5) * 2) / 2.0; if (n > 0) doses[sl.id] = n else doses.remove(sl.id); err = "" }
+                            StepBtn("−") { prnDose = maxOf(0.5, Math.round((prnDose - 0.5) * 2) / 2.0); err = "" }
                             Box(Modifier.size(width = 54.dp, height = 46.dp), contentAlignment = Alignment.Center) {
-                                Text(num(v), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (v > 0) pal.accent else pal.ink2))
+                                Text(num(prnDose), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.accent))
                             }
-                            StepBtn("+") { doses[sl.id] = minOf(20.0, Math.round((v + 0.5) * 2) / 2.0); err = "" }
+                            StepBtn("+") { prnDose = minOf(20.0, Math.round((prnDose + 0.5) * 2) / 2.0); err = "" }
                         }
                     }
+                    Hint("Lek doraźny nie pojawia się w stałych porach dnia i nie liczy się jako pominięta dawka. Przyjęcia zapisujesz przyciskiem „Wzięto teraz” na ekranie Leki.")
+                } else {
+                    Column {
+                        Text("Dni tygodnia", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+                        SegRow(
+                            listOf("Codziennie", "Pn–Pt", "Wybrane dni"),
+                            if (customDowOpen) 2 else dowMode,
+                            { idx ->
+                                when (idx) {
+                                    0 -> { customDowOpen = false; dow.clear(); dow.addAll(Defaults.allDow); err = "" }
+                                    1 -> { customDowOpen = false; dow.clear(); dow.addAll(weekdays); err = "" }
+                                    else -> customDowOpen = true
+                                }
+                            },
+                        )
+                        if (customDowOpen || dowMode == 2) {
+                            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Defaults.dowOrder.forEach { d -> Pill(Pl.dowShort[d], d in dow) { if (d in dow) dow.remove(d) else dow.add(d); err = "" } }
+                            }
+                        }
+                    }
+                    Divider()
+                    s.sortedSlots().forEach { sl ->
+                        val v = doses[sl.id] ?: 0.0
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(sl.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                                Text(sl.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+                            }
+                            Row(
+                                Modifier.clip(CtlShape).background(pal.sunken).border(1.dp, if (v > 0) pal.accent.copy(alpha = 0.5f) else pal.ctlLine, CtlShape),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StepBtn("−") { val n = Math.round((v - 0.5) * 2) / 2.0; if (n > 0) doses[sl.id] = n else doses.remove(sl.id); err = "" }
+                                Box(Modifier.size(width = 54.dp, height = 46.dp), contentAlignment = Alignment.Center) {
+                                    Text(num(v), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (v > 0) pal.accent else pal.ink2))
+                                }
+                                StepBtn("+") { doses[sl.id] = minOf(20.0, Math.round((v + 0.5) * 2) / 2.0); err = "" }
+                            }
+                        }
+                    }
+                    Hint("Dawka w ${unit.ifEmpty { "tabl." }} na jedno przyjęcie. 0 oznacza, że w tej porze leku nie bierzesz.")
                 }
-                Hint("Dawka w ${unit.ifEmpty { "tabl." }} na jedno przyjęcie. 0 oznacza, że w tej porze leku nie bierzesz.")
             }
         }
 

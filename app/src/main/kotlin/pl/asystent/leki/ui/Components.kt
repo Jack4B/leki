@@ -141,7 +141,7 @@ fun LekiButton(
 ) {
     val bg = if (primary) pal.accent else if (danger && tonal) pal.dangerBg else if (tonal) pal.accentSoft else pal.surface
     val fg = if (primary) pal.accentInk else if (danger) pal.danger else if (tonal) pal.accent else pal.ink
-    val border = if (primary) pal.accent else if (danger && tonal) pal.dangerLine else if (tonal) pal.accentSoft else pal.line
+    val border = if (primary) pal.accent else if (danger && tonal) pal.dangerLine else if (tonal) pal.accentSoft else pal.ctlLine
     Row(
         modifier = modifier
             .heightIn(min = if (small) 44.dp else 48.dp)
@@ -205,7 +205,9 @@ fun LekiField(
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
         OutlinedTextField(
-            value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), singleLine = singleLine, minLines = minLines, readOnly = readOnly,
+            value = value, onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth().semantics { if (label.isNotEmpty()) contentDescription = label },
+            singleLine = singleLine, minLines = minLines, readOnly = readOnly,
             isError = error,
             trailingIcon = trailing,
             textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFamily = if (mono && !singleLine) Mono else null, fontFeatureSettings = if (mono && singleLine) TNUM else null),
@@ -215,7 +217,7 @@ fun LekiField(
             keyboardActions = keyboardActions,
             visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = pal.accent, unfocusedBorderColor = pal.line, focusedContainerColor = pal.surface, unfocusedContainerColor = pal.surface,
+                focusedBorderColor = pal.accent, unfocusedBorderColor = pal.ctlLine, focusedContainerColor = pal.surface, unfocusedContainerColor = pal.surface,
                 cursorColor = pal.accent, errorBorderColor = pal.danger,
             ),
         )
@@ -236,7 +238,7 @@ fun IntField(label: String, value: Int, onValue: (Int) -> Unit, range: IntRange,
                 text = f
                 f.toIntOrNull()?.let { if (it in range) onValue(it) }
             },
-            modifier = Modifier.fillMaxWidth().onFocusChanged { st ->
+            modifier = Modifier.fillMaxWidth().semantics { if (label.isNotEmpty()) contentDescription = label }.onFocusChanged { st ->
                 // poprawiamy wartość dopiero po utracie fokusu, a nie przy samym wyświetleniu pola (to wywoływało zbędny zapis przy otwarciu ekranu)
                 if (st.isFocused) hadFocus = true
                 else if (hadFocus) {
@@ -249,7 +251,7 @@ fun IntField(label: String, value: Int, onValue: (Int) -> Unit, range: IntRange,
             textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFeatureSettings = TNUM),
             placeholder = if (placeholder.isNotEmpty()) { { Text(placeholder, style = TextStyle(fontSize = 15.sp, color = pal.ink3)) } } else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = pal.accent, unfocusedBorderColor = pal.line, focusedContainerColor = pal.surface, unfocusedContainerColor = pal.surface, cursorColor = pal.accent),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = pal.accent, unfocusedBorderColor = pal.ctlLine, focusedContainerColor = pal.surface, unfocusedContainerColor = pal.surface, cursorColor = pal.accent),
         )
     }
 }
@@ -260,7 +262,7 @@ fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, mo
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
-        PickerBox(if (date != null) plDate(date) else placeholder, date == null) { open = true }
+        PickerBox(if (date != null) plDate(date) else placeholder, date == null, label) { open = true }
     }
     if (open) {
         val st = rememberDatePickerState(initialSelectedDateMillis = (date ?: LocalDate.now()).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
@@ -283,7 +285,7 @@ fun TimeField(label: String, time: LocalTime?, onChange: (LocalTime) -> Unit, mo
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
-        PickerBox(time?.hhmm() ?: "Wybierz godzinę", time == null) { open = true }
+        PickerBox(time?.hhmm() ?: "Wybierz godzinę", time == null, label) { open = true }
     }
     if (open) TimeDialog(time ?: LocalTime.now().withSecond(0).withNano(0), onDismiss = { open = false }, onPick = { onChange(it); open = false })
 }
@@ -302,10 +304,12 @@ fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) ->
 }
 
 @Composable
-private fun PickerBox(text: String, placeholder: Boolean, onClick: () -> Unit) {
+private fun PickerBox(text: String, placeholder: Boolean, label: String = "", onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CtlShape).border(1.dp, pal.line, CtlShape).background(pal.surface)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CtlShape).border(1.dp, pal.ctlLine, CtlShape).background(pal.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (label.isNotEmpty()) contentDescription = "$label: $text" }
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(text, style = TextStyle(fontSize = 16.sp, fontFeatureSettings = TNUM, color = if (placeholder) pal.ink3 else pal.ink))
@@ -345,7 +349,7 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
         Modifier.heightIn(min = 48.dp).toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
         contentAlignment = Alignment.Center,
     ) { Box(
-        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, if (selected) pal.accent else pal.line, RoundedCornerShape(20.dp))
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, if (selected) pal.accent else pal.ctlLine, RoundedCornerShape(20.dp))
             .background(if (selected) pal.accent else pal.surface).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { FitText(text, TextStyle(fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) pal.accentInk else pal.ink2)) } }
@@ -523,12 +527,15 @@ fun DropdownField(label: String, options: List<Pair<String, String>>, selectedId
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
         Box {
+            val chosen = options.firstOrNull { it.first == selectedId }?.second ?: "Wybierz"
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CtlShape).border(1.dp, pal.line, CtlShape).background(pal.surface)
-                    .clickable(role = Role.DropdownList) { open = true }.padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CtlShape).border(1.dp, pal.ctlLine, CtlShape).background(pal.surface)
+                    .clickable(role = Role.DropdownList) { open = true }
+                    .semantics { if (label.isNotEmpty()) contentDescription = "$label: $chosen" }
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(options.firstOrNull { it.first == selectedId }?.second ?: "Wybierz", style = TextStyle(fontSize = 16.sp, color = pal.ink), modifier = Modifier.weight(1f))
+                Text(chosen, style = TextStyle(fontSize = 16.sp, color = pal.ink), modifier = Modifier.weight(1f))
                 PhIcon(Ph.CaretRight, size = 16.dp)
             }
             androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -546,7 +553,7 @@ fun ToggleChip(text: String, selected: Boolean, role: Role = Role.Checkbox, onCl
     // zewnętrzny obszar dotyku ma 48 dp, widoczny „chip” jest niższy
     Box(Modifier.heightIn(min = 48.dp).toggleable(value = selected, role = role, onValueChange = { onClick() }), contentAlignment = Alignment.CenterStart) {
         Row(
-            Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, if (selected) pal.accent else pal.line, RoundedCornerShape(20.dp))
+            Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, if (selected) pal.accent else pal.ctlLine, RoundedCornerShape(20.dp))
                 .background(if (selected) pal.accentSoft else pal.surface).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -610,7 +617,7 @@ fun ScrollPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
             ) {
                 Box(
                     Modifier.heightIn(min = 38.dp).clip(CircleShape)
-                        .border(1.dp, if (on) pal.accent else pal.line, CircleShape)
+                        .border(1.dp, if (on) pal.accent else pal.ctlLine, CircleShape)
                         .background(if (on) pal.accent else pal.surface)
                         .padding(horizontal = 15.dp),
                     contentAlignment = Alignment.Center,
@@ -680,14 +687,19 @@ fun RangeBar(fraction: Float, out: Boolean, loText: String, hiText: String, modi
 
 /** Zwięzła plakietka stanu lub informacji pomocniczej ("ok", "warn", "danger", "neutral"). */
 @Composable
-fun StatusPill(text: String, kind: String = "neutral", modifier: Modifier = Modifier) {
+fun StatusPill(text: String, kind: String = "neutral", modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val (bg, fg) = when (kind) {
         "ok" -> pal.accentSoft to pal.accent
         "warn" -> pal.warnBg to pal.warn
         "danger" -> pal.dangerBg to pal.danger
         else -> pal.sunken to pal.ink2
     }
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp)) {
+    Row(
+        modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp), tint = fg)
         Text(text, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = fg))
     }
 }

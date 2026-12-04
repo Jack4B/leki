@@ -64,6 +64,24 @@ object BpMedLink {
                     )
                 }
             }
+            for (p in rec.prn) {
+                val med = state.med(p.medId) ?: continue
+                val takenDt = LocalDateTime.of(d, p.time)
+                val delta = Duration.between(bpDt, takenDt).toMinutes()
+                if (abs(delta) <= maxMin) {
+                    out.add(
+                        LinkedDose(
+                            medId = med.id,
+                            medName = "${med.name} (doraźnie)",
+                            slotId = "prn:${p.id}",
+                            takenDate = d,
+                            takenTime = p.time,
+                            deltaMinutes = delta,
+                            bpRelated = med.bpRelated,
+                        ),
+                    )
+                }
+            }
         }
         return out.sortedWith(
             compareByDescending<LinkedDose> { it.bpRelated }
