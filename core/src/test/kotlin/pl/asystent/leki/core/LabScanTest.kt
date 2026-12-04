@@ -162,4 +162,21 @@ class LabScanTest {
         val c = LabScan.candidates(LabScan.parseRows(listOf("Potas (K)  4,2  mmol/l  3,5 - 5,1")), s).single()
         assertEquals("x1", c.markerId); assertNull(c.proposed)
     }
+
+    @Test fun applyReplacesEventLabIdSoSaveEventPreservesScan() {
+        val date = LocalDate.of(2030, 5, 10)
+        val ev = Event("k1", date, "Kontrola potasu", field = "Potas", marker = "potas")
+        val s = AppState(created = date.minusDays(10)).saveEvent(ev).setEventResult("k1", "4,0")
+        assertEquals(listOf("ev:k1"), s.labs.map { it.id })
+        val c = LabScan.candidates(LabScan.parseRows(listOf("Potas  4,4  mmol/l  3,6 - 5,0")), s)
+        val afterScan = LabScan.apply(s, date, c)
+        val lab = afterScan.labs.single()
+        assertFalse(lab.id.startsWith("ev:"), "wynik ze skanu dostaje własne id zamiast ev:")
+        assertEquals("ze skanu", lab.note)
+        assertEquals(3.6, lab.lo)
+        val afterSaveEvent = afterScan.saveEvent(ev.copy(title = "Kontrola potasu (zmieniona)"))
+        assertEquals(1, afterSaveEvent.labs.size)
+        assertEquals("ze skanu", afterSaveEvent.labs.single().note)
+        assertEquals(3.6, afterSaveEvent.labs.single().lo)
+    }
 }

@@ -135,12 +135,12 @@ Odchylenie dodatnie oznacza przyjęcie później niż pora z planu.
 | 15.10.2026 | 08:06 | 126/86 | 68 | rano | podwyższone |
 | 15.10.2026 | 20:30 | 138/80 | 70 | wieczór | podwyższone |
 | 16.10.2026 | 08:05 | 133/89 | 67 | rano | podwyższone |
-| 17.10.2026 | 08:04 | 140/78 |  | rano | podwyższone |
+| 17.10.2026 | 08:04 | 140/78 |  | rano | podwyższone; Dawki ±60 min: Lek A (1 min po) |
 | 17.10.2026 | 20:30 | 128/84 | 70 | wieczór |  |
-| 18.10.2026 | 08:03 | 122/81 | 65 | rano | po kawie |
+| 18.10.2026 | 08:03 | 122/81 | 65 | rano | Dawki ±60 min: Lek A (8 min przed); po kawie |
 | 19.10.2026 | 08:02 | 129/84 | 64 | rano |  |
 | 19.10.2026 | 20:30 | 138/88 | 70 | wieczór | podwyższone |
-| 20.10.2026 | 08:01 | 136/87 | 63 | rano | podwyższone |
+| 20.10.2026 | 08:01 | 136/87 | 63 | rano | podwyższone; Dawki ±60 min: Lek A (39 min po) |
 | 21.10.2026 | 08:00 | 118/76 |  | rano |  |
 | 21.10.2026 | 20:30 | 128/80 | 70 | wieczór |  |
 

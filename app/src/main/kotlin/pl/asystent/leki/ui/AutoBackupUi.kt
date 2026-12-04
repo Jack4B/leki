@@ -84,7 +84,13 @@ fun AutoBackupSection(s: AppState, store: Store) {
         onConfirm = { AutoBackup.setEncryption(ctx, null); rev++; confirmPlain = false }, onDismiss = { confirmPlain = false }, danger = true,
     )
     if (askPassword) PasswordDialog(
-        onSet = { pw -> AutoBackup.setEncryption(ctx, pw); rev++; askPassword = false; toast("Kopie będą szyfrowane. Zapamiętaj hasło: bez niego nie otworzysz pliku.") },
+        onSet = { pw ->
+            if (AutoBackup.setEncryption(ctx, pw)) {
+                rev++; askPassword = false; toast("Kopie będą szyfrowane. Zapamiętaj hasło: bez niego nie otworzysz pliku.")
+            } else {
+                toast("Nie udało się zapisać hasła w magazynie kluczy telefonu.")
+            }
+        },
         onSkip = { askPassword = false },
     )
 }

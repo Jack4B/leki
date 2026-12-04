@@ -29,7 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,7 +95,7 @@ private val SKIP_REASONS = listOf("Zapomniano o dawce", "Złe samopoczucie", "Br
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifier: Modifier = Modifier, listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()) {
-    val recovered by store.recovered.collectAsState()
+    val recovered by store.recovered.collectAsStateWithLifecycle()
     val now by rememberNow()
     val today = now.toLocalDate()
     val toast = LocalToast.current

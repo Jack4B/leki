@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,7 @@ import pl.asystent.leki.core.reminders
 import pl.asystent.leki.core.saveEvent
 import pl.asystent.leki.core.saveMarker
 import pl.asystent.leki.core.saveSlot
+import pl.asystent.leki.core.setEventResult
 import pl.asystent.leki.core.deleteMarker
 import pl.asystent.leki.core.slotUsage
 import pl.asystent.leki.reminders.Reminders
@@ -110,6 +112,7 @@ fun SettingsScreen(
     var medScan by remember { mutableStateOf(false) }
     var medDraft by remember { mutableStateOf<MedDraft?>(null) }
     var medPhoto by remember { mutableStateOf<pl.asystent.leki.ocr.ScanPhoto?>(null) }
+    DisposableEffect(Unit) { onDispose { medPhoto?.release(); medPhoto = null } }
     var slotEdit by remember { mutableStateOf<Slot?>(null) }
     var slotNew by remember { mutableStateOf(false) }
     var eventEdit by remember { mutableStateOf<Event?>(null) }
@@ -119,8 +122,10 @@ fun SettingsScreen(
     var showEnded by rememberSaveable { mutableStateOf(false) }
     // zakres kopii: puste = wszystkie osoby
     var backupIds by remember { mutableStateOf(setOf<String>()) }
+    val profiles by store.profiles.collectAsStateWithLifecycle()
+    val activeId by store.activeId.collectAsStateWithLifecycle()
     // usunięta osoba nie może zostać w zakresie (inaczej nazwa pliku mówiłaby „wybrane”, a kopia obejmowała wszystkich)
-    fun validScope(): Set<String>? = backupIds.intersect(store.profiles.value.map { it.id }.toSet()).takeIf { it.isNotEmpty() }
+    fun validScope(): Set<String>? = backupIds.intersect(profiles.map { it.id }.toSet()).takeIf { it.isNotEmpty() }
     val backupOnly: Set<String>? = validScope()
     val saveJson = rememberJsonSaver(s, store) { validScope() }
 
@@ -147,7 +152,7 @@ fun SettingsScreen(
                 Text("Ustawienia", style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
                 Overline("Osoby")
                 LekiCard {
-                    NavRow(Ph.User, "Osoby", store.profiles.value.let { l -> "${l.size} ${plN(l.size, "osoba", "osoby", "osób")}: " + l.joinToString(", ") { it.name } }) { pageName = Page.People.name }
+                    NavRow(Ph.User, "Osoby", profiles.let { l -> "${l.size} ${plN(l.size, "osoba", "osoby", "osób")}: " + l.joinToString(", ") { it.name } }) { pageName = Page.People.name }
                 }
                 Spacer(Modifier.height(22.dp))
                 Overline("Plan")
@@ -171,7 +176,7 @@ fun SettingsScreen(
                     Divider()
                     NavRow(Ph.Table, "Moduły aplikacji", moduleSummary(c)) { pageName = Page.Modules.name }
                     Divider()
-                    NavRow(Ph.CalendarBlank, "Moduł Cykl", if (!c.cyklOn) "Ukryty" else Cykl.summary(store.cyklOf(store.activeId.value).db)?.let { "Widoczny, ${it.entries} ${plN(it.entries, "wpis", "wpisy", "wpisów")}" } ?: "Widoczny, brak danych") { pageName = Page.Cykl.name }
+                    NavRow(Ph.CalendarBlank, "Moduł Cykl", if (!c.cyklOn) "Ukryty" else Cykl.summary(store.cyklOf(activeId).db)?.let { "Widoczny, ${it.entries} ${plN(it.entries, "wpis", "wpisy", "wpisów")}" } ?: "Widoczny, brak danych") { pageName = Page.Cykl.name }
                     Divider()
                     NavRow(Ph.Info, "O aplikacji", "Wersja ${BuildConfig.VERSION_NAME}") { pageName = Page.About.name }
                 }
@@ -223,13 +228,13 @@ fun SettingsScreen(
                 Page.Data -> item {
                     LekiCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            BodyText("Ostatnia kopia: " + (if (store.profiles.value.size > 1) store.allStates().joinToString(", ") { (pr, st) -> pr.name + " " + (st.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono") } else (s.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono")) + ". Dane są zapisane tylko na tym urządzeniu, w tej aplikacji. Odinstalowanie aplikacji albo wyczyszczenie jej danych usunie je, dopóki nie wczytasz kopii.")
+                            BodyText("Ostatnia kopia: " + (if (profiles.size > 1) store.allStates().joinToString(", ") { (pr, st) -> pr.name + " " + (st.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono") } else (s.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono")) + ". Dane są zapisane tylko na tym urządzeniu, w tej aplikacji. Odinstalowanie aplikacji albo wyczyszczenie jej danych usunie je, dopóki nie wczytasz kopii.")
                             Overline("Zrób kopię", Modifier.padding(bottom = 0.dp))
-                            BackupScopePicker(store.profiles.value, backupOnly.orEmpty()) { backupIds = it }
-                            if (store.profiles.value.size > 1) Hint("Automatyczna kopia do folderu zawsze obejmuje wszystkie osoby.")
-                            val shared = store.profiles.value.filter { backupOnly == null || it.id in backupOnly }.mapNotNull { pr ->
+                            BackupScopePicker(profiles, backupOnly.orEmpty()) { backupIds = it }
+                            if (profiles.size > 1) Hint("Automatyczna kopia do folderu zawsze obejmuje wszystkie osoby.")
+                            val shared = profiles.filter { backupOnly == null || it.id in backupOnly }.mapNotNull { pr ->
                                 val owner = store.cyklOwner(pr.id)
-                                if (owner != pr.id && backupOnly != null && owner !in backupOnly) pr.name to (store.profiles.value.firstOrNull { it.id == owner }?.name ?: "") else null
+                                if (owner != pr.id && backupOnly != null && owner !in backupOnly) pr.name to (profiles.firstOrNull { it.id == owner }?.name ?: "") else null
                             }
                             if (shared.isNotEmpty()) BodyText(shared.joinToString(" ") { (who, owner) -> "$who korzysta z dziennika cyklu osoby $owner, więc ten dziennik trafi do kopii. Na nowym telefonie będzie to osobna kopia dziennika, bez synchronizacji." })
                             LekiButton("Zaszyfrowana kopia (hasło)", { encrypt = true }, Modifier.fillMaxWidth(), primary = true, icon = Ph.LockKey)
@@ -302,7 +307,16 @@ fun SettingsScreen(
         }, onDismiss = { slotEdit = null; slotNew = false })
     if (eventEdit != null || eventNew) EventEditor(s, eventEdit, onSave = { store.update { st -> st.saveEvent(it) }; eventEdit = null; eventNew = false; toast("Zapisano kontrolę") },
         onDelete = { id ->
-            s.event(id)?.let { ev -> store.update { it.deleteEvent(id) }; undo("Usunięto kontrolę: ${ev.title}") { store.update { it.saveEvent(ev) } } }
+            s.event(id)?.let { ev ->
+                val prevRes = s.day(ev.date).results[id]
+                store.update { it.deleteEvent(id) }
+                undo("Usunięto kontrolę: ${ev.title}") {
+                    store.update { st ->
+                        val r = st.saveEvent(ev)
+                        if (prevRes != null) r.setEventResult(id, prevRes) else r
+                    }
+                }
+            }
             eventEdit = null; eventNew = false
         }, onDismiss = { eventEdit = null; eventNew = false })
     if (encrypt) EncryptBackupDialog(s, store, backupOnly) { encrypt = false }
@@ -438,8 +452,8 @@ private fun moduleSummary(c: AppSettings): String {
  */
 @Composable
 private fun ModulesSection(s: AppState, store: Store) {
-    val people = store.profiles.value
-    val activeId = store.activeId.value
+    val people by store.profiles.collectAsStateWithLifecycle()
+    val activeId by store.activeId.collectAsStateWithLifecycle()
     val c = s.settings
     @Composable fun module(title: String, desc: String, on: Boolean, toggle: (AppSettings) -> AppSettings) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -453,6 +467,10 @@ private fun ModulesSection(s: AppState, store: Store) {
             BodyText("Wybierz zakładki, które mają być na dolnym pasku. Ukrycie niczego nie kasuje: dane zostają w aplikacji i w kopii zapasowej, a ukryte moduły nie wchodzą do raportów.")
             if (people.size > 1) Hint("Dotyczy osoby: ${people.firstOrNull { it.id == activeId }?.name ?: ""}. Każda osoba ma własny wybór.")
             module("Ciśnienie", "Pomiary, wykres i progi ciśnienia. Widżet i skrót pokażą wtedy, że moduł jest ukryty.", c.bpOn) { it.copy(bpOn = !it.bpOn) }
+            if (c.bpOn) {
+                Divider()
+                module("Ciśnieniomierz Bluetooth (Braun)", "Karta synchronizacji z ciśnieniomierzem Braun ExactFit 5 Connect (BUA6350) na ekranie Ciśnienia. Domyślnie ukryta, gdy pomiary wpisujesz ręcznie.", c.bpBleOn) { it.copy(bpBleOn = !it.bpBleOn) }
+            }
             Divider()
             module("Badania", "Wyniki badań, kontrole z wynikami i EKG z zegarka.", c.labsOn) { it.copy(labsOn = !it.labsOn) }
             Divider()
@@ -475,10 +493,10 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
     val on = s.settings.cyklOn
     // dziennik może być własny albo wspólny z inną osobą; zmiany cudzego dziennika odświeżają ekran przez revision
     val rev by store.revision.collectAsStateWithLifecycle()
-    val activeId = store.activeId.value
+    val activeId by store.activeId.collectAsStateWithLifecycle()
     val ownerId = store.cyklOwner(activeId)
     val shared = ownerId != activeId
-    val people = store.profiles.value
+    val people by store.profiles.collectAsStateWithLifecycle()
     val cy = remember(rev, s, activeId) { store.cyklOf(activeId) }
     val sum = remember(cy.db) { Cykl.summary(cy.db) }
     val here = sum?.entries ?: 0
@@ -512,7 +530,7 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
             SegRow(listOf("Ukryty", "Widoczny"), if (on) 1 else 0, { i -> store.update { it.copy(settings = it.settings.copy(cyklOn = i == 1)) } })
             Hint(if (on) "Zakładka „Cykl” jest na dolnym pasku, przed Raportem." else "Zakładka jest ukryta. Wpisane dane zostają w aplikacji i wchodzą do kopii zapasowej.")
             if (on) LekiButton("Otwórz moduł", onOpen, Modifier.fillMaxWidth(), primary = true, icon = Ph.CalendarBlank)
-            if (!store.cyklOf(store.activeId.value).isEmpty) LekiButton("Raport dla lekarza z wykresami cyklu", onOpenReport, Modifier.fillMaxWidth(), tonal = true, icon = Ph.FileText)
+            if (!cy.isEmpty) LekiButton("Raport dla lekarza z wykresami cyklu", onOpenReport, Modifier.fillMaxWidth(), tonal = true, icon = Ph.FileText)
         }
     }
     if (people.size > 1) {

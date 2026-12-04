@@ -165,6 +165,8 @@ data class Settings(
     val cyklFrom: String = "",
     /** Zakładka „Ciśnienie” jest widoczna (osoba, która nie mierzy ciśnienia, może ją ukryć; dane zostają). */
     val bpOn: Boolean = true,
+    /** Karta ciśnieniomierza Bluetooth (Braun BUA6350) na ekranie Ciśnienia: domyślnie ukryta, do włączenia w Ustawieniach. */
+    val bpBleOn: Boolean = false,
     /** Zakładka „Badania” (wyniki i EKG) jest widoczna. */
     val labsOn: Boolean = true,
     /** Rok urodzenia osoby (0 = nie podano); wiek liczy się na dzień raportu, więc nie wymaga aktualizacji. */

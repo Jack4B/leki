@@ -118,8 +118,25 @@ data class BpMeasurement(
     /** Wartość bajtów 5–6 tylko wtedy, gdy jest wiarygodnym ciśnieniem średnim (ściśle między DIA a SYS); inaczej null. */
     val plausibleMap: Double? get() = meanArterial.takeIf { BpMeasurementParser.isPlausibleMap(systolic, diastolic, it) }
 
-    override fun equals(other: Any?) = other is BpMeasurement && raw.contentEquals(other.raw)
-    override fun hashCode() = raw.contentHashCode()
+    override fun equals(other: Any?) = other is BpMeasurement &&
+        systolic == other.systolic &&
+        diastolic == other.diastolic &&
+        meanArterial == other.meanArterial &&
+        unit == other.unit &&
+        pulse == other.pulse &&
+        deviceTime == other.deviceTime &&
+        clockNotSet == other.clockNotSet &&
+        userIndex == other.userIndex &&
+        statusRaw == other.statusRaw &&
+        raw.contentEquals(other.raw)
+
+    override fun hashCode(): Int {
+        var h = raw.contentHashCode()
+        h = 31 * h + systolic.hashCode()
+        h = 31 * h + diastolic.hashCode()
+        h = 31 * h + (deviceTime?.hashCode() ?: 0)
+        return h
+    }
 }
 
 data class StoredCounts(val numUsers: Int, val maxPerUser: Int, val userA: Int, val userB: Int) {
@@ -133,9 +150,9 @@ data class StoredCounts(val numUsers: Int, val maxPerUser: Int, val userA: Int, 
 data class DeviceClock(val time: LocalDateTime?, val clockNotSet: Boolean) {
     /**
      * Na BUA6350 fw 1.0.14 zegar fabryczny wskazuje rok 2000 (np. 2000-01-01 01:48:00) bez bitu 7 miesiąca.
-     * Traktuj rok ≤ 2000 tak samo jak [clockNotSet].
+     * Traktuj brak daty oraz rok ≤ 2000 tak samo jak [clockNotSet].
      */
-    val looksUnset: Boolean get() = clockNotSet || (time?.year ?: 0) in 1..2000
+    val looksUnset: Boolean get() = clockNotSet || time == null || time.year <= 2000
 }
 
 /** Dane producenta z reklamy BLE (pole 0xFF). */
@@ -253,11 +270,17 @@ object BpMeasurementParser {
     }
 
     /** 6114AC81 (odczyt zegara): [miesiąc|0x80?, dzień, rok LE (2), godz, min, sek, flaga]. Inny układ niż w rekordzie! */
-    fun parseClock(value: ByteArray): DeviceClock {
-        require(value.size >= 7) { "Za krótka odpowiedź zegara: ${value.size} B" }
-        val m = value.u8(0)
+    fun parseClock(value: ByteArray, aes: BraunAes? = null): DeviceClock {
+        val v = if (aes != null) {
+            require(value.size >= 16) { "Zaszyfrowany zegar wymaga 16 B, jest: ${value.size} B" }
+            aes.decryptBlock(value.copyOfRange(0, 16))
+        } else {
+            value
+        }
+        require(v.size >= 7) { "Za krótka odpowiedź zegara: ${v.size} B" }
+        val m = v.u8(0)
         return DeviceClock(
-            safeDate(value.u16(2), m and 0x7F, value.u8(1), value.u8(4), value.u8(5), value.u8(6)),
+            safeDate(v.u16(2), m and 0x7F, v.u8(1), v.u8(4), v.u8(5), v.u8(6)),
             (m and 0x80) != 0,
         )
     }
@@ -278,9 +301,9 @@ object BpMeasurementParser {
         )
     }
 
-    /** true, gdy firmware (np. "1.0.15/A01.004") jest ŚCIŚLE nowszy niż 1.0.14 -> komendy i odczyty szyfrowane AES. */
+    /** true, gdy firmware (np. "1.0.15/A01.004" lub "v1.0.15") jest ŚCIŚLE nowszy niż 1.0.14 -> komendy i odczyty szyfrowane AES. */
     fun requiresAes(firmwareRevision: String, minExclusive: String = "1.0.14"): Boolean {
-        val fw = firmwareRevision.substringBefore('/').trim().split('.').mapNotNull { it.toIntOrNull() }
+        val fw = firmwareRevision.substringBefore('/').trim().trimStart('v', 'V').split('.').mapNotNull { it.toIntOrNull() }
         val min = minExclusive.split('.').mapNotNull { it.toIntOrNull() }
         if (fw.isEmpty()) return false
         val len = maxOf(fw.size, min.size)
@@ -292,12 +315,13 @@ object BpMeasurementParser {
         return false
     }
 
-    /** IEEE-11073 SFLOAT. Dla wartości Brauna wykładnik = 0, więc to po prostu uint16. */
+    /** IEEE-11073 SFLOAT. Kody specjalne (NaN/NRes/±INF) obowiązują wyłącznie przy exp == 0 (raw in 0x07FE..0x0802). */
     fun sfloat(raw: Int): Double {
-        val mantissaRaw = raw and 0x0FFF
-        if (mantissaRaw in 0x07FE..0x0802) return Double.NaN // NaN/NRes/+-INF
+        val masked = raw and 0xFFFF
+        if (masked in 0x07FE..0x0802) return Double.NaN // NaN/NRes/+-INF (exp == 0)
+        val mantissaRaw = masked and 0x0FFF
         val mantissa = if (mantissaRaw >= 0x0800) mantissaRaw - 0x1000 else mantissaRaw
-        var exp = (raw shr 12) and 0x0F
+        var exp = (masked shr 12) and 0x0F
         if (exp >= 0x08) exp -= 0x10
         return mantissa * Math.pow(10.0, exp.toDouble())
     }
@@ -310,7 +334,7 @@ object BpMeasurementParser {
         map.isFinite() && dia.isFinite() && sys.isFinite() && map > dia && map < sys
 
     private fun safeDate(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int): LocalDateTime? =
-        if (mo !in 1..12 || d !in 1..31 || h !in 0..23 || mi !in 0..59 || s !in 0..59) null
+        if (y < 1 || mo !in 1..12 || d !in 1..31 || h !in 0..23 || mi !in 0..59 || s !in 0..59) null
         else runCatching { LocalDateTime.of(y, mo, d, h, mi, s) }.getOrNull()
 }
 

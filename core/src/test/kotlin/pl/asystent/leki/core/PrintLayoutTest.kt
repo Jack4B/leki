@@ -32,7 +32,10 @@ class PrintLayoutTest {
         assertTrue("thead{display:table-header-group}" in css)
         assertTrue("@media screen and (max-width:600px){.fig{overflow-x:auto}" in css, "na wąskim ekranie (podgląd) wykres ma czytelną szerokość i się przewija, a druk go nie dotyczy")
         assertTrue("tr,tbody{break-inside:avoid}" in css)
-        for (cls in listOf(".fig{break-inside:avoid}", ".lab{margin:12px 0 6px;break-inside:avoid}", ".ecg-e{break-inside:avoid", ".study{margin:0 0 12px;break-inside:avoid}")) assertTrue(cls in css, cls)
+        for (cls in listOf(".fig{break-inside:avoid}", ".lab{margin:12px 0 6px;break-inside:avoid}", ".ecg-e{break-inside:avoid", ".study h4{break-after:avoid}", ".imgs figure{margin:0;break-inside:avoid")) assertTrue(cls in css, cls)
+        assertTrue("--accent:#1E4DB7" in css, "paleta Kobalt w raporcie PDF")
+        assertFalse("#0B6B58" in css || "#0b6b58" in css, "brak starej zieleni w CSS raportu")
+        assertTrue("Content-Security-Policy" in DoctorReport.document("<p>ok</p>"))
     }
 
     private fun readings(days: Int, high: Boolean = true) = (0 until days).map { i ->

@@ -236,4 +236,16 @@ class ProfilesTest {
         val existing = (1..Backup.MAX_PROFILES).map { "p$it" }
         assertTrue(Profiles.planAdd(existing, emptyList(), ThemeMode.Auto, listOf(person("X"))) { false }.isEmpty())
     }
+
+    @Test fun missingIndexStillDiscoversAdditionalPersonFiles() {
+        val d = Dir(linkedMapOf("state.json" to text("Ala"), "state-p2.json" to text("Bea")))
+        val l = d.load()
+        assertEquals(listOf("p1", "p2"), l.states.map { it.first })
+        assertEquals(listOf("Ala", "Bea"), l.states.map { it.second.patient })
+    }
+
+    @Test fun freeIdCapsAtP99() {
+        val allTaken = (2..99).map { "p$it" }.toSet()
+        kotlin.test.assertFailsWith<NoSuchElementException> { Profiles.freeId { it in allTaken } }
+    }
 }

@@ -103,4 +103,11 @@ class EventResultTest {
         val html = DoctorReport.html(s, Period(day.minusDays(6), day), day, Fixtures.now)
         assertTrue("<b>4,4</b>" in html)
     }
+
+    @Test fun deletingEventCleansOrphanDayResult() {
+        val withRes = base.setEventResult("k1", "4,2")
+        assertEquals("4,2", withRes.day(day).results["k1"])
+        val deleted = withRes.deleteEvent("k1")
+        assertNull(deleted.day(day).results["k1"])
+    }
 }

@@ -241,4 +241,31 @@ class BpBleTest {
             WriteBlocklist.requireWritable(svc, ch)
         }
     }
+
+    @Test fun `sfloat nie odrzuca poprawnych wartosci kPa z niezerowym wykladnikiem`() {
+        // 0xE7FF: exp = -2, mantissa = 2047 (0x7FF) -> 20.47 kPa (nie jest NaN, bo exp != 0!)
+        assertEquals(20.47, BpMeasurementParser.sfloat(0xE7FF), 1e-6)
+        assertTrue(BpMeasurementParser.sfloat(0x07FF).isNaN())
+        assertTrue(BpMeasurementParser.sfloat(0x0800).isNaN())
+    }
+
+    @Test fun `DeviceClock looksUnset obejmuje brak daty i rok 0`() {
+        assertTrue(DeviceClock(time = null, clockNotSet = false).looksUnset)
+        // Rok 0 z odpowiedzi zegara jest odrzucany przez safeDate -> time == null -> looksUnset == true
+        val zeroYear = parseHex("01 01 00 00 08 00 00 00")
+        val clock = BpMeasurementParser.parseClock(zeroYear)
+        assertNull(clock.time)
+        assertTrue(clock.looksUnset)
+    }
+
+    @Test fun `requiresAes obsluguje prefiks v oraz parseClock obsluguje AES`() {
+        assertTrue(BpMeasurementParser.requiresAes("v1.0.15/A01.004"))
+        assertFalse(BpMeasurementParser.requiresAes("v1.0.14/A01.003"))
+        val aes = BraunAes()
+        val rawClock = parseHex("0c 03 ea 07 10 00 05 00")
+        val enc = aes.encryptCommand(rawClock)
+        val parsed = BpMeasurementParser.parseClock(enc, aes)
+        assertEquals(LocalDateTime.of(2026, 12, 3, 16, 0, 5), parsed.time)
+        assertFalse(parsed.clockNotSet)
+    }
 }

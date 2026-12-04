@@ -44,8 +44,9 @@ data class ProfileInfo(val id: String, val name: String)
  * z dyskiem (fsync) i dopiero wtedy zastępuje poprzednią, więc utrata zasilania w trakcie zapisu nie psuje ostatniego dobrego pliku.
  */
 class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> android.util.Log.e("Store", "Błąd w zadaniu zapisu", e) })
-    private var saveJob: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> android.util.Log.e("Store", "Błąd w zadaniu zapisu: ${e.javaClass.simpleName}") })
+    @Volatile private var saveJob: Job? = null
+    @Volatile private var notifyPending = false
     private val lock = Any()
     /** Osobna blokada zapisu listy osób, żeby przełączanie osoby z interfejsu nie czekało na zapis wszystkich plików danych. */
     private val indexLock = Any()
@@ -62,7 +63,14 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
     val hasRecovery: Boolean get() = _recovered.value.isNotEmpty() || writesBlocked
 
     /** Użytkownik świadomie zaczyna od nowa (albo ma już kopię): koniec wstrzymania zapisów automatycznych i kopii. Uszkodzone pliki zostają obok. */
-    fun acknowledgeRecovery() { _recovered.value = emptyMap() }
+    fun acknowledgeRecovery() {
+        val prev = _recovered.value.keys
+        _recovered.value = emptyMap()
+        if (prev.isNotEmpty() && !writesBlocked) {
+            synchronized(lock) { prev.forEach { if (it in states) dirty.add(it) } }
+            scheduleSave()
+        }
+    }
 
     private val states = LinkedHashMap<String, AppState>()
     private val dirty = HashSet<String>()
@@ -145,7 +153,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
     fun bootstrap() {
         var changed = false
         synchronized(this) {
-            val hadWork = bootPending
+            val hadWork = bootPending || (hasEncRelatedFiles() && _recovered.value.isNotEmpty())
             val keepBlocked = startupCleanup()               // także w zdrowym trybie enc: osierocone aliasy (nic więcej do zrobienia)
             if (hadWork) {
                 applyFull(loadFull(dir, foreground = true))
@@ -229,7 +237,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
             id = active
             _state.update(f)
             states[id] = _state.value
-            dirty.add(id)
+            if (Profiles.mayPersist(id, _recovered.value.keys)) dirty.add(id)
         }
         publishProfiles()
         scheduleSave()
@@ -244,7 +252,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
             if (id == active) { update(f); return }
             val cur = states[id] ?: return
             states[id] = f(cur)
-            dirty.add(id)
+            if (Profiles.mayPersist(id, _recovered.value.keys)) dirty.add(id)
         }
         publishProfiles()
         scheduleSave()
@@ -405,7 +413,10 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         if (writesBlocked) return emptyList()
         val added: List<Pair<String, AppState>>
         synchronized(lock) {
-            added = Profiles.planAdd(states.keys, states.values.map { it.patient }, states.getValue(active).settings.theme, list) { n -> File(dir, n).exists() || File(dir, n.removeSuffix(".json") + ".enc").exists() }
+            val usedImages = states.values.sumOf { pl.asystent.leki.core.Studies.imageChars(it.studies) }
+            added = Profiles.planAdd(states.keys, states.values.map { it.patient }, states.getValue(active).settings.theme, list, existingImageChars = usedImages) { n ->
+                File(dir, n).exists() || File(dir, n.removeSuffix(".json") + ".enc").exists()
+            }
             added.forEach { (id, st) -> states[id] = st; dirty.add(id) }
         }
         // najpierw dane nowych osób, potem lista osób (zabicie procesu w tym oknie nie zostawi pustych osób na liście)
@@ -455,10 +466,10 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         val dek = newDek()
         val newId = (Migration.readMarker(ops)?.dekId ?: 0) + 1
         val alias = KeyFile.nextAlias(KeystoreKeyWrap.aliases(), emptyList())
-        try { KeystoreKeyWrap.createKey(alias) } catch (e: Exception) { android.util.Log.e("Store", "Nie udało się utworzyć klucza", e); return CryptoResult.FAILED }
+        try { KeystoreKeyWrap.createKey(alias) } catch (e: Exception) { android.util.Log.e("Store", "Nie udało się utworzyć klucza: ${e.javaClass.simpleName}"); return CryptoResult.FAILED }
         // zapisy na czas migracji czekają na tej samej blokadzie (writeDirty jest synchronizowane), a zmiany z interfejsu zostają w pamięci jako dirty
         val out = try { Migration.enableWithKeys(ops, KeystoreKeyWrap, { AesGcmCipher(it) }, alias, newId, dek, ids) }
-        catch (e: Exception) { android.util.Log.e("Store", "Włączanie szyfrowania przerwane", e); writesBlocked = true; _problem.value = StorageProblem.MARKER_INVALID; return CryptoResult.FAILED }
+        catch (e: Exception) { android.util.Log.e("Store", "Włączanie szyfrowania przerwane: ${e.javaClass.simpleName}"); writesBlocked = true; _problem.value = StorageProblem.MARKER_INVALID; return CryptoResult.FAILED }
         when (out) {
             Migration.Outcome.DONE -> {
                 cipher = AesGcmCipher(dek); encDekId = newId; encMode = true; _encrypted.value = true; writesBlocked = false
@@ -481,7 +492,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         val ids = synchronized(lock) { states.keys.toList() }
         val marker = Migration.readMarker(ops) ?: return CryptoResult.FAILED
         val out = try { Migration.disable(ops, c, marker.dekId, ids, marker) }
-        catch (e: Exception) { android.util.Log.e("Store", "Wyłączanie szyfrowania przerwane", e); writesBlocked = true; _problem.value = StorageProblem.MARKER_INVALID; return CryptoResult.FAILED }
+        catch (e: Exception) { android.util.Log.e("Store", "Wyłączanie szyfrowania przerwane: ${e.javaClass.simpleName}"); writesBlocked = true; _problem.value = StorageProblem.MARKER_INVALID; return CryptoResult.FAILED }
         when (out) {
             Migration.Outcome.DONE -> {
                 KeystoreKeyWrap.deleteAllAliases()
@@ -504,7 +515,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         val ids = synchronized(lock) { states.keys.toList() }
         val current = Migration.readMarker(ops)?.dekId ?: StorageReader.readKeyHeaders(ops).filterNotNull().maxOfOrNull { it.dekId } ?: 1
         val r = try { StartOver.execute(ops, KeystoreKeyWrap, { KeystoreKeyWrap.createKey(it) }, KeystoreKeyWrap.aliases(), newDek(), current, ids) }
-        catch (e: Exception) { android.util.Log.e("Store", "Zaczynanie od nowa przerwane", e); null } ?: return false
+        catch (e: Exception) { android.util.Log.e("Store", "Zaczynanie od nowa przerwane: ${e.javaClass.simpleName}"); null } ?: return false
         cipher = AesGcmCipher(r.dek); encDekId = r.dekId; encMode = true; _encrypted.value = true
         writesBlocked = false; _problem.value = null; _recovered.value = emptyMap()
         synchronized(lock) { states.keys.forEach { dirty.add(it) } }
@@ -515,18 +526,23 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
     // ---------- Zapis ----------
 
     private fun scheduleSave() {
+        notifyPending = true
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(350)
             writeDirty()
+            notifyPending = false
             runCatching { onSaved(this@Store) }
         }
     }
 
-    /** Zapisuje od razu (np. przy zamykaniu aplikacji). */
+    /** Zapisuje od razu (np. przy zamykaniu aplikacji), tylko gdy są niezapisane zmiany lub oczekujące odświeżenie. */
     fun flush() {
+        val pending = notifyPending || synchronized(lock) { dirty.isNotEmpty() }
+        if (!pending) return
         saveJob?.cancel()
         writeDirty()
+        notifyPending = false
         runCatching { onSaved(this) }
     }
 
@@ -553,7 +569,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
                 true
             } catch (e: Exception) {
                 synchronized(lock) { dirty.add(id) }
-                android.util.Log.e("Store", "Nie udało się zapisać danych", e)
+                android.util.Log.e("Store", "Nie udało się zapisać danych: ${e.javaClass.simpleName}")
                 false
             }
         }
@@ -568,7 +584,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
         } catch (e: Exception) {
             out?.let { atomic.failWrite(it) }
             synchronized(lock) { dirty.add(id) }
-            android.util.Log.e("Store", "Nie udało się zapisać danych", e)
+            android.util.Log.e("Store", "Nie udało się zapisać danych: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -586,7 +602,7 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
             true
         } catch (e: Exception) {
             out?.let { atomic.failWrite(it) }
-            android.util.Log.e("Store", "Nie udało się zapisać listy osób", e)
+            android.util.Log.e("Store", "Nie udało się zapisać listy osób: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -626,7 +642,10 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
                 else String(android.util.AtomicFile(f).readFully(), Charsets.UTF_8)
             },
             listNames = { dir.list()?.toList().orEmpty() },
-            quarantine = { name, side -> File(dir, name).copyTo(File(dir, side), overwrite = true) },
+            quarantine = { name, side ->
+                val src = File(dir, name).takeIf { it.exists() } ?: File(dir, "$name.bak")
+                if (src.exists()) src.copyTo(File(dir, side), overwrite = true)
+            },
         )
 
         /**
@@ -647,13 +666,19 @@ class Store(private val dir: File, private val onSaved: (Store) -> Unit = {}) {
                 val plain = p.plain
                 val st = when {
                     p.problem != null -> {
-                        recovered.add(id to StorageNames.encFile(id))
+                        val side = sideEnc(id)
+                        recovered.add(id to side)
                         if (foreground && (p.problem == StorageProblem.FILE_CORRUPT || p.problem == StorageProblem.CONTENT_AUTH_FAILED))
-                            runCatching { ops.read(StorageNames.encFile(id))?.let { ops.write(sideEnc(id), it) } }
+                            runCatching { ops.read(StorageNames.encFile(id))?.let { ops.write(side, it) } }
                         AppState()
                     }
                     plain == null -> AppState()
-                    else -> try { Backup.parseState(String(plain, Charsets.UTF_8)) } catch (e: Exception) { recovered.add(id to StorageNames.encFile(id)); AppState() }
+                    else -> try { Backup.parseState(String(plain, Charsets.UTF_8)) } catch (e: Exception) {
+                        val side = sideEnc(id)
+                        recovered.add(id to side)
+                        if (foreground) runCatching { ops.read(StorageNames.encFile(id))?.let { ops.write(side, it) } }
+                        AppState()
+                    }
                 }
                 id to st
             }

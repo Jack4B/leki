@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -235,8 +236,17 @@ class ScreenshotTest {
         st.update { it.copy(patient = "Jan", meds = state.meds) }
         st.addProfile("Anna")
     }
-    @Test fun ustawieniaOsoby() = slices("ustawienia-osoby", 1) { val st = remember { twoPeople() }; SettingsScreen(st.state.value, st, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "People") }
-    @Test fun naglowekOsoby() = shot("naglowek-osoby") { val st = remember { twoPeople() }; Column(Modifier.padding(16.dp)) { Text("Asystent leków"); pl.asystent.leki.ui.PersonSwitcher(st, st.profiles.value, st.activeId.value, onManage = {}) } }
+    @Test fun ustawieniaOsoby() = slices("ustawienia-osoby", 1) {
+        val st = remember { twoPeople() }
+        val cur = st.state.collectAsState().value
+        SettingsScreen(cur, st, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "People")
+    }
+    @Test fun naglowekOsoby() = shot("naglowek-osoby") {
+        val st = remember { twoPeople() }
+        val profs = st.profiles.collectAsState().value
+        val actId = st.activeId.collectAsState().value
+        Column(Modifier.padding(16.dp)) { Text("Asystent leków"); pl.asystent.leki.ui.PersonSwitcher(st, profs, actId, onManage = {}) }
+    }
     @Test fun ustawieniaDane() = slices("ustawienia-dane", 2) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "Data") }
 
     @Test fun skanWybor() = shot("skan-wybor") { Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) { PickBody({}, {}, {}) } }
@@ -272,6 +282,7 @@ class ScreenshotTest {
             bpRelated = true,
         )
         state.copy(
+            settings = state.settings.copy(bpBleOn = true),
             meds = listOf(med) + state.meds,
             days = state.days + (d to pl.asystent.leki.core.DayRec(taken = setOf("bp-med|morning"), times = mapOf("bp-med|morning" to LocalTime.of(7, 45)))),
             bp = listOf(

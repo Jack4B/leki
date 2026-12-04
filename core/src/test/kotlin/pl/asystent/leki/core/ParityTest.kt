@@ -23,6 +23,12 @@ class ParityTest {
 
     private fun ai(name: String, preset: Int) {
         val txt = AiReport.build(Fixtures.state, Fixtures.period(preset), Fixtures.today, Fixtures.now, "0.2.0-preview")
+        if (System.getenv("WRITE_FIXTURES") == "1") {
+            var d: File? = File(".").canonicalFile
+            while (d != null && !File(d, "src/test/resources/fixtures").isDirectory && !File(d, "core/src/test/resources/fixtures").isDirectory) d = d.parentFile
+            val dir = listOf("src/test/resources/fixtures", "core/src/test/resources/fixtures").map { File(d ?: error("brak katalogu fixtures"), it) }.first { it.isDirectory }
+            File(dir, "ai-$name.md").writeText(txt, Charsets.UTF_8)
+        }
         // jedyna znana różnica: poprawna odmiana "1 pomiar" zamiast "1 pomiarów" w starej wersji
         assertSame(Fixtures.text("ai-$name.md").replace("(1 pomiarów)", "(1 pomiar)"), txt)
     }

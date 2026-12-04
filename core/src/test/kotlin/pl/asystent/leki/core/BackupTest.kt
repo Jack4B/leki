@@ -142,5 +142,33 @@ class BackupTest {
         val parsedBad = Backup.parseState(badMapJson)
         assertEquals(null, parsedBad.bp.single().map)
     }
+
+    @Test fun backupDropsInvertedBpAndDeduplicatesEventLab() {
+        val badBp = """{"v":3,"days":{},"meds":[],"slots":[],"markers":[],"bp":[{"id":"inv","date":"2030-01-15","time":"08:10","sys":80,"dia":90},{"id":"eq","date":"2030-01-15","time":"08:15","sys":90,"dia":90},{"id":"ok","date":"2030-01-15","time":"08:20","sys":120,"dia":80}]}"""
+        assertEquals(listOf("ok"), Backup.parseState(badBp).bp.map { it.id })
+
+        // wynik kontroli zapisany wcześniej w DayRec.results nie może dublować wyniku tego samego parametru z tego dnia w labs
+        val withLab = """{"v":3,"days":{"2030-05-10":{"results":{"k1":"4,4"}}},"events":[{"id":"k1","date":"2030-05-10","title":"Kontrola","marker":"potas"}],"labs":[{"id":"f1","date":"2030-05-10","marker":"potas","value":4.4,"note":"ze skanu"}]}"""
+        val st = Backup.parseState(withLab)
+        assertEquals(listOf("f1"), st.labs.map { it.id })
+    }
+
+    @Test fun cryptoRejectsUnknownVersionOrCipher() {
+        val enc = BackupCrypto.encrypt("haslo-12345", "{}", iter = 100_000)
+        val badV = enc.replace(Regex("\"v\"\\s*:\\s*1"), "\"v\": 2")
+        val badCipher = enc.replace("AES-256-GCM", "AES-128-CBC")
+        assertFailsWith<Backup.FormatException> { BackupCrypto.decrypt("haslo-12345", Backup.parseEnvelope(badV)) }
+        assertFailsWith<Backup.FormatException> { BackupCrypto.decrypt("haslo-12345", Backup.parseEnvelope(badCipher)) }
+    }
+
+    @Test fun bpBleOnDefaultsToFalseAndRoundTripsWhenEnabled() {
+        val defJson = Backup.export(AppState())
+        assertTrue("bpBleOn" !in defJson)
+        assertEquals(false, Backup.parseState(defJson).settings.bpBleOn)
+        val on = AppState(settings = Settings(bpBleOn = true))
+        val onJson = Backup.export(on)
+        assertTrue("\"bpBleOn\"" in onJson)
+        assertEquals(true, Backup.parseState(onJson).settings.bpBleOn)
+    }
 }
 
