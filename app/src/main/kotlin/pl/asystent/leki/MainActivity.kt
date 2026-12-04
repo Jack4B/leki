@@ -45,7 +45,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -373,10 +372,11 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
 @Composable
 private fun TimerBanner(timerEnd: Long, med: String, note: String, onHide: () -> Unit, onDone: (String) -> Unit, modifier: Modifier = Modifier) {
     if (timerEnd <= 0) return
-    val left by produceState(timerEnd - System.currentTimeMillis(), timerEnd) {
+    var left by remember(timerEnd) { mutableStateOf(timerEnd - System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(timerEnd) {
         while (true) {
             val l = timerEnd - System.currentTimeMillis()
-            value = l
+            left = l
             if (l <= 0) break
             delay(1000)
         }

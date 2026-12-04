@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -498,6 +499,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
     val toast = LocalToast.current
     val undo = LocalUndo.current
     val ctx = LocalContext.current
+    val curState by store.state.collectAsStateWithLifecycle()
     var date by remember { mutableStateOf(initial.date) }
     var time by remember { mutableStateOf(initial.time) }
     var hr by remember { mutableStateOf(if (initial.watchHr > 0) initial.watchHr.toString() else "") }
@@ -535,7 +537,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
         val ownBpm = result.hrMedian
         if (watchBpm > 0 && ownBpm != null && Math.abs(ownBpm - watchBpm) / watchBpm > 0.15)
             Notice("Tętno z przebiegu (${Math.round(ownBpm)}/min) wyraźnie różni się od tętna z zegarka ($watchBpm/min). Przebieg mógł zostać odczytany w złej skali albo z błędem: porównaj go z wydrukiem i nie opieraj się na analizie.")
-        if (isNew && store.state.value.ecgs.any { it.date == date && it.time == time })
+        if (isNew && curState.ecgs.any { it.date == date && it.time == time })
             Notice("Zapis EKG z tą datą i godziną już istnieje. Jeśli to ten sam wydruk, anuluj, żeby nie dublować zapisu.")
         EcgFindings(result)
         EcgMethods()
