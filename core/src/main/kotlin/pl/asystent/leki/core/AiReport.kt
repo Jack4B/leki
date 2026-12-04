@@ -152,6 +152,17 @@ object AiReport {
                     }))
                 p("Odchylenie dodatnie oznacza przyjęcie później niż pora z planu.")
             } else p("Brak zaplanowanych dawek w tym okresie.")
+            val prnTaken = dayList(per.from, per.to).flatMap { d ->
+                s.day(d).prn.map { pr ->
+                    val m = s.med(pr.medId)
+                    val unit = m?.unit ?: "tabl."
+                    listOf(plDate(d), pr.time.hhmm(), m?.name ?: pr.medId, "${num(pr.dose)} $unit", pr.note)
+                }
+            }
+            if (prnTaken.isNotEmpty()) {
+                p(); p("### Przyjęte leki doraźne w okresie"); p()
+                p(table(listOf("Data", "Godzina", "Lek", "Dawka", "Notatka"), prnTaken))
+            }
             if (A.notes) {
                 val notes = dayList(per.from, if (per.to < today) per.to else today).mapNotNull { d -> s.days[d]?.note?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(plDate(d), it.take(300)) } }
                 if (notes.isNotEmpty()) { p(); p("### Notatki pacjenta z poszczególnych dni"); p(); p(table(listOf("Data", "Notatka"), notes.takeLast(30))) }

@@ -148,11 +148,21 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
         )
         is Pending.Labs -> {
             val pr = s.previewLabsMerge(p.file)
+            val mismatchNote = if (pr.unitMismatches.isNotEmpty()) {
+                "\n\nPominięto parametry o innej jednostce niż w aplikacji (aby nie zniekształcić wykresu): " + pr.unitMismatches.joinToString("; ") + "."
+            } else ""
             ConfirmDialog(
                 "Dołączyć wyniki badań?",
-                "Nowych wyników: ${pr.fresh}" + (if (pr.skipped > 0) ". Pominę ${pr.skipped} już zapisanych (ten sam parametr i dzień)" else "") + (if (pr.newMarkers > 0) ". Nowych parametrów: ${pr.newMarkers}" else "") +
-                    ". Zakresy odniesienia parametrów z pliku zostaną ustawione według laboratorium. Twoje pozostałe dane się nie zmienią.",
-                "Dołącz", onConfirm = { store.update { it.applyLabsMerge(p.file) }; toast("Dodano ${pr.fresh} wyników") }, onDismiss = { pending = null },
+                "Nowych wyników: ${pr.fresh}" + (if (pr.skipped > 0) ". Pominę ${pr.skipped} (już zapisane lub inna jednostka)" else "") + (if (pr.newMarkers > 0) ". Nowych parametrów: ${pr.newMarkers}" else "") +
+                    ". Zakresy odniesienia parametrów z pliku zostaną ustawione według laboratorium. Twoje pozostałe dane się nie zmienią." + mismatchNote,
+                if (pr.fresh > 0 || pr.newMarkers > 0) "Dołącz" else "OK",
+                onConfirm = {
+                    if (pr.fresh > 0 || pr.newMarkers > 0) {
+                        store.update { it.applyLabsMerge(p.file) }
+                        toast("Dodano ${pr.fresh} wyników")
+                    }
+                },
+                onDismiss = { pending = null },
             )
         }
         is Pending.Enc -> DecryptDialog(p.env, onDecrypted = { handle(it) }, onDismiss = { pending = null })

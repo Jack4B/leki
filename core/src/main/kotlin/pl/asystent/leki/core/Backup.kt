@@ -190,6 +190,8 @@ object Backup {
                 end = o["end"].date(), phases = phases,
                 stock = o["stock"].number()?.takeIf { it in 0.0..100000.0 }, stockDate = o["stockDate"].date(),
                 bpRelated = o["bpRelated"].bool(false),
+                prn = o["prn"].bool(false),
+                prnDose = (o["prnDose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0),
             ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
         }
 
@@ -230,7 +232,15 @@ object Backup {
                 Skipped(s["reason"].strOr("Bez podania powodu").ifEmpty { "Bez podania powodu" }, s["note"].strOr())
             }
             val results = r["results"].obj().mapValues { it.value.strOr() }
-            days[date] = DayRec(taken, times, skipped, intOr(r["water"], 0, 0, 100), r["note"].str() ?: "", results)
+            val prn = r["prn"].arr().orEmpty().mapNotNull { px ->
+                val po = px as? JsonObject ?: return@mapNotNull null
+                val pid = po["id"].str()?.takeIf { it.isNotEmpty() } ?: newId()
+                val mid = po["med"].str()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val time = po["time"].time() ?: return@mapNotNull null
+                val dose = (po["dose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0)
+                PrnDose(pid, mid, time, dose, po["note"].strOr())
+            }.sortedBy { it.time }
+            days[date] = DayRec(taken, times, skipped, intOr(r["water"], 0, 0, 100), r["note"].str() ?: "", results, prn)
         }
 
         val bp = d["bp"].arr().orEmpty().mapNotNull { x ->
@@ -395,6 +405,10 @@ object Backup {
                     if (m.end != null) put("end", m.end.toString()) else put("end", JsonNull)
                     if (m.stock != null && m.stockDate != null) { put("stock", numberOrInt(m.stock)); put("stockDate", m.stockDate.toString()) }
                     if (m.bpRelated) put("bpRelated", true)
+                    if (m.prn) {
+                        put("prn", true)
+                        if (m.prnDose != 1.0) put("prnDose", numberOrInt(m.prnDose))
+                    }
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {
@@ -434,6 +448,17 @@ object Backup {
                     putJsonObject("skipped") { r.skipped.forEach { (k, v) -> putJsonObject(k) { put("reason", v.reason); put("note", v.note) } } }
                     put("water", r.water); put("note", r.note)
                     putJsonObject("results") { r.results.forEach { (k, v) -> put(k, v) } }
+                    if (r.prn.isNotEmpty()) {
+                        putJsonArray("prn") {
+                            r.prn.forEach { p ->
+                                add(buildJsonObject {
+                                    put("id", p.id); put("med", p.medId); put("time", p.time.hhmm())
+                                    if (p.dose != 1.0) put("dose", numberOrInt(p.dose))
+                                    if (p.note.isNotEmpty()) put("note", p.note)
+                                })
+                            }
+                        }
+                    }
                 }
             }
         }

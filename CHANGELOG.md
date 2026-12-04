@@ -1,5 +1,28 @@
 # Zmiany
 
+## 0.19.0-preview
+
+Leki doraźne („w razie potrzeby”), ulepszony OCR wyników badań ze strażnikiem jednostek, szybkie tagi kontekstu ciśnienia, filtr „Tylko nowe” w podglądzie Brauna, kontrast obramowań WCAG ≥ 3:1 z poprawkami TalkBack, testy warstwy `Store`/`AutoBackup` oraz minifikacja R8 w wersji `release`.
+
+- **Leki doraźne („w razie potrzeby” / PRN):**
+  - W edytorze leku (`MedEditor.kt`) dodano przełącznik **„Stałe pory / Doraźnie (w razie potrzeby)”** z domyślną dawką jednorazową (`Med.prn`, `Med.prnDose`). Leki doraźne nie pojawiają się w stałych porach dnia i nie zaniżają statystyk zgodności z planem.
+  - Na ekranie **Leki** (`MedsScreen.kt`) dodano sekcję **„Leki doraźne (w razie potrzeby)”** z szybkim przyciskiem **„Wzięto”** (zapis jednym kliknięciem z możliwością „Cofnij”), przyciskiem **„Więcej”** (zmiana dawki, godziny i powodu/notatki) oraz listą przyjęć w danym dniu.
+  - Przyjęcia doraźne (`DayRec.prn`) automatycznie odliczają zapas (`Stock.takenUnits`), uruchamiają opcjonalny stoper, wiążą się z pomiarami ciśnienia w oknie ±60 min (`BpMedLink.kt`, np. doraźny lek na ciśnienie), zapisują się w kopii zapasowej v3 (z pełną zgodnością wstecz) oraz trafiają do raportu dla lekarza (`Report.kt`) i tekstu dla AI (`AiReport.kt`).
+- **Lepszy OCR wyników badań i strażnik jednostek (`LabScan.kt`, `Actions.kt`, `ImportExport.kt`):**
+  - Parser wierszy OCR (`LabScan.parseRow`) poprawnie rozpoznaje nazwy badań zawierające liczby (np. *Witamina B 12*, *25 OH Witamina D*, *Witamina D3 25 (OH)*) zamiast przerywać na pierwszej cyfrze.
+  - Wykrywanie wielu zakresów odniesienia w jednym wierszu (np. `K: 12,0 - 16,0  M: 14,0 - 18,0`): jeśli parametr w aplikacji ma już zakres, parser dobiera najbliższy pasujący; w przeciwnym razie ostrzega (`WarningKind.Range`).
+  - Kontrola jednostek przy imporcie wyników badań z pliku JSON (`previewLabsMerge` / `applyLabsMerge`): parametry o niezgodnej jednostce (np. `mmol/l` vs `mg/dl`) są wykrywane, pomijane przed zapisem (żeby nie zniekształcić wykresu trendu) i wypisywane w oknie potwierdzenia.
+- **Ulepszenia ekranu Ciśnienia i podglądu Brauna (`BpScreen.kt`, `BpDeviceSheet.kt`):**
+  - Szybkie tagi kontekstu pod polem notatki pomiaru (*spoczynek*, *po wysiłku*, *ból głowy*, *lewe ramię*, *prawe ramię*).
+  - W podglądzie importu z Brauna dodano filtr **„Tylko nowe”** (domyślnie zwija już zapisane duplikaty, gdy są nowe pomiary, oraz wyświetla jasny komunikat, gdy wszystkie pobrane rekordy są już w dzienniku).
+- **Wygląd, kontrast WCAG i dostępność (TalkBack):**
+  - Dodano wyraźniejsze obramowanie pól formularza i przycisków (`Palette.ctlLine`, kontrast ≥ 3:1 względem tła karty w obu motywach) przy zachowaniu delikatnych linii kart (`pal.line`).
+  - Uzupełniono opisy semantyczne TalkBack na polach tekstowych, liczbowych, polach daty/godziny i listach rozwijanych (`Components.kt`).
+  - Zastąpiono ostatnie znaki Unicode wektorowymi ikonami `Ph.*`: `Ph.Star` / `Ph.StarFill` w `LabsScreen.kt` oraz `Ph.Check` w `StatusPill("Komplet")` w `MedsScreen.kt`.
+- **Testy `Store`/`AutoBackup` i minifikacja R8 (`release`):**
+  - Wstrzykiwalne `FileOps` w `Store.kt` i nowe testy JVM (`StoreAndAutoBackupTest.kt`) pokrywające zapis atomowy, ponowny odczyt, odzyskiwanie z `.bak`, kwarantannę uszkodzonego pliku oraz rotację i szyfrowanie `AutoBackup` (uruchamiane także w CI).
+  - Włączono **R8 (`isMinifyEnabled = true`, `isShrinkResources = true`)** dla wersji `release` i `obok` z regułami `app/proguard-rules.pro` (zachowującymi most `@JavascriptInterface` modułu Cykl, ML Kit oraz widżet), wyraźnie zmniejszając rozmiar APK.
+
 ## 0.18.2-preview
 
 Domyślne ukrycie karty ciśnieniomierza Bluetooth dla osób, które go nie używają, spójna kolorystyka pomiarów ciśnienia i ikony tętna oraz szybka przyrostowa synchronizacja pamięci Braun BUA6350.

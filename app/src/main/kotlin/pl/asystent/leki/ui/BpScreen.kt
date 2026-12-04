@@ -296,6 +296,17 @@ fun BpScreen(
                             if (editCtxRaw.isNotEmpty()) Hint("Zapisana pora: „$editCtxRaw”. Zostanie bez zmian, chyba że wybierzesz inną.", Modifier.padding(top = 6.dp))
                         }
                         LekiField("Notatka (opcjonalnie)", bpNote, { bpNote = it }, placeholder = "np. po spacerze, przed lekiem")
+                        val quickTags = listOf("spoczynek", "po wysiłku", "ból głowy", "lewe ramię", "prawe ramię")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            quickTags.forEach { tag ->
+                                val parts = bpNote.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                val on = parts.any { it.equals(tag, ignoreCase = true) }
+                                ToggleChip(tag, on) {
+                                    val next = if (on) parts.filterNot { it.equals(tag, ignoreCase = true) } else parts + tag
+                                    bpNote = next.joinToString(", ")
+                                }
+                            }
+                        }
                         ErrorText(err)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (editId.isNotEmpty()) LekiButton("Anuluj", { clearForm(); formOpen = false }, Modifier.weight(1f))

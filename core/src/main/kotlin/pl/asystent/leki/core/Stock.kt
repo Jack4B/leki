@@ -17,15 +17,18 @@ data class StockForecast(
     val runsOutOn: LocalDate?,
 )
 
-/** Suma dawek [m] odhaczonych w dniach od [from] do [to] włącznie, według dawkowania obowiązującego tego dnia. */
+/** Suma dawek [m] odhaczonych (oraz przyjętych doraźnie) w dniach od [from] do [to] włącznie, według dawkowania obowiązującego tego dnia. */
 fun AppState.takenUnits(m: Med, from: LocalDate, to: LocalDate): Double {
     if (to < from) return 0.0
     val prefix = m.id + "|"
     var sum = 0.0
     for (d in dayList(from, to)) {
         val r = days[d] ?: continue
-        val phase = m.phaseAt(d) ?: continue
-        for (k in r.taken) if (k.startsWith(prefix)) sum += phase.doses[k.substring(prefix.length)] ?: 0.0
+        val phase = m.phaseAt(d)
+        if (phase != null) {
+            for (k in r.taken) if (k.startsWith(prefix)) sum += phase.doses[k.substring(prefix.length)] ?: 0.0
+        }
+        for (p in r.prn) if (p.medId == m.id) sum += p.dose
     }
     return sum
 }

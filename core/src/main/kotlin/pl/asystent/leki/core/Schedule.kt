@@ -23,7 +23,7 @@ fun AppState.scheduleFor(d: LocalDate): List<Item> {
     val out = ArrayList<Item>()
     for (slot in sortedSlots()) {
         for (m in meds) {
-            if (!m.isActive(d)) continue
+            if (m.prn || !m.isActive(d)) continue
             val p = m.phaseAt(d) ?: continue
             if (wd !in p.dow) continue
             val dose = p.doses[slot.id] ?: continue
@@ -66,6 +66,7 @@ fun AppState.firstDate(today: LocalDate): LocalDate {
 }
 
 fun AppState.phaseText(m: Med, p: Phase): String {
+    if (m.prn) return "doraźnie (${num(m.prnDose)} ${m.unit}, w razie potrzeby)"
     val parts = sortedSlots().mapNotNull { sl -> p.doses[sl.id]?.takeIf { it > 0 }?.let { sl.name + " " + num(it) + " " + m.unit } }
     var s = parts.joinToString(", ").ifEmpty { "bez dawek" }
     if (p.dow.size < 7) s += " (" + Defaults.dowOrder.filter { it in p.dow }.joinToString(", ") { Pl.dowShort[it] } + ")"
