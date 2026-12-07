@@ -103,4 +103,7 @@ object Vitals {
 }
 
 /** Dołącza dzienne podsumowania innych parametrów z zegarka (patrz [Vitals.merge]). */
-fun AppState.mergeVitals(fresh: List<VitalDay>): AppState = if (fresh.isEmpty()) this else copy(vitals = Vitals.merge(vitals, fresh))
+fun AppState.mergeVitals(fresh: List<VitalDay>): AppState {
+    val f = fresh.filter { it.source !in watchIgnored }
+    return if (f.isEmpty()) this else copy(vitals = Vitals.merge(vitals, f))
+}

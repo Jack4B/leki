@@ -20,8 +20,40 @@ object WatchRefs {
     val RESP = WatchRef(12.0, 20.0, "typowa częstość oddechu dorosłych w spoczynku: 12–20/min", "American Lung Association")
 }
 
-/** Jedno spostrzeżenie: [note] = wartość poza typowym zakresem albo coś do pokazania lekarzowi (wyróżnione), inaczej informacja. */
-data class WatchFinding(val title: String, val text: String, val note: Boolean = false)
+/**
+ * Jedno spostrzeżenie. [note]: odchylenie (wartość poza typowym zakresem albo wyraźna zmiana względem własnej średniej), wyróżniane.
+ * [causes]: możliwe przyczyny takiego odchylenia według [causesSource] (wiedza ogólna, nie rozpoznanie; do omówienia z lekarzem).
+ */
+data class WatchFinding(val title: String, val text: String, val note: Boolean = false, val causes: List<String> = emptyList(), val causesSource: String = "")
+
+/** Możliwe przyczyny odchyleń według źródeł medycznych (tylko lista do rozmowy z lekarzem). Zmiana wymaga źródła i testu. */
+object WatchCauses {
+    const val LOW_HR_SRC = "Mayo Clinic, Bradycardia"
+    val LOW_HR = listOf(
+        "sen i dobra kondycja (40–60/min w czasie snu i u osób wytrenowanych bywa normą)",
+        "leki, m.in. na nadciśnienie i zaburzenia rytmu serca, uspokajające, opioidy",
+        "niedoczynność tarczycy",
+        "zaburzenia elektrolitów (np. potasu, wapnia)",
+        "bezdech w czasie snu",
+        "choroby serca, np. zmiany w układzie przewodzącym z wiekiem",
+    )
+    const val HIGH_HR_SRC = "Mayo Clinic, Tachycardia"
+    val HIGH_HR = listOf(
+        "wysiłek, stres", "gorączka, infekcja", "kofeina, alkohol", "niedokrwistość", "nadczynność tarczycy",
+        "zaburzenia elektrolitów", "niektóre leki", "zaburzenia rytmu serca",
+    )
+    const val LOW_SPO2_SRC = "Mayo Clinic, Hypoxemia"
+    val LOW_SPO2 = listOf(
+        "bezdech w czasie snu", "choroby płuc (np. POChP, zapalenie płuc, astma)", "przebywanie na dużej wysokości",
+        "błąd pomiaru zegarka (ruch, luźny pasek, chłodne dłonie, słabe krążenie)",
+    )
+    const val HIGH_RESP_SRC = "American Lung Association; MedlinePlus"
+    val HIGH_RESP = listOf("wysiłek", "gorączka, infekcja", "lęk, stres", "choroby płuc lub serca")
+    const val LOW_HRV_SRC = "Harvard Health, Heart rate variability"
+    val LOW_HRV = listOf("przewlekły stres", "słaby lub krótki sen", "mało ruchu", "niezdrowa dieta")
+    /** Wzrost tętna spoczynkowego względem własnej średniej: część przyczyn szybszego tętna (Mayo Clinic, Tachycardia). */
+    val HR_RISE = listOf("infekcja, gorączka", "stres, słaby sen", "alkohol, kofeina", "zmiana leków")
+}
 
 /** Seria dzienna do wykresu (te same wykresy co wyniki badań, z pasmem typowego zakresu, jeśli jest). */
 data class WatchSeries(val title: String, val source: String, val unit: String, val ref: WatchRef?, val points: List<Pair<LocalDate, Double>>) {
@@ -32,7 +64,7 @@ data class WatchSeries(val title: String, val source: String, val unit: String, 
 
 /**
  * Opis danych z zegarka: porównanie z opublikowanymi zakresami dla dorosłych ([WatchRefs]) i z własną średnią z poprzednich 4 tygodni,
- * różnice między zegarkami. Tylko opis liczb z kontekstem; bez rozpoznań i zaleceń leczenia.
+ * różnice między zegarkami; przy odchyleniach możliwe przyczyny ze źródłem ([WatchCauses]). Tylko opis z kontekstem; bez rozpoznań i zaleceń leczenia.
  */
 object WatchAnalysis {
     /** Okno bieżące i okres odniesienia (własna średnia). */
@@ -40,6 +72,11 @@ object WatchAnalysis {
     const val BASELINE = 28
     /** Od jakiej różnicy średnich (uderzeń/min) zegarki uznajemy za rozbieżne w opisie. */
     const val SOURCES_DIFF = 8
+    /** Progi opisu zmiany względem własnej średniej (próg aplikacji, nie medyczny): tętno spoczynkowe +5/min, HRV −10%. */
+    const val HR_RISE = 5
+    const val HRV_DROP = 0.10
+    /** Ile dni okresu odniesienia musi mieć dane, żeby porównywać z własną średnią. */
+    const val BASELINE_MIN_DAYS = 7
 
     private fun avg(l: List<Double>) = if (l.isEmpty()) null else l.average()
     private fun n0(v: Double) = v.roundToInt().toString()
@@ -55,13 +92,15 @@ object WatchAnalysis {
         return " Ostatnie $WINDOW dni: $c$unit, 4 tygodnie wcześniej: $b$unit (${signed(cur - base, dec)})."
     }
 
-    /** Spostrzeżenia dla okna [WINDOW] dni kończącego się [today], osobno dla każdego źródła. */
+    /** Spostrzeżenia dla okna [WINDOW] dni kończącego się [today], osobno dla każdego źródła; odchylenia najpierw. */
     fun findings(s: AppState, today: LocalDate): List<WatchFinding> {
         val from = today.minusDays(WINDOW - 1L)
         val bFrom = from.minusDays(BASELINE.toLong())
         fun inWin(d: LocalDate) = d >= from && d <= today
         fun inBase(d: LocalDate) = d >= bFrom && d < from
         val out = ArrayList<WatchFinding>()
+        val activeMeds = s.meds.count { m -> m.end.let { it == null || it >= today } }
+        val medsHint = if (activeMeds > 0) "na Twojej liście jest $activeMeds ${plN(activeMeds, "aktywny lek", "aktywne leki", "aktywnych leków")}: zapytaj lekarza lub farmaceutę, czy któryś obniża tętno" else null
 
         s.hr.groupBy { it.source }.toSortedMap(compareBy { HeartRate.sourceLabel(it) }).forEach { (src, days) ->
             val label = HeartRate.sourceLabel(src)
@@ -69,24 +108,32 @@ object WatchAnalysis {
             if (win.isEmpty()) return@forEach
             val base = days.filter { inBase(it.date) }
             val rest = avg(win.mapNotNull { it.resting?.toDouble() })
+            val baseRestDays = base.mapNotNull { it.resting?.toDouble() }
+            val baseRest = if (baseRestDays.size >= BASELINE_MIN_DAYS) baseRestDays.average() else null
             if (rest != null) {
                 val r = WatchRefs.RESTING_HR
-                val where = when {
-                    rest < r.lo -> "poniżej typowego zakresu"
-                    rest > r.hi -> "powyżej typowego zakresu"
-                    else -> "w typowym zakresie"
-                }
+                val low = rest < r.lo; val high = rest > r.hi
+                val rise = !low && !high && baseRest != null && rest - baseRest >= HR_RISE
+                val where = if (low) "poniżej typowego zakresu" else if (high) "powyżej typowego zakresu" else "w typowym zakresie"
                 val extra = when {
-                    rest < r.lo -> " Niskie tętno spoczynkowe jest częste u osób aktywnych fizycznie i w czasie snu; obniżają je też niektóre leki, m.in. część leków na nadciśnienie. Warto pokazać lekarzowi, zwłaszcza przy zawrotach głowy, osłabieniu albo omdleniach."
-                    rest > r.hi -> " Warto pokazać lekarzowi."
+                    low -> " Warto pokazać lekarzowi, zwłaszcza przy zawrotach głowy, osłabieniu, duszności albo omdleniach."
+                    high -> " Warto pokazać lekarzowi; przy bólu w klatce piersiowej, duszności albo omdleniu wezwij pomoc (112)."
+                    rise -> " To wyraźny wzrost względem Twojej średniej."
                     else -> ""
                 }
+                val causes = when {
+                    low -> WatchCauses.LOW_HR + listOfNotNull(medsHint)
+                    high -> WatchCauses.HIGH_HR
+                    rise -> WatchCauses.HR_RISE
+                    else -> emptyList()
+                }
+                val src2 = when { low -> WatchCauses.LOW_HR_SRC; high || rise -> WatchCauses.HIGH_HR_SRC; else -> "" }
                 out.add(WatchFinding("Tętno spoczynkowe · $label", "Średnio ${n0(rest)}/min: $where (${r.text}; ${r.source}).$extra" +
-                    baselineText(rest, avg(base.mapNotNull { it.resting?.toDouble() }), "/min"), rest < r.lo || rest > r.hi))
+                    baselineText(rest, baseRest, "/min"), low || high || rise, causes, src2))
             }
             val a = avg(win.map { it.avg.toDouble() })!!
             out.add(WatchFinding("Tętno w ciągu dnia · $label", "Średnia dzienna ${n0(a)}/min, najniżej ${win.minOf { it.min }}, najwyżej ${win.maxOf { it.max }}. " +
-                "Średnia z całej doby obejmuje ruch i sen, więc nie ma dla niej jednej normy." + baselineText(a, avg(base.map { it.avg.toDouble() }), "/min")))
+                "Średnia z całej doby obejmuje ruch i sen, więc nie ma dla niej jednej normy." + baselineText(a, avg(base.map { it.avg.toDouble() }).takeIf { base.size >= BASELINE_MIN_DAYS }, "/min")))
         }
 
         // dwa zegarki tego samego dnia: różnice czujników i pory noszenia
@@ -96,7 +143,7 @@ object WatchAnalysis {
             val hi = avgs.maxBy { it.value }; val lo = avgs.minBy { it.value }
             if (hi.value - lo.value >= SOURCES_DIFF) out.add(WatchFinding("Różnice między zegarkami",
                 "${HeartRate.sourceLabel(hi.key)} pokazuje średnio ${n0(hi.value)}/min, a ${HeartRate.sourceLabel(lo.key)} ${n0(lo.value)}/min. " +
-                    "Część różnicy wynika z innych czujników i z tego, kiedy który zegarek jest noszony (np. tylko w nocy albo tylko w dzień)."))
+                    "Część różnicy wynika z innych czujników i z tego, kiedy który zegarek jest noszony (np. tylko w nocy albo tylko w dzień). Do porównań w czasie używaj jednego zegarka."))
         }
 
         s.vitals.groupBy { it.kind to it.source }.toSortedMap(compareBy<Pair<VitalKind, String>>({ it.first.ordinal }, { HeartRate.sourceLabel(it.second) })).forEach { (k, days) ->
@@ -106,29 +153,36 @@ object WatchAnalysis {
             if (win.isEmpty()) return@forEach
             val base = days.filter { inBase(it.date) }
             val a = avg(win.map { it.avg })!!
-            val b = avg(base.map { it.avg })
+            val b = if (base.size >= BASELINE_MIN_DAYS) avg(base.map { it.avg }) else null
             when (kind) {
                 VitalKind.Spo2 -> {
                     val r = WatchRefs.SPO2
                     val low = win.sumOf { it.low }; val n = win.sumOf { it.n }; val mn = win.minOf { it.min }
+                    val dev = a < r.lo || low > 0
                     val where = if (a < r.lo) "poniżej typowego zakresu" else "w typowym zakresie"
-                    val lowText = if (low > 0) " Odczyty poniżej ${n0(WatchRefs.SPO2_LOW)}%: $low z $n (najniżej ${lnum(mn)}%). Zegarek mierzy saturację mniej dokładnie niż pulsoksymetr na palec; powtarzające się nocne spadki warto omówić z lekarzem (bywają związane m.in. z bezdechem w czasie snu)." else ""
-                    out.add(WatchFinding("${kind.label} · $label", "Średnio ${lnum(Vitals.r1(a))}%: $where (${r.text}; ${r.source}).$lowText" + baselineText(a, b, "%", dec = true), a < r.lo || low > 0))
+                    val lowText = if (low > 0) " Odczyty poniżej ${n0(WatchRefs.SPO2_LOW)}%: $low z $n (najniżej ${lnum(mn)}%), w ${win.count { it.low > 0 }} ${plN(win.count { it.low > 0 }, "dniu", "dniach", "dniach")}. Zegarek mierzy saturację mniej dokładnie niż pulsoksymetr na palec; powtarzające się nocne spadki warto omówić z lekarzem." else ""
+                    out.add(WatchFinding("${kind.label} · $label", "Średnio ${lnum(Vitals.r1(a))}%: $where (${r.text}; ${r.source}).$lowText" + baselineText(a, b, "%", dec = true),
+                        dev, if (dev) WatchCauses.LOW_SPO2 else emptyList(), if (dev) WatchCauses.LOW_SPO2_SRC else ""))
                 }
                 VitalKind.Resp -> {
                     val r = WatchRefs.RESP
                     val over = win.count { it.max > r.hi }
-                    val where = when { a < r.lo -> "poniżej typowego zakresu"; a > r.hi -> "powyżej typowego zakresu"; else -> "w typowym zakresie" }
-                    val overText = if (over > 0 && a <= r.hi) " W $over ${plN(over, "dniu", "dniach", "dniach")} najwyższy odczyt przekroczył ${n0(r.hi)}/min." else ""
+                    val high = a > r.hi
+                    val where = when { a < r.lo -> "poniżej typowego zakresu"; high -> "powyżej typowego zakresu"; else -> "w typowym zakresie" }
+                    val overText = if (over > 0 && !high) " W $over ${plN(over, "dniu", "dniach", "dniach")} najwyższy odczyt przekroczył ${n0(r.hi)}/min." else ""
                     out.add(WatchFinding("${kind.label} · $label", "Średnio ${lnum(Vitals.r1(a))}/min: $where (${r.text}; ${r.source}). Zegarki mierzą oddech zwykle w czasie snu.$overText" +
-                        baselineText(a, b, "/min", dec = true), a < r.lo || a > r.hi))
+                        baselineText(a, b, "/min", dec = true), a < r.lo || high, if (high || over > 0) WatchCauses.HIGH_RESP else emptyList(), if (high || over > 0) WatchCauses.HIGH_RESP_SRC else ""))
                 }
-                VitalKind.Hrv -> out.add(WatchFinding("${kind.label} · $label",
-                    "Średnio ${lnum(Vitals.r1(a))} ms. HRV jest bardzo indywidualna i zależy m.in. od wieku i pory pomiaru, więc nie ma jednej normy; sens ma porównanie z własną średnią." +
-                        baselineText(a, b, " ms", dec = true)))
+                VitalKind.Hrv -> {
+                    val drop = b != null && b > 0 && (b - a) / b >= HRV_DROP
+                    val dropText = if (drop) " To spadek o ${n0((b!! - a) / b * 100)}% względem Twojej średniej." else ""
+                    out.add(WatchFinding("${kind.label} · $label",
+                        "Średnio ${lnum(Vitals.r1(a))} ms. HRV jest bardzo indywidualna i zależy m.in. od wieku i pory pomiaru, więc nie ma jednej normy; sens ma porównanie z własną średnią." +
+                            baselineText(a, b, " ms", dec = true) + dropText, drop, if (drop) WatchCauses.LOW_HRV else emptyList(), if (drop) WatchCauses.LOW_HRV_SRC else ""))
+                }
             }
         }
-        return out
+        return out.sortedByDescending { it.note }
     }
 
     /** Serie do wykresów z okresu [from]..[to]: tętno spoczynkowe, średnie dzienne, saturacja, oddech i HRV (każde źródło osobno, od 2 dni). */
@@ -148,7 +202,7 @@ object WatchAnalysis {
         return out
     }
 
-    const val NOTE = "Opis porównuje liczby z typowymi zakresami dla dorosłych i z własną średnią; nie jest oceną lekarską ani rozpoznaniem."
+    const val NOTE = "Opis porównuje liczby z typowymi zakresami dla dorosłych i z własną średnią, a przy odchyleniach podaje możliwe przyczyny według źródeł medycznych. To nie jest ocena lekarska ani rozpoznanie: przyczynę ustala lekarz."
 
     /** Część raportu dla lekarza: spostrzeżenia i wykresy z okresu raportu (puste bez danych). */
     fun reportHtml(s: AppState, per: Period): String {
@@ -158,7 +212,11 @@ object WatchAnalysis {
         val h = StringBuilder("<h4>Dane z zegarka: porównanie z zakresami i wykresy</h4>")
         if (found.isNotEmpty()) {
             h.append("<ul style=\"margin:4px 0 8px;padding-left:18px\">")
-            found.forEach { f -> h.append("<li class=\"li\">").append(if (f.note) "<b>" else "").append(esc(f.title)).append(if (f.note) "</b>" else "").append(": ").append(esc(f.text)).append("</li>") }
+            found.forEach { f ->
+                h.append("<li class=\"li\">").append(if (f.note) "<b>" else "").append(esc(f.title)).append(if (f.note) "</b>" else "").append(": ").append(esc(f.text))
+                if (f.causes.isNotEmpty()) h.append(" <i>Możliwe przyczyny (do omówienia z lekarzem; ").append(esc(f.causesSource)).append("):</i> ").append(esc(f.causes.joinToString("; "))).append(".")
+                h.append("</li>")
+            }
             h.append("</ul>")
         }
         if (series.isNotEmpty()) {
@@ -181,6 +239,7 @@ object WatchAnalysis {
         val found = findings(s, per.to)
         if (found.isEmpty()) return null
         return listOf("### Dane z zegarka: porównanie z typowymi zakresami (opis, nie ocena)", "") +
-            found.map { "- ${it.title}: ${it.text}" } + listOf("- Uwaga: $NOTE")
+            found.map { f -> "- ${if (f.note) "**ODCHYLENIE** " else ""}${f.title}: ${f.text}" + (if (f.causes.isNotEmpty()) " Możliwe przyczyny (${f.causesSource}): ${f.causes.joinToString("; ")}." else "") } +
+            listOf("- Uwaga: $NOTE")
     }
 }

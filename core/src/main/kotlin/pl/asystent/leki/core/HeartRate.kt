@@ -149,5 +149,18 @@ object HeartRate {
     }
 }
 
-/** Dołącza dzienne podsumowania tętna z zegarka (patrz [HeartRate.merge]). */
-fun AppState.mergeHr(fresh: List<HrDay>): AppState = if (fresh.isEmpty()) this else copy(hr = HeartRate.merge(hr, fresh))
+/** Dołącza dzienne podsumowania tętna z zegarka (patrz [HeartRate.merge]); źródła z [AppState.watchIgnored] są pomijane. */
+fun AppState.mergeHr(fresh: List<HrDay>): AppState {
+    val f = fresh.filter { it.source !in watchIgnored }
+    return if (f.isEmpty()) this else copy(hr = HeartRate.merge(hr, f))
+}
+
+/** Źródła danych z zegarka w stanie osoby (tętno i inne parametry), od najczęstszego. */
+fun AppState.watchSources(): List<String> = (hr.map { it.source } + vitals.map { it.source }).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+
+/** Usuwa dane z jednego źródła (tętno i inne parametry) i pomija je przy kolejnych pobraniach. */
+fun AppState.removeWatchSource(source: String): AppState =
+    copy(hr = hr.filter { it.source != source }, vitals = vitals.filter { it.source != source }, watchIgnored = (watchIgnored + source).distinct())
+
+/** Znów pobiera dane z pominiętego źródła (już usunięte dane wracają przy następnym pobraniu). */
+fun AppState.unignoreWatchSource(source: String): AppState = copy(watchIgnored = watchIgnored - source)

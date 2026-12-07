@@ -30,9 +30,15 @@ class WatchAnalysisTest {
         val r = f(s, "Tętno spoczynkowe · Garmin Connect")
         assertTrue(r.note)
         assertTrue("Średnio 46/min: poniżej typowego zakresu" in r.text && "Mayo Clinic" in r.text, r.text)
-        assertTrue("osób aktywnych" in r.text && "Ostatnie 7 dni: 46/min, 4 tygodnie wcześniej: 49/min (−3)." in r.text, r.text)
+        assertTrue("Ostatnie 7 dni: 46/min, 4 tygodnie wcześniej: 49/min (−3)." in r.text, r.text)
+        assertEquals(WatchCauses.LOW_HR, r.causes, "bez leków na liście bez podpowiedzi o lekach"); assertEquals(WatchCauses.LOW_HR_SRC, r.causesSource)
+        val withMeds = f(s.copy(meds = listOf(Med("a", "Lek A", phases = listOf(Phase(today.minusDays(30), mapOf("morning" to 1.0), Defaults.allDow))))), "Tętno spoczynkowe")
+        assertTrue(withMeds.causes.last().startsWith("na Twojej liście jest 1 aktywny lek"))
+        assertEquals("Tętno spoczynkowe · Garmin Connect", WatchAnalysis.findings(s, today).first().title, "odchylenia na początku")
         val normal = f(base.copy(hr = hr(G, 65, 70, 65, 70)), "Tętno spoczynkowe")
-        assertFalse(normal.note); assertTrue("w typowym zakresie" in normal.text && "(±0)" in normal.text)
+        assertFalse(normal.note); assertTrue("w typowym zakresie" in normal.text && "(±0)" in normal.text); assertTrue(normal.causes.isEmpty())
+        val rise = f(base.copy(hr = hr(G, 72, 80, 64, 75)), "Tętno spoczynkowe")
+        assertTrue(rise.note && "wyraźny wzrost" in rise.text && rise.causes == WatchCauses.HR_RISE, "wzrost o 8/min względem własnej średniej")
         assertTrue(f(s, "Tętno w ciągu dnia").text.contains("nie ma dla niej jednej normy"))
     }
 
@@ -44,7 +50,7 @@ class WatchAnalysisTest {
     }
 
     @Test fun vitalsUseTheirReferencesAndHrvOnlyTheOwnAverage() {
-        val v = (0 until 10).flatMap { i ->
+        val v = (0 until 35).flatMap { i ->
             val d = today.minusDays(i.toLong())
             listOf(
                 VitalDay(VitalKind.Spo2, d, O, if (i == 1) 86.0 else 92.0, 95.5, 99.0, 100, if (i == 1) 3 else 0),
@@ -54,11 +60,16 @@ class WatchAnalysisTest {
         }
         val s = base.copy(vitals = v)
         val spo2 = f(s, "Saturacja (SpO₂)")
-        assertTrue(spo2.note && "Odczyty poniżej 90%: 3 z 700 (najniżej 86%)" in spo2.text && "bezdechem" in spo2.text, spo2.text)
+        assertTrue(spo2.note && "Odczyty poniżej 90%: 3 z 700 (najniżej 86%), w 1 dniu." in spo2.text, spo2.text)
+        assertTrue("bezdech w czasie snu" in spo2.causes && spo2.causesSource == WatchCauses.LOW_SPO2_SRC)
         val resp = f(s, "Częstość oddechu")
         assertFalse(resp.note); assertTrue("w typowym zakresie" in resp.text && "W 2 dniach najwyższy odczyt przekroczył 20/min." in resp.text, resp.text)
+        assertEquals(WatchCauses.HIGH_RESP, resp.causes)
         val hrv = f(s, "Zmienność rytmu serca")
-        assertFalse(hrv.note); assertTrue("nie ma jednej normy" in hrv.text && "Ostatnie 7 dni: 40 ms, 4 tygodnie wcześniej: 50 ms (−10)." in hrv.text, hrv.text)
+        assertTrue(hrv.note && "Ostatnie 7 dni: 40 ms, 4 tygodnie wcześniej: 50 ms (−10). To spadek o 20% względem Twojej średniej." in hrv.text, hrv.text)
+        assertEquals(WatchCauses.LOW_HRV, hrv.causes)
+        val short = WatchAnalysis.findings(base.copy(vitals = v.filter { it.date > today.minusDays(10) }), today).first { it.title.startsWith("Zmienność") }
+        assertFalse(short.note, "za mało dni odniesienia (3 < 7): bez porównania")
     }
 
     @Test fun seriesHaveReferenceBandsWhereASourceExists() {
@@ -78,10 +89,25 @@ class WatchAnalysisTest {
         val s = base.copy(hr = hr(G, 46, 54, 49, 56, days = 10))
         val per = Period(today.minusDays(29), today)
         val html = DoctorReport.html(s, per, today, today.atTime(20, 0))
-        assertTrue("porównanie z zakresami i wykresy" in html && "<svg class=\"chart\"" in html && "nie jest oceną lekarską" in html)
+        assertTrue("porównanie z zakresami i wykresy" in html && "<svg class=\"chart\"" in html && "nie jest ocena lekarska ani rozpoznanie" in html)
         assertFalse("porównanie z zakresami" in DoctorReport.html(base, per, today, today.atTime(20, 0)))
         val ai = AiReport.build(s, per, today, today.atTime(20, 0), "test")
-        assertTrue("### Dane z zegarka: porównanie z typowymi zakresami" in ai)
+        assertTrue("### Dane z zegarka: porównanie z typowymi zakresami" in ai && "**ODCHYLENIE** Tętno spoczynkowe" in ai && "Możliwe przyczyny (Mayo Clinic, Bradycardia)" in ai)
+        assertTrue("Możliwe przyczyny (do omówienia z lekarzem; Mayo Clinic, Bradycardia)" in html)
         assertEquals("Braun Healthy Heart (ciśnieniomierz)", HeartRate.sourceLabel("kaz.bpmandroid"))
+    }
+
+    @Test fun removedSourceStaysRemovedAfterTheNextFetch() {
+        val braun = "kaz.bpmandroid"
+        val s = base.copy(hr = hr(G, 46, 54, 49, 56, days = 3) + hr(braun, null, 72, null, 72, days = 3),
+            vitals = listOf(VitalDay(VitalKind.Spo2, today, braun, 95.0, 96.0, 97.0, 2)))
+        assertEquals(listOf(G, braun).toSet(), s.watchSources().toSet())
+        val r = s.removeWatchSource(braun)
+        assertTrue(r.hr.none { it.source == braun } && r.vitals.isEmpty() && r.watchIgnored == listOf(braun))
+        val again = r.mergeHr(hr(braun, null, 70, null, 70, days = 2)).mergeVitals(listOf(VitalDay(VitalKind.Spo2, today, braun, 95.0, 96.0, 97.0, 2)))
+        assertEquals(r, again, "pominięte źródło nie wraca przy pobraniu")
+        assertEquals(r.watchIgnored, Backup.parseState(Backup.export(r)).watchIgnored)
+        assertTrue(r.unignoreWatchSource(braun).mergeHr(hr(braun, null, 70, null, 70, days = 1)).hr.any { it.source == braun })
+        assertFalse("watchIgnored" in Backup.export(base))
     }
 }

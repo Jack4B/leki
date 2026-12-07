@@ -225,6 +225,8 @@ data class AppState(
     val hr: List<HrDay> = emptyList(),
     /** Dzienne podsumowania innych parametrów z zegarka (saturacja, HRV, częstość oddechu); patrz [VitalDay]. */
     val vitals: List<VitalDay> = emptyList(),
+    /** Źródła danych z zegarka (nazwy pakietów) usunięte przez osobę: kolejne pobranie z Health Connect je pomija (np. odinstalowana aplikacja). */
+    val watchIgnored: List<String> = emptyList(),
 ) {
     fun day(d: LocalDate): DayRec = days[d] ?: DayRec()
     fun med(id: String): Med? = meds.firstOrNull { it.id == id }

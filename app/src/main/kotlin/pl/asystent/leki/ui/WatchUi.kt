@@ -1,0 +1,286 @@
+package pl.asystent.leki.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.health.connect.client.PermissionController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import pl.asystent.leki.Store
+import pl.asystent.leki.core.AppState
+import pl.asystent.leki.core.HeartRate
+import pl.asystent.leki.core.VitalKind
+import pl.asystent.leki.core.Vitals
+import pl.asystent.leki.core.WatchAnalysis
+import pl.asystent.leki.core.lnum
+import pl.asystent.leki.core.mergeHr
+import pl.asystent.leki.core.mergeVitals
+import pl.asystent.leki.core.plN
+import pl.asystent.leki.core.removeWatchSource
+import pl.asystent.leki.core.shortDate
+import pl.asystent.leki.core.unignoreWatchSource
+import pl.asystent.leki.core.watchSources
+import pl.asystent.leki.health.HealthHr
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+/**
+ * Kafelek „Zegarek” na ekranie Ciśnienia: kilka liczb z ostatnich 7 dni i liczba odchyleń, bez rozciągania ekranu. Dotknięcie otwiera
+ * pełny widok [WatchScreen] (przegląd z możliwymi przyczynami, wykresy, źródła). Widoczny po włączeniu w Ustawieniach (Moduły aplikacji).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WatchTile(s: AppState, store: Store, today: LocalDate, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val findings = remember(s.hr, s.vitals, s.meds, today) { WatchAnalysis.findings(s, today) }
+    val deviations = findings.count { it.note }
+    val week = s.hr.filter { it.date > today.minusDays(7) }
+    val vWeek = s.vitals.filter { it.date > today.minusDays(7) }
+    // główne źródło tętna (najwięcej dni) do liczb na kafelku; reszta jest w pełnym widoku
+    val main = week.groupBy { it.source }.maxByOrNull { it.value.size }?.key
+    val chips = ArrayList<Pair<String, Boolean>>()
+    week.filter { it.source == main }.let { l ->
+        l.mapNotNull { it.resting }.takeIf { it.isNotEmpty() }?.average()?.let { r -> chips.add("Spoczynkowe ${r.roundToInt()}/min" to (findings.any { f -> f.note && f.title.startsWith("Tętno spoczynkowe") })) }
+        if (l.isNotEmpty()) chips.add("Średnie ${l.map { it.avg }.average().roundToInt()}/min" to false)
+    }
+    fun vit(k: VitalKind, fmt: (Double) -> String) = vWeek.filter { it.kind == k }.takeIf { it.isNotEmpty() }?.let { l ->
+        chips.add(fmt(l.map { it.avg }.average()) to findings.any { f -> f.note && f.title.startsWith(k.label) })
+    }
+    vit(VitalKind.Spo2) { "SpO₂ ${lnum(Vitals.r1(it))}%" }
+    vit(VitalKind.Resp) { "Oddech ${lnum(Vitals.r1(it))}/min" }
+    vit(VitalKind.Hrv) { "HRV ${it.roundToInt()} ms" }
+    val last = (s.hr.map { it.date } + s.vitals.map { it.date }).maxOrNull()
+
+    LekiCard(modifier.clickable(role = Role.Button, onClickLabel = "Otwórz dane z zegarka") { open = true }) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhIcon(Ph.Heartbeat, size = 20.dp, tint = pal.accent)
+                Column(Modifier.weight(1f)) {
+                    Text("Dane z zegarka", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                    Text(
+                        if (last == null) "Tętno, saturacja, oddech i HRV z Health Connect" else "Ostatnie 7 dni · dane do ${shortDate(last)}",
+                        style = TextStyle(fontSize = 12.5.sp, color = pal.ink3),
+                    )
+                }
+                if (deviations > 0) StatusPill("$deviations ${plN(deviations, "odchylenie", "odchylenia", "odchyleń")}", kind = "warn")
+                PhIcon(Ph.CaretRight, size = 16.dp, tint = pal.ink3)
+            }
+            if (chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                chips.forEach { (t, warn) -> StatusPill(t, kind = if (warn) "warn" else "neutral") }
+            }
+        }
+    }
+    if (open) WatchScreen(s, store, today, onClose = { open = false })
+}
+
+/** Pełny widok danych z zegarka: pobieranie z Health Connect, przegląd z możliwymi przyczynami, wykresy i źródła. */
+@Composable
+fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val toast = LocalToast.current
+    val undo = LocalUndo.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var range by rememberSaveable { mutableStateOf(30) }
+    val availability = remember { HealthHr.availability(ctx) }
+
+    fun fetch(quiet: Boolean) {
+        if (busy) return
+        busy = true; error = ""
+        scope.launch {
+            try {
+                val client = HealthHr.client(ctx)
+                val granted = HealthHr.granted(client)
+                if (HealthHr.READ_HR !in granted) { if (!quiet) error = "Brak zgody na odczyt tętna. Dotknij „Pobierz” jeszcze raz albo nadaj ją w Health Connect."; return@launch }
+                val maxDays = HealthHr.maxDays(granted)
+                val from = HeartRate.fetchFrom(s.hr, today, maxDays)
+                val days = HealthHr.read(client, from, granted)
+                val floor = today.minusDays(maxDays - 1L)
+                val vFrom = s.vitals.maxOfOrNull { it.date }?.let { maxOf(floor, minOf(today, it.minusDays(1))) } ?: floor
+                val vitals = HealthHr.readVitals(client, vFrom, granted)
+                val fresh = days.filter { it.source !in s.watchIgnored }.size + vitals.filter { it.source !in s.watchIgnored }.size
+                if (fresh == 0) {
+                    if (!quiet) toast("Brak nowych danych w Health Connect od ${shortDate(minOf(from, vFrom))}.")
+                } else {
+                    val beforeHr = s.hr; val beforeVitals = s.vitals
+                    store.update { it.mergeHr(days).mergeVitals(vitals) }
+                    if (!quiet) undo("Pobrano dane z zegarka") { store.update { it.copy(hr = beforeHr, vitals = beforeVitals) } }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // bez treści wyjątku (może zawierać dane): tylko nazwa klasy
+                error = "Nie udało się odczytać danych z Health Connect (${e.javaClass.simpleName}). Spróbuj ponownie."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        if (HealthHr.READ_HR in granted) fetch(quiet = false)
+        else error = "Bez zgody na odczyt tętna nie da się pobrać danych. Zgodę nadasz też w Health Connect → Uprawnienia aplikacji."
+    }
+
+    fun start() {
+        error = ""
+        scope.launch {
+            try {
+                val client = HealthHr.client(ctx)
+                if (HealthHr.READ_HR in HealthHr.granted(client)) fetch(quiet = false) else permission.launch(HealthHr.permissionsToRequest(client))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = "Health Connect nie odpowiada (${e.javaClass.simpleName})."
+            }
+        }
+    }
+
+    // po otwarciu widoku dociągamy nowe dni po cichu, jeśli zgoda już jest (bez okna zgody)
+    LaunchedEffect(Unit) {
+        if (availability == HealthHr.Availability.Available) runCatching {
+            if (HealthHr.READ_HR in HealthHr.granted(HealthHr.client(ctx))) fetch(quiet = true)
+        }
+    }
+
+    FullScreenDialog("Dane z zegarka", onClose) {
+        when (availability) {
+            HealthHr.Availability.Unavailable -> Hint("Health Connect nie jest dostępny na tym telefonie, więc nie da się pobrać danych z zegarka.")
+            HealthHr.Availability.NeedsInstall -> {
+                Hint("Potrzebna jest aplikacja Health Connect (na Androidzie 14 i nowszym jest wbudowana).")
+                LekiButton("Zainstaluj Health Connect", { if (!HealthHr.openInstall(ctx)) toast("Nie udało się otworzyć sklepu.") }, Modifier.fillMaxWidth(), tonal = true)
+            }
+            HealthHr.Availability.Available -> {
+                val last = (s.hr.map { it.date } + s.vitals.map { it.date }).maxOrNull()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (busy) "Pobieram z Health Connect…" else if (last == null) "Brak pobranych danych" else "Dane do ${shortDate(last)}",
+                        style = TextStyle(fontSize = 13.sp, color = if (busy) pal.accent else pal.ink3), modifier = Modifier.weight(1f),
+                    )
+                    LekiButton("Pobierz", { start() }, small = true, tonal = true, enabled = !busy, icon = Ph.Heartbeat)
+                }
+                if (error.isNotEmpty()) Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
+                SegRow(listOf("Przegląd", "Wykresy", "Źródła"), tab, { tab = it })
+                when (tab) {
+                    0 -> WatchOverview(s, today)
+                    1 -> {
+                        SegRow(listOf("7 dni", "30 dni", "90 dni"), listOf(7, 30, 90).indexOf(range).coerceAtLeast(0), { range = listOf(7, 30, 90)[it] })
+                        WatchCharts(s, today, range)
+                    }
+                    else -> WatchSources(s, store, onRemoved = { label, before ->
+                        undo("Usunięto dane: $label") { store.update { before } }
+                    }, onOpenHc = { if (!HealthHr.openSettings(ctx)) toast("Nie udało się otworzyć Health Connect.") })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchOverview(s: AppState, today: LocalDate) {
+    val findings = remember(s.hr, s.vitals, s.meds, today) { WatchAnalysis.findings(s, today) }
+    if (findings.isEmpty()) { Hint("Brak danych z ostatnich ${WatchAnalysis.WINDOW} dni. Dotknij „Pobierz”."); return }
+    findings.forEach { f ->
+        LekiCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(f.title, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (f.note) pal.warn else pal.ink), modifier = Modifier.weight(1f))
+                    if (f.note) StatusPill("odchylenie", kind = "warn")
+                }
+                Text(f.text, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                if (f.causes.isNotEmpty()) {
+                    Text("Możliwe przyczyny (do omówienia z lekarzem):", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2))
+                    f.causes.forEach { c -> Text("• $c", style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, color = pal.ink2)) }
+                    Text("Źródło: ${f.causesSource}", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3))
+                }
+            }
+        }
+    }
+    Hint(WatchAnalysis.NOTE)
+}
+
+@Composable
+private fun WatchCharts(s: AppState, today: LocalDate, days: Int) {
+    val series = remember(s.hr, s.vitals, today, days) { WatchAnalysis.series(s, today.minusDays(days - 1L), today) }
+    if (series.isEmpty()) { Hint("Za mało danych na wykres w tym okresie (potrzebne co najmniej 2 dni)."); return }
+    series.forEach { sr ->
+        sr.chart()?.let { g ->
+            LekiCard {
+                Column(Modifier.padding(12.dp)) {
+                    Text("${sr.title} · ${HeartRate.sourceLabel(sr.source)}", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                    sr.ref?.let { r -> Text("Pasmo: ${r.text} (${r.source})", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3)) }
+                    LabChartView(g, "Wykres: ${sr.title}, ${HeartRate.sourceLabel(sr.source)}, ostatnie $days dni" + (sr.ref?.let { ", z pasmem typowego zakresu" } ?: ""), Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+    Hint("Punkty poza pasmem są wyróżnione. Średnie tętno dobowe i HRV nie mają jednej normy: porównuj je z własnymi wcześniejszymi wartościami.")
+}
+
+@Composable
+private fun WatchSources(s: AppState, store: Store, onRemoved: (String, AppState) -> Unit, onOpenHc: () -> Unit) {
+    val sources = s.watchSources()
+    if (sources.isEmpty()) Hint("Brak pobranych danych.")
+    sources.forEach { src ->
+        val label = HeartRate.sourceLabel(src)
+        val hrDays = s.hr.count { it.source == src }
+        val vDays = s.vitals.filter { it.source == src }.map { it.date }.distinct().size
+        LekiCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                Text(listOfNotNull(
+                    "tętno: $hrDays ${plN(hrDays, "dzień", "dni", "dni")}".takeIf { hrDays > 0 },
+                    "inne parametry: $vDays ${plN(vDays, "dzień", "dni", "dni")}".takeIf { vDays > 0 },
+                ).joinToString(" · "), style = TextStyle(fontSize = 12.5.sp, color = pal.ink3))
+                LinkButton("Usuń dane z tego źródła i nie pobieraj", {
+                    val before = s
+                    store.update { it.removeWatchSource(src) }
+                    onRemoved(label, before)
+                }, danger = true)
+            }
+        }
+    }
+    if (s.watchIgnored.isNotEmpty()) {
+        Text("Pomijane przy pobieraniu", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.padding(top = 6.dp))
+        s.watchIgnored.forEach { src ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(HeartRate.sourceLabel(src), style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = Modifier.weight(1f))
+                LinkButton("Pobieraj znowu", { store.update { it.unignoreWatchSource(src) } })
+            }
+        }
+    }
+    Hint("Dane zapisują w Health Connect aplikacje zegarków (np. OHealth, Garmin Connect). Usunięte tu źródło nie wróci przy pobieraniu; dane w samym Health Connect zostają, dopóki nie usuniesz ich tam.")
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LinkButton("Health Connect ›", onOpenHc)
+        if (s.hr.isNotEmpty() || s.vitals.isNotEmpty()) LinkButton("Usuń wszystkie pobrane dane", {
+            val before = s
+            store.update { it.copy(hr = emptyList(), vitals = emptyList()) }
+            onRemoved("wszystkie z zegarka", before)
+        }, danger = true)
+    }
+}

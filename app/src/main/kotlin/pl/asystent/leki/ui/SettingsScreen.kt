@@ -471,7 +471,7 @@ private fun ModulesSection(s: AppState, store: Store) {
                 Divider()
                 module("Ciśnieniomierz Bluetooth (Braun)", "Karta synchronizacji z ciśnieniomierzem Braun ExactFit 5 Connect (BUA6350) na ekranie Ciśnienia. Domyślnie ukryta, gdy pomiary wpisujesz ręcznie.", c.bpBleOn) { it.copy(bpBleOn = !it.bpBleOn) }
                 Divider()
-                module("Tętno z zegarka (Health Connect)", "Karta na ekranie Ciśnienia: pobiera dzienne podsumowania tętna, saturacji, HRV i częstości oddechu, które aplikacje zegarków (np. OHealth, Garmin Connect) zapisują w Health Connect. Tylko odczyt, bez internetu; tętno trafia do raportów razem z ciśnieniem.", c.hrOn) { it.copy(hrOn = !it.hrOn) }
+                module("Tętno z zegarka (Health Connect)", "Kafelek na ekranie Ciśnienia i widok „Dane z zegarka”: dzienne podsumowania tętna, saturacji, HRV i częstości oddechu z analizą i wykresami, które aplikacje zegarków (np. OHealth, Garmin Connect) zapisują w Health Connect. Tylko odczyt, bez internetu; tętno trafia do raportów razem z ciśnieniem.", c.hrOn) { it.copy(hrOn = !it.hrOn) }
             }
             Divider()
             module("Badania", "Wyniki badań, kontrole z wynikami i EKG z zegarka.", c.labsOn) { it.copy(labsOn = !it.labsOn) }
