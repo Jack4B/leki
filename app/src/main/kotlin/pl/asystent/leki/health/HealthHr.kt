@@ -115,6 +115,20 @@ object HealthHr {
         return acc.days()
     }
 
+    /**
+     * Surowe odczyty tętna z okresu [from]..[to] (czas lokalny), do wykresu doby. Odczytywane na żywo i nie zapisywane w danych osoby.
+     * [maxSamples] chroni pamięć przy bardzo gęstych danych.
+     */
+    suspend fun readSamples(client: HealthConnectClient, from: LocalDateTime, to: LocalDateTime, zone: ZoneId = ZoneId.systemDefault(), maxSamples: Int = 200_000): List<pl.asystent.leki.core.HrSample> {
+        val range = TimeRangeFilter.between(from.atZone(zone).toInstant(), to.atZone(zone).toInstant())
+        val out = ArrayList<pl.asystent.leki.core.HrSample>()
+        readAll(client, HeartRateRecord::class, range, 300) { r ->
+            val src = r.metadata.dataOrigin.packageName
+            r.samples.forEach { smp -> if (out.size < maxSamples) out.add(pl.asystent.leki.core.HrSample(LocalDateTime.ofInstant(smp.time, zone), smp.beatsPerMinute.toInt(), src)) }
+        }
+        return out
+    }
+
     /** Otwiera Health Connect (uprawnienia i źródła danych); false, gdy się nie da. */
     fun openSettings(ctx: Context): Boolean =
         runCatching { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)

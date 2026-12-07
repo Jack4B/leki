@@ -45,6 +45,12 @@ import pl.asystent.leki.core.unignoreWatchSource
 import pl.asystent.leki.core.watchSources
 import pl.asystent.leki.health.HealthHr
 import java.time.LocalDate
+import pl.asystent.leki.core.TimelineEvent
+import pl.asystent.leki.core.WatchRefs
+import pl.asystent.leki.core.WatchTimeline
+import pl.asystent.leki.core.plDate
+import java.time.LocalDateTime
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -185,12 +191,13 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
                     LekiButton("Pobierz", { start() }, small = true, tonal = true, enabled = !busy, icon = Ph.Heartbeat)
                 }
                 if (error.isNotEmpty()) Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
-                SegRow(listOf("Przegląd", "Wykresy", "Źródła"), tab, { tab = it })
+                SegRow(listOf("Przegląd", "Doba", "Trendy", "Źródła"), tab, { tab = it })
                 when (tab) {
                     0 -> WatchOverview(s, today)
-                    1 -> {
-                        SegRow(listOf("7 dni", "30 dni", "90 dni"), listOf(7, 30, 90).indexOf(range).coerceAtLeast(0), { range = listOf(7, 30, 90)[it] })
-                        WatchCharts(s, today, range)
+                    1 -> WatchDay(s, today)
+                    2 -> {
+                        SegRow(listOf("7 dni", "30 dni", "90 dni", "Rok"), listOf(7, 30, 90, 365).indexOf(range).coerceAtLeast(0), { range = listOf(7, 30, 90, 365)[it] })
+                        WatchTrends(s, today, range)
                     }
                     else -> WatchSources(s, store, onRemoved = { label, before ->
                         undo("Usunięto dane: $label") { store.update { before } }
@@ -224,22 +231,146 @@ private fun WatchOverview(s: AppState, today: LocalDate) {
     Hint(WatchAnalysis.NOTE)
 }
 
+private const val DAY_MIN = 1440.0
+private fun dayX(d: LocalDate) = d.toEpochDay() * DAY_MIN + DAY_MIN / 2
+private fun dayLabel(x: Double): String = LocalDate.ofEpochDay(floor(x / DAY_MIN).toLong()).let { "%02d.%02d".format(it.dayOfMonth, it.monthValue) }
+
+/**
+ * Trendy z dziennych podsumowań: dla każdego zegarka i parametru wykres z zakresem dnia (min–max), średnią i (przy tętnie) tętnem spoczynkowym,
+ * z przybliżaniem i odczytem wartości po dotknięciu. Linia urywa się w dniach bez danych.
+ */
 @Composable
-private fun WatchCharts(s: AppState, today: LocalDate, days: Int) {
-    val series = remember(s.hr, s.vitals, today, days) { WatchAnalysis.series(s, today.minusDays(days - 1L), today) }
-    if (series.isEmpty()) { Hint("Za mało danych na wykres w tym okresie (potrzebne co najmniej 2 dni)."); return }
-    series.forEach { sr ->
-        sr.chart()?.let { g ->
-            LekiCard {
-                Column(Modifier.padding(12.dp)) {
-                    Text("${sr.title} · ${HeartRate.sourceLabel(sr.source)}", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                    sr.ref?.let { r -> Text("Pasmo: ${r.text} (${r.source})", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3)) }
-                    LabChartView(g, "Wykres: ${sr.title}, ${HeartRate.sourceLabel(sr.source)}, ostatnie $days dni" + (sr.ref?.let { ", z pasmem typowego zakresu" } ?: ""), Modifier.padding(top = 6.dp))
-                }
+private fun WatchTrends(s: AppState, today: LocalDate, days: Int) {
+    val from = today.minusDays(days - 1L)
+    val hr = s.hr.filter { it.date >= from && it.date <= today }.groupBy { it.source }
+    val vit = s.vitals.filter { it.date >= from && it.date <= today }.groupBy { it.kind to it.source }
+    if (hr.isEmpty() && vit.isEmpty()) { Hint("Brak danych w tym okresie. Dotknij „Pobierz”."); return }
+    val x0 = dayX(from) - DAY_MIN / 2; val x1 = dayX(today) + DAY_MIN / 2
+    hr.forEach { (src, l) ->
+        val pts = l.map { d -> ZPoint(dayX(d.date), d.min.toDouble(), d.avg.toDouble(), d.max.toDouble(), "${dayLabel(dayX(d.date))}: średnio ${d.avg}, ${d.min}–${d.max}/min" + (d.resting?.let { ", spocz. $it" } ?: "")) }
+        val rest = l.mapNotNull { d -> d.resting?.let { r -> ZPoint(dayX(d.date), r.toDouble(), r.toDouble(), r.toDouble(), "${dayLabel(dayX(d.date))}: spoczynkowe $r/min") } }
+        TrendCard("Tętno · ${HeartRate.sourceLabel(src)}", if (rest.isNotEmpty()) "Pasmo: ${WatchRefs.RESTING_HR.text} (${WatchRefs.RESTING_HR.source}); dotyczy czerwonej linii (spoczynkowe)." else null) {
+            ZoomChart(pts, x0, x1, ::dayLabel, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ostatnie $days dni: średnia, zakres dnia i tętno spoczynkowe",
+                band = if (rest.isNotEmpty()) WatchRefs.RESTING_HR.lo to WatchRefs.RESTING_HR.hi else null, extra = rest, extraName = "spoczynkowe", gapX = DAY_MIN * 1.5, unit = " dnia")
+        }
+    }
+    vit.toSortedMap(compareBy<Pair<VitalKind, String>>({ it.first.ordinal }, { HeartRate.sourceLabel(it.second) })).forEach { (k, l) ->
+        val (kind, src) = k
+        val ref = when (kind) { VitalKind.Spo2 -> WatchRefs.SPO2; VitalKind.Resp -> WatchRefs.RESP; VitalKind.Hrv -> null }
+        val pts = l.map { d -> ZPoint(dayX(d.date), d.min, d.avg, d.max, "${dayLabel(dayX(d.date))}: średnio ${lnum(d.avg)}${kind.unit}, ${lnum(d.min)}–${lnum(d.max)}" + (if (d.low > 0) ", ${d.low} poniżej 90%" else "")) }
+        TrendCard("${kind.label} · ${HeartRate.sourceLabel(src)}", ref?.let { "Pasmo: ${it.text} (${it.source})." } ?: "Bez jednej normy: porównuj z własnymi wcześniejszymi wartościami.") {
+            ZoomChart(pts, x0, x1, ::dayLabel, "${kind.label}, ${HeartRate.sourceLabel(src)}, ostatnie $days dni", band = ref?.let { it.lo to it.hi }, gapX = DAY_MIN * 1.5, unit = " dnia")
+        }
+    }
+    Hint("Przybliżaj dwoma palcami albo przyciskami +/−, przesuwaj palcem; dotknięcie pokazuje wartości z dnia. Szczegóły z całej doby są w zakładce Doba.")
+}
+
+@Composable
+private fun StatRow(k: String, v: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(k, style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = Modifier.weight(1f))
+        Text(v, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink))
+    }
+}
+
+@Composable
+private fun TrendCard(title: String, sub: String?, content: @Composable () -> Unit) {
+    LekiCard {
+        Column(Modifier.padding(12.dp)) {
+            Text(title, style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            sub?.let { Text(it, style = TextStyle(fontSize = 11.5.sp, color = pal.ink3)) }
+            Column(Modifier.padding(top = 6.dp)) { content() }
+        }
+    }
+}
+
+/**
+ * Doba (albo 3 lub 7 dni) z surowych odczytów tętna pobieranych na żywo z Health Connect: wykres z przedziałami 5–60 minut z przybliżaniem,
+ * pomiary ciśnienia i przyjęte dawki leków na osi, statystyki (noc i dzień, najniższe 30 minut, udział czasu powyżej 100 i poniżej 50/min)
+ * oraz tętno z zegarka w chwili pomiaru ciśnienia. Odczyty nie są zapisywane w danych osoby.
+ */
+@Composable
+private fun WatchDay(s: AppState, today: LocalDate) {
+    val ctx = LocalContext.current
+    var span by rememberSaveable { mutableStateOf(1) }
+    var endStr by rememberSaveable { mutableStateOf(today.toString()) }
+    val end = LocalDate.parse(endStr)
+    var srcSel by rememberSaveable { mutableStateOf("") }
+    var samples by remember { mutableStateOf<List<pl.asystent.leki.core.HrSample>?>(null) }
+    var loadErr by remember { mutableStateOf("") }
+    val from = end.minusDays(span - 1L).atStartOfDay()
+    val to = end.plusDays(1).atStartOfDay()
+    LaunchedEffect(span, endStr) {
+        samples = null; loadErr = ""
+        try {
+            val client = HealthHr.client(ctx)
+            if (HealthHr.READ_HR !in HealthHr.granted(client)) { loadErr = "Brak zgody na odczyt tętna: dotknij „Pobierz” u góry."; samples = emptyList(); return@LaunchedEffect }
+            samples = HealthHr.readSamples(client, from, to).filter { it.source !in s.watchIgnored }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadErr = "Nie udało się odczytać odczytów z Health Connect (${e.javaClass.simpleName})."; samples = emptyList()
+        }
+    }
+    SegRow(listOf("1 dzień", "3 dni", "7 dni"), listOf(1, 3, 7).indexOf(span).coerceAtLeast(0), { span = listOf(1, 3, 7)[it] })
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LekiButton("‹", { endStr = end.minusDays(span.toLong()).toString() }, small = true)
+        Text(
+            if (span == 1) plDate(end) else "${shortDate(from.toLocalDate())} – ${shortDate(end)}",
+            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.weight(1f),
+        )
+        LekiButton("›", { endStr = minOf(today, end.plusDays(span.toLong())).toString() }, small = true, enabled = end < today)
+    }
+    if (loadErr.isNotEmpty()) Text(loadErr, style = TextStyle(fontSize = 13.sp, color = pal.warn))
+    val all = samples
+    if (all == null) { Hint("Wczytuję odczyty z Health Connect…"); return }
+    val sources = all.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+    if (sources.isEmpty()) { Hint("Brak odczytów tętna w tym okresie."); return }
+    val src = srcSel.takeIf { it in sources } ?: sources.first()
+    if (sources.size > 1) SegRow(sources.map { HeartRate.sourceLabel(it) }, sources.indexOf(src), { srcSel = sources[it] })
+    val mine = remember(all, src) { all.filter { it.source == src } }
+    val minutes = WatchTimeline.bucketMinutes(span * 24L)
+    val buckets = remember(mine, from, to, minutes) { WatchTimeline.buckets(mine, from, to, minutes) }
+    fun xOf(t: LocalDateTime) = java.time.temporal.ChronoUnit.MINUTES.between(from, t).toDouble()
+    fun tLabel(x: Double): String { val t = from.plusMinutes(x.toLong()); return if (span == 1) "%02d:%02d".format(t.hour, t.minute) else "%02d.%02d %02d:%02d".format(t.dayOfMonth, t.monthValue, t.hour, t.minute) }
+    val pts = buckets.map { b -> ZPoint(xOf(b.start) + b.minutes / 2.0, b.min.toDouble(), b.avg, b.max.toDouble(), "${tLabel(xOf(b.start))}: średnio ${b.avg.roundToInt()}, ${b.min}–${b.max}/min") }
+    val events = remember(s.bp, s.days, from, to) { WatchTimeline.events(s, from, to) }
+    val markers = events.map { e -> ZMarker(xOf(e.at), e.label, if (e.kind == TimelineEvent.Kind.Bp) 0 else 1) }
+    LekiCard {
+        Column(Modifier.padding(12.dp)) {
+            Text("Tętno · ${HeartRate.sourceLabel(src)} · przedziały $minutes min", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            Text("Bursztynowe linie: pomiary ciśnienia; szare: przyjęte dawki leków. Dotknij linii lub punktu, żeby zobaczyć szczegóły.", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3))
+            ZoomChart(pts, 0.0, xOf(to), ::tLabel, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ${if (span == 1) plDate(end) else "$span dni"}, z pomiarami ciśnienia i dawkami leków",
+                Modifier.padding(top = 6.dp), markers = markers, gapX = minutes * 3.0, unit = " z ${minutes} min")
+        }
+    }
+    WatchTimeline.stats(mine)?.let { st ->
+        LekiCard {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Statystyki (${st.n} ${plN(st.n, "odczyt", "odczyty", "odczytów")})", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                StatRow("Najniżej / średnio / najwyżej", "${st.min} / ${st.avg} / ${st.max}/min")
+                st.nightAvg?.let { StatRow("Noc (0:00–5:59), średnio", "$it/min") }
+                st.dayAvg?.let { StatRow("Dzień (6:00–23:59), średnio", "$it/min") }
+                st.lowest30?.let { v -> StatRow("Najniższe 30 min" + (st.lowest30At?.let { " (od ${"%02d:%02d".format(it.hour, it.minute)})" } ?: ""), "$v/min") }
+                StatRow("Czas powyżej 100/min", "${st.above100Pct}%")
+                StatRow("Czas poniżej 50/min", "${st.below50Pct}%")
+                Text("Udział czasu liczony z odczytów zegarka (zwykle co kilka minut). Najniższe 30 minut przybliża tętno w czasie snu lub spoczynku.", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3))
             }
         }
     }
-    Hint("Punkty poza pasmem są wyróżnione. Średnie tętno dobowe i HRV nie mają jednej normy: porównuj je z własnymi wcześniejszymi wartościami.")
+    val bpw = WatchTimeline.bpWithWatch(s, mine, from, to)
+    if (bpw.isNotEmpty()) LekiCard {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Pomiary ciśnienia i tętno z zegarka w tej chwili", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            bpw.forEach { b ->
+                Text(
+                    "${tLabel(xOf(b.at))}  ${b.sys}/${b.dia}" + (b.cuffPulse?.let { " · ciśnieniomierz $it/min" } ?: "") + (b.watchPulse?.let { " · zegarek $it/min" } ?: " · zegarek: brak odczytu ±10 min"),
+                    style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2),
+                )
+            }
+            Text("Duża różnica między tętnem z ciśnieniomierza a z zegarka bywa przy ruchu, luźnym pasku albo nieregularnym rytmie; warto ją pokazać lekarzowi.", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3))
+        }
+    }
 }
 
 @Composable
