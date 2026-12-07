@@ -1,5 +1,18 @@
 # Zmiany
 
+## 0.20.0-preview
+
+**Tętno z zegarka przez Health Connect.** Zegarki zapisują tętno do Health Connect przez swoje aplikacje (OnePlus Watch 3: OHealth; Garmin Instinct 2: Garmin Connect), więc jedna integracja obsługuje oba (i inne zegarki piszące do Health Connect).
+
+- **Odczyt na żądanie:** karta „Tętno z zegarka” na ekranie Ciśnienia (domyślnie ukryta, włączana w Ustawienia → Moduły aplikacji), przycisk „Pobierz tętno z zegarka” z prośbą o zgodę na odczyt tętna, tętna spoczynkowego i historii (gdy telefon to obsługuje). Bez pracy w tle, bez internetu; aplikacja nic nie zapisuje do Health Connect.
+- **Dzienne podsumowania zamiast surowych odczytów** (`core/.../HeartRate.kt`): najniższe, średnie i najwyższe tętno, liczba odczytów i spoczynkowe, osobno dla każdego dnia i aplikacji źródłowej; liczone przyrostowo stronami z Health Connect (`HeartRate.Accumulator`), bez trzymania w pamięci setek tysięcy próbek. Kolejne pobranie zaczyna od dnia przed ostatnim zapisanym i zastępuje ten dzień. Odczyty spoza 25–250/min są pomijane.
+- **Raporty:** w części o ciśnieniu raportu dla lekarza i tekstu dla AI podsumowanie okresu dla każdego źródła i tabela do 31 ostatnich dni, z adnotacją, że tętno z nadgarstka jest orientacyjne (bez oceny). Bez danych z zegarka raporty są jak dotąd (fixtures bez zmian).
+- **Kopia zapasowa:** nowe pola `hr` (lista podsumowań) i `settings.hrOn`, zapisywane tylko przy wartościach niedomyślnych; uszkodzone wpisy są odrzucane, stare kopie wczytują się bez zmian.
+- **Prywatność i Health Connect:** uprawnienia `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_HEALTH_DATA_HISTORY`, zapytanie o pakiet Health Connect (Android 13 i starsze) i ekran wyjaśnień `HealthPrivacyActivity` (wymagany do okna zgody). Przycisk „Usuń pobrane tętno” z „Cofnij”.
+- **Zależność:** `androidx.health.connect:connect-client` 1.1.0-beta01 (Google, Apache 2.0, bez sieci): ostatnia wersja zgodna z `compileSdk 35` i AGP 8.7 (1.1.0-beta02 i nowsze wymagają `compileSdk 36` i AGP 8.9.1). Ciągnie Guavę i protobuf (R8 je przycina).
+- **Saturacja, HRV i częstość oddechu** (na prośbę: OHealth zapisuje je do Health Connect): dzienne podsumowania (`core/.../Vitals.kt`, `VitalKind`, pole kopii `vitals`), dla saturacji liczba odczytów poniżej 90%. Karta pokazuje 7 dni, raporty sekcję „Inne parametry z zegarka” z adnotacją, że zegarek nie jest urządzeniem do rozpoznawania bezdechu (bez oceny); tekst dla AI ma tabelę saturacji. Uprawnienia `READ_OXYGEN_SATURATION`, `READ_HEART_RATE_VARIABILITY`, `READ_RESPIRATORY_RATE`. Informacji o bezdechu Health Connect nie udostępnia.
+- Testy `core`: `HeartRateTest` i `VitalsTest` (podsumowania, łączenie, zakres pobierania, nazwy źródeł, kopia, raporty) na zmyślonych danych.
+
 ## 0.19.0-preview
 
 Leki doraźne („w razie potrzeby”), ulepszony OCR wyników badań ze strażnikiem jednostek, szybkie tagi kontekstu ciśnienia, filtr „Tylko nowe” w podglądzie Brauna, kontrast obramowań WCAG ≥ 3:1 z poprawkami TalkBack, testy warstwy `Store`/`AutoBackup` oraz minifikacja R8 w wersji `release`.
