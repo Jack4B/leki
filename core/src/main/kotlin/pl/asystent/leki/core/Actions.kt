@@ -111,13 +111,19 @@ private fun AppState.linkLabToEvents(l: Lab): AppState {
 
 // ---------- Ciśnienie ----------
 
-fun AppState.addBp(b: Bp): AppState = copy(bp = bp + b)
+/** Dodaje pomiar; przywrócenie usuniętego pomiaru z urządzenia („Cofnij”) zdejmuje też blokadę jego ponownego importu. */
+fun AppState.addBp(b: Bp): AppState = copy(bp = bp + b, bpIgnored = if (b.origin.isEmpty()) bpIgnored else bpIgnored - b.origin)
 
 /** Dodaje nowy pomiar ciśnienia albo aktualizuje istniejący o tym samym [Bp.id]. */
 fun AppState.saveBp(b: Bp): AppState =
     if (bp.any { it.id == b.id }) copy(bp = bp.map { if (it.id == b.id) b else it }) else copy(bp = bp + b)
 
-fun AppState.deleteBp(id: String): AppState = copy(bp = bp.filter { it.id != id })
+/** Usuwa pomiar; pomiar z urządzenia trafia na listę pomijanych przy kolejnych pobraniach (pamięci ciśnieniomierza nie kasujemy). */
+fun AppState.deleteBp(id: String): AppState {
+    val gone = bp.firstOrNull { it.id == id } ?: return this
+    val ign = if (gone.origin.isEmpty() || gone.origin in bpIgnored) bpIgnored else (bpIgnored + gone.origin).takeLast(BraunBp.MAX_IGNORED)
+    return copy(bp = bp.filter { it.id != id }, bpIgnored = ign)
+}
 
 // ---------- Badania ----------
 

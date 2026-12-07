@@ -241,7 +241,8 @@ object Backup {
             if (sys !in 30.0..300.0 || dia !in 20.0..200.0) return@mapNotNull null
             val pulse = o["pulse"].number()?.takeIf { it != 0.0 && it in 20.0..300.0 }?.let { Math.round(it).toInt() }
             Bp(o["id"].str()?.takeIf { it.isNotEmpty() } ?: newId(), date, time, Math.round(sys).toInt(), Math.round(dia).toInt(), pulse,
-                o["ctx"].strOr("inne").ifEmpty { "inne" }, o["note"].strOr())
+                o["ctx"].strOr("inne").ifEmpty { "inne" }, o["note"].strOr(),
+                src = o["src"].strOr().take(20), origin = o["origin"].strOr().take(120), devStatus = o["devStatus"].number()?.toInt()?.takeIf { it in 0..0xFFFF })
         }
 
         val analyses = d["analyses"].arr().orEmpty().mapNotNull { x ->
@@ -303,6 +304,7 @@ object Backup {
             timerEnd = d["timerEnd"].number()?.toLong() ?: 0L,
             timerMed = d["timerMed"].strOr(), timerNote = d["timerNote"].strOr(),
             cykl = Cykl.fromJson(d["cykl"]),
+            bpIgnored = d["bpIgnored"].arr().orEmpty().mapNotNull { it.str()?.take(120)?.takeIf { s -> s.isNotEmpty() } }.distinct().takeLast(BraunBp.MAX_IGNORED),
         )
     }
 
@@ -405,9 +407,14 @@ object Backup {
                     put("id", b.id); put("date", b.date.toString()); put("time", b.time.hhmm()); put("sys", b.sys); put("dia", b.dia)
                     if (b.pulse != null) put("pulse", b.pulse) else put("pulse", JsonNull)
                     put("ctx", b.ctx); put("note", b.note)
+                    // pola pomiarów z urządzenia tylko, gdy są (wpisy ręczne bez zmian w pliku)
+                    if (b.src.isNotEmpty()) put("src", b.src)
+                    if (b.origin.isNotEmpty()) put("origin", b.origin)
+                    if (b.devStatus != null) put("devStatus", b.devStatus)
                 })
             }
         }
+        if (s.bpIgnored.isNotEmpty()) putJsonArray("bpIgnored") { s.bpIgnored.forEach { add(JsonPrimitive(it)) } }
         putJsonArray("analyses") {
             s.analyses.forEach { a ->
                 add(buildJsonObject {

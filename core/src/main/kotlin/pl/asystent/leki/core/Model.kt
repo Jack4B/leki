@@ -69,6 +69,12 @@ data class Bp(
     val pulse: Int? = null,
     val ctx: String = "inne",
     val note: String = "",
+    /** Źródło: pusty = wpis ręczny, [BraunBp.SRC] = pobrany z ciśnieniomierza. */
+    val src: String = "",
+    /** Stały klucz pomiaru z urządzenia (urządzenie, użytkownik, czas i wartości z pamięci); nie zmienia się po edycji, chroni przed dublami przy kolejnych pobraniach. */
+    val origin: String = "",
+    /** Surowe pole stanu z urządzenia (np. bit nieregularnego rytmu); null dla wpisów ręcznych. */
+    val devStatus: Int? = null,
 )
 
 data class ReportParts(
@@ -188,6 +194,8 @@ data class AppState(
     val timerNote: String = "",
     /** Baza modułu „Cykl” (dane zdrowotne, tylko na tym urządzeniu i w kopii zapasowej). */
     val cykl: CyklData = CyklData(),
+    /** Klucze ([Bp.origin]) pomiarów z urządzenia usuniętych przez osobę: pamięć ciśnieniomierza nie jest kasowana, więc kolejne pobranie nie może ich przywrócić. */
+    val bpIgnored: List<String> = emptyList(),
 ) {
     fun day(d: LocalDate): DayRec = days[d] ?: DayRec()
     fun med(id: String): Med? = meds.firstOrNull { it.id == id }
