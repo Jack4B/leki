@@ -59,7 +59,7 @@ object AiReport {
         p("- Jeśli brakuje danych potrzebnych do oceny (wiek, waga, funkcja nerek, leki bez recepty, suplementy, godziny posiłków), wypisz, o co zapytać pacjenta. Wiek, masę ciała, wzrost i BMI (gdy podane w sekcji Pacjent) uwzględniaj przy ocenie dawek, funkcji nerek (np. szacowany klirens kreatyniny, gdy jest kreatynina) i norm.")
         if (studies.isNotEmpty()) p("- Opisy badań opisowych i obrazowych (USG, tomografia, rezonans i inne) to tekst z wyniku, wpisany lub wczytany przez pacjenta; obrazów nie widzisz i nie oceniaj ich. Uwzględnij opis i wnioski przy ocenie leków, dawek, wyników badań i funkcji narządów (np. wątroby, nerek), wskaż, co wymaga konsultacji, i nie stawiaj rozpoznań na podstawie samego opisu.")
         if (watch) p("- Dane z zegarka (tętno, tętno spoczynkowe, saturacja, częstość oddechu, HRV) to dzienne podsumowania z czujnika optycznego na nadgarstku, z aplikacji zegarka przez Health Connect: są orientacyjne, a różne zegarki mogą się różnić. Odchylenia i możliwe przyczyny wypisała aplikacja według podanych źródeł; potraktuj je jako punkt wyjścia, nie rozstrzygnięcie. Szukaj zależności (np. niskie tętno spoczynkowe przy lekach zwalniających rytm, nocne spadki saturacji przy nadciśnieniu, zmiany po zmianie leków), oceń ich prawdopodobieństwo i wskaż, jakie badania warto rozważyć z lekarzem (np. Holter EKG, badanie snu, TSH, elektrolity), bez stawiania rozpoznań.")
-        if (ecgs.isNotEmpty()) p("- EKG z zegarka to jedno odprowadzenie opracowane prostą heurystyką, a nie diagnoza. Nie oceniaj odstępu QT, odcinka ST ani niedokrwienia. Wskaż, kiedy potrzebne jest pełne EKG, zwłaszcza przy lekach wydłużających QT i zaburzeniach elektrolitów, i jakie badania laboratoryjne warto zlecić.")
+        if (ecgs.isNotEmpty()) p("- EKG z zegarka to jedno odprowadzenie opracowane prostą heurystyką, a nie diagnoza. Nie oceniaj odcinka ST ani niedokrwienia. Odstęp QT/QTc (jeśli podany) jest orientacyjnym pomiarem z uśrednionego uderzenia jednego odprowadzenia (różnica względem EKG 12-odprowadzeniowego zwykle kilkadziesiąt ms): nie stawiaj na jego podstawie rozpoznania, ale gdy QTc wynosi co najmniej 450 ms, wzrósł o 60 ms lub więcej albo pacjent przyjmuje leki mogące wydłużać QT, napisz wprost, że potrzebne jest pełne EKG i kontrola potasu i magnezu. Wskaż, kiedy potrzebne jest pełne EKG, zwłaszcza przy lekach wydłużających QT i zaburzeniach elektrolitów, i jakie badania laboratoryjne warto zlecić.")
         p()
         p("## Format odpowiedzi (ważne: aplikacja ostyluje Twoją odpowiedź w raporcie, więc trzymaj się tych reguł)")
         p()
@@ -221,6 +221,10 @@ object AiReport {
                 if (r.qrsWidthMs != null && r.shapeCorr != null) p("- Kształt uderzeń: szerokość QRS około ${Math.round(r.qrsWidthMs)} ms (orientacyjnie, rozdzielczość 4 ms), mediana korelacji uderzeń z szablonem ${"%.2f".format(java.util.Locale.ROOT, r.shapeCorr)}.")
                 p("- Jakość zapisu: ${r.quality}" + (if (r.artifacts.isNotEmpty()) "; zakłócenia pominięte w analizie w sekundach: " + r.artifacts.joinToString(", ") { "%.1f–%.1f".format(java.util.Locale.ROOT, it.start, it.endInclusive) } else "") + ".")
                 r.flags.forEach { p("- Wynik analizy: ${it.title}. ${it.text}") }
+                when (val q = EcgQt.evaluate(s, e)) {
+                    is QtOutcome.Measured -> p("- Odstęp QT (orientacyjnie, jedno odprowadzenie): ${EcgQt.summary(q.m)}; " + q.flags.joinToString("; ") { it.title } + ".")
+                    is QtOutcome.NotMeasured -> p("- Odstęp QT: nie zmierzono (${q.title.replaceFirstChar { it.lowercase() }}).")
+                }
                 val rr = r.validRr
                 if (rr.isNotEmpty()) p("- Kolejne wiarygodne odstępy RR (ms): " + rr.take(60).joinToString(", ") { Math.round(it * 1000).toString() } + if (rr.size > 60) " (pierwsze 60 z ${rr.size})" else "")
                 if (e.note.isNotBlank()) p("- Notatka pacjenta: ${cell(e.note)}")
@@ -272,7 +276,7 @@ object AiReport {
         p("- Dane pochodzą z samodzielnych wpisów pacjenta i nie były weryfikowane.")
         p("- Aplikacja nie zna leków bez recepty ani suplementów, jeśli pacjent ich nie dopisał.")
         p("- Dawki są podane w jednostkach wybranych przez pacjenta (np. tabl., sasz.), bez przeliczenia na miligramy.")
-        if (ecgs.isNotEmpty()) p("- Surowy przebieg EKG nie jest dołączony; są tylko wskaźniki i odstępy RR. Odstęp QT nie jest dostępny.")
+        if (ecgs.isNotEmpty()) p("- Surowy przebieg EKG nie jest dołączony; są tylko wskaźniki, odstępy RR i orientacyjny pomiar QT (gdy zapis się do niego nadaje).")
         return L.joinToString("\n").replace(Regex("\n{3,}"), "\n\n") + "\n"
     }
 }

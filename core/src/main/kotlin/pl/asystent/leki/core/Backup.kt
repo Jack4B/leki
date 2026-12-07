@@ -316,7 +316,12 @@ object Backup {
             // przebieg w pamięci ma być dokładnie tym, co zapisze się do pliku (patrz EcgVector.normalize)
             val cmv = runCatching { EcgVector.normalize(raw) }.getOrNull() ?: return@mapNotNull null
             if (cmv.size < fs) return@mapNotNull null
-            Ecg(id, date, time, o["source"].strOr("zegarek"), intOr(o["watchHr"], 0, 0, 300), o["watchNote"].strOr().take(200), fs, cmv, o["note"].strOr().take(500))
+            // ręczne znaczniki QT tylko razem i w sensownych granicach (inaczej wraca propozycja aplikacji)
+            val qOn = o["qtOn"].number()?.let { Math.round(it).toInt() }?.takeIf { it in -150..0 }
+            val qEnd = o["qtEnd"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 150..700 }
+            val both = qOn != null && qEnd != null
+            Ecg(id, date, time, o["source"].strOr("zegarek"), intOr(o["watchHr"], 0, 0, 300), o["watchNote"].strOr().take(200), fs, cmv, o["note"].strOr().take(500),
+                qtOnMs = if (both) qOn else null, qtEndMs = if (both) qEnd else null)
         }
 
         // badania opisowe i obrazowe: uszkodzony wpis jest pomijany, pola i zdjęcia przechodzą przez te same limity co przy zapisie
@@ -539,6 +544,7 @@ object Backup {
                     put("id", e.id); put("date", e.date.toString()); put("time", e.time.hhmm()); put("source", e.source)
                     put("watchHr", e.watchHr); put("watchNote", e.watchNote); put("fs", e.fs); put("note", e.note)
                     put("cmvp", EcgVector.pack(e.cmv))
+                    if (e.qtOnMs != null && e.qtEndMs != null) { put("qtOn", e.qtOnMs); put("qtEnd", e.qtEndMs) }
                 })
             }
         }
