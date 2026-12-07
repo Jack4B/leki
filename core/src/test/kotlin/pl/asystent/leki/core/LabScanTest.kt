@@ -179,4 +179,43 @@ class LabScanTest {
         assertEquals("ze skanu", afterSaveEvent.labs.single().note)
         assertEquals(3.6, afterSaveEvent.labs.single().lo)
     }
+
+    @Test fun parseRowHandlesNumbersInTestNames() {
+        val b12 = row("Witamina B 12  420  pg/ml  197 - 771")!!
+        assertEquals("Witamina B 12", b12.name)
+        assertEquals(420.0, b12.value)
+        assertEquals("pg/ml", b12.unit)
+        assertEquals("witb12", LabScan.knownId(b12.name))
+
+        val vitD = row("25 OH Witamina D  34,5  ng/ml  30 - 100")!!
+        assertEquals("25 OH Witamina D", vitD.name)
+        assertEquals(34.5, vitD.value)
+        assertEquals("ng/ml", vitD.unit)
+        assertEquals("witd", LabScan.knownId(vitD.name))
+
+        val vitD3 = row("Witamina D3 25 (OH)  38,2  ng/ml  30 - 100")!!
+        assertEquals(38.2, vitD3.value)
+        assertEquals("ng/ml", vitD3.unit)
+        assertEquals("witd", LabScan.knownId(vitD3.name))
+    }
+
+    @Test fun parseRowDetectsMultipleReferenceRangesAndMatchesExistingMarker() {
+        val r = row("Hemoglobina  14,5  g/dl  K: 12,0 - 16,0  M: 14,0 - 18,0")!!
+        assertEquals(2, r.ranges.size)
+        assertEquals(12.0 to 16.0, r.ranges[0])
+        assertEquals(14.0 to 18.0, r.ranges[1])
+
+        // Bez ustawionego zakresu w aplikacji: ostrzeżenie o wielu zakresach
+        val sEmpty = AppState(markers = emptyList())
+        val cNew = LabScan.candidates(listOf(r), sEmpty).single()
+        assertTrue(cNew.ambiguousRange)
+        assertTrue(LabScan.warnings(cNew, sEmpty, LocalDate.of(2030, 5, 10)).any { it.kind == WarningKind.Range })
+
+        // Z istniejącym zakresem 14–18: dobiera właściwy zakres bez niejednoznaczności
+        val sExisting = AppState(markers = listOf(Marker("hemoglobina", "Hemoglobina", "g/dl", 14.0, 18.0)))
+        val cMatched = LabScan.candidates(listOf(r), sExisting).single()
+        assertFalse(cMatched.ambiguousRange)
+        assertEquals(14.0, cMatched.lo)
+        assertEquals(18.0, cMatched.hi)
+    }
 }

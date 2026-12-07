@@ -258,6 +258,17 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
                 h.append("<h3>Pominięte dawki</h3>")
                 h.append(printTable(listOf("Data", "Lek", "Pora", "Powód"), skips.map { x -> "<tr><td class=\"num\">${shortDate(x.d)}</td><td>${esc(x.name)}</td><td>${esc(x.slot)}</td><td>${esc(x.reason)}${if (x.note.isNotEmpty()) ", " + esc(x.note) else ""}</td></tr>" }))
             }
+            val prnRows = dayList(per.from, per.to).flatMap { d ->
+                s.day(d).prn.map { p ->
+                    val m = s.med(p.medId)
+                    val unit = m?.unit ?: "tabl."
+                    "<tr><td class=\"num\">${shortDate(d)}</td><td class=\"num\">${p.time.hhmm()}</td><td>${esc(m?.name ?: p.medId)}</td><td class=\"num\">${esc(num(p.dose))} ${esc(unit)}</td><td>${esc(p.note)}</td></tr>"
+                }
+            }
+            if (prnRows.isNotEmpty()) {
+                h.append("<h3>Leki doraźne w okresie</h3>")
+                h.append(printTable(listOf("Data", "Godz.", "Lek", "Dawka", "Notatka"), prnRows))
+            }
         }
 
         val ms = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from <= per.to && (it.end == null || it.end >= per.from) }

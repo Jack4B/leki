@@ -72,8 +72,8 @@ jobs:
             { echo "LEKI_KEYSTORE_PATH=$HOME/.android/debug.keystore"; echo "LEKI_KEYSTORE_PASSWORD=android"
               echo "LEKI_KEY_ALIAS=androiddebugkey"; echo "LEKI_KEY_PASSWORD=android"; } >> "$GITHUB_ENV"
           fi
-      - name: Testy logiki, Android Lint i zbudowanie APK
-        run: ./gradlew checkChangelog :core:test :app:lintDebug :app:assembleRelease :app:assembleObok -PbuildNumber=${{ github.run_number }} --no-daemon
+      - name: Testy logiki, Store, Android Lint i zbudowanie APK
+        run: ./gradlew checkChangelog :core:test :app:testDebugUnitTest --tests '*StoreAndAutoBackupTest*' :app:lintDebug :app:assembleRelease :app:assembleObok -PbuildNumber=${{ github.run_number }} --no-daemon
       - name: Sprawdź, że APK nie ma uprawnienia INTERNET
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
