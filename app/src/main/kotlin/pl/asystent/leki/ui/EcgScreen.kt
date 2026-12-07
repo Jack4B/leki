@@ -460,7 +460,7 @@ fun EcgFindings(r: EcgResult) {
             Text("Ważne", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
             listOf(
                 "To narzędzie pomocnicze, a nie diagnoza.",
-                "Aplikacja nie mierzy odstępu QT ani odcinka ST i nie rozpoznaje niedokrwienia ani zawału. Zegarek zapisuje tylko jedno odprowadzenie.",
+                "Odstęp QT jest mierzony tylko orientacyjnie (niżej). Odcinka ST aplikacja nie ocenia i nie rozpoznaje niedokrwienia ani zawału. Zegarek zapisuje tylko jedno odprowadzenie.",
                 "Przy bólu w klatce piersiowej, duszności, omdleniu lub kołataniu nie czekaj na analizę: skontaktuj się z lekarzem lub zadzwoń pod 112.",
                 "Przy lekach wydłużających odstęp QT albo zaburzeniach potasu poproś lekarza o pełne EKG.",
             ).forEach { t ->
@@ -505,6 +505,8 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
     var hr by remember { mutableStateOf(if (initial.watchHr > 0) initial.watchHr.toString() else "") }
     var watchNote by remember { mutableStateOf(initial.watchNote) }
     var note by remember { mutableStateOf(initial.note) }
+    var qtOn by remember { mutableStateOf(initial.qtOnMs) }
+    var qtEnd by remember { mutableStateOf(initial.qtEndMs) }
     var zoom by remember { mutableStateOf(false) }
     val result = remember(initial) { EcgAnalysis.analyze(initial) }
     FullScreenDialog(
@@ -514,7 +516,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LekiButton("Anuluj", onClose, Modifier.weight(1f))
                 LekiButton("Zapisz", {
-                    store.update { it.saveEcg(initial.copy(date = date, time = time, watchHr = hr.toIntOrNull()?.coerceIn(0, 300) ?: 0, watchNote = watchNote.trim(), note = note.trim())) }
+                    store.update { it.saveEcg(initial.copy(date = date, time = time, watchHr = hr.toIntOrNull()?.coerceIn(0, 300) ?: 0, watchNote = watchNote.trim(), note = note.trim(), qtOnMs = qtOn, qtEndMs = qtEnd)) }
                     toast("Zapisano EKG")
                     onClose()
                 }, Modifier.weight(1f), primary = true)
@@ -526,7 +528,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
             LekiButton("Powiększ przebieg", { zoom = true }, Modifier.weight(1f), tonal = true, icon = Ph.Heartbeat)
             LekiButton("Eksport PDF", {
                 // bieżące wartości z formularza (data, godzina, notatki), także dla zapisu jeszcze niezapisanego
-                val cur = initial.copy(date = date, time = time, watchHr = hr.toIntOrNull()?.coerceIn(0, 300) ?: 0, watchNote = watchNote.trim(), note = note.trim())
+                val cur = initial.copy(date = date, time = time, watchHr = hr.toIntOrNull()?.coerceIn(0, 300) ?: 0, watchNote = watchNote.trim(), note = note.trim(), qtOnMs = qtOn, qtEndMs = qtEnd)
                 val now = java.time.LocalDateTime.now()
                 ctx.findActivity()?.let { a -> Platform.printHtml(a, "EKG ${plDate(cur.date)} ${cur.time.hhmm()}", EcgReport.document(store.state.value, cur, now.toLocalDate(), now), landscape = true) }
             }, Modifier.weight(1f), tonal = true, icon = Ph.Printer)
@@ -540,6 +542,8 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
         if (isNew && curState.ecgs.any { it.date == date && it.time == time })
             Notice("Zapis EKG z tą datą i godziną już istnieje. Jeśli to ten sam wydruk, anuluj, żeby nie dublować zapisu.")
         EcgFindings(result)
+        // znaczniki QT: zmiana od razu przelicza wynik, a zapisuje się razem z resztą („Zapisz”)
+        EcgQtCard(curState, initial.copy(date = date, time = time, qtOnMs = qtOn, qtEndMs = qtEnd)) { a, b -> qtOn = a; qtEnd = b }
         EcgMethods()
         Overline("Dane zapisu", Modifier.padding(top = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

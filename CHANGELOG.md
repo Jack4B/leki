@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.24.0-preview
+
+**Orientacyjny pomiar odstępu QT z EKG z zegarka, z opisem dla laika i wskazówką, kiedy pokazać zapis lekarzowi.**
+
+- **Pomiar** (`core/.../EcgQt.kt`, testy `EcgQtTest`): uśrednione uderzenie z surowego przebiegu (mediana zwykłych uderzeń, wyrównanie do odcinka PR), początek QRS z nachylenia, koniec T metodą stycznej jako środek między linią odcinka PR i TP, QTc wg Fridericii (i Bazetta dla porównania), niepewność z rozrzutu między liniami odniesienia i połówkami zapisu.
+- **Bramka jakości:** bez wyniku przy zapisie słabej jakości, tętnie powyżej 100/min, załamku T niższym niż 0,08 mV, dużym rozrzucie uderzeń w okolicy T albo niepewności ponad 30 ms, zawsze z wyjaśnieniem i radą, jak zrobić lepszy zapis. Zaszumiony zapis nie daje fałszywego alarmu.
+- **Wskazówki bez rozpoznań:** poniżej 450 ms, blisko progu, 450–499 ms (pokaż lekarzowi), od 500 ms (kontakt z lekarzem w ciągu 1–2 dni, 112 przy omdleniu) i wzrost o 60 ms względem wcześniejszych zapisów; zawsze „nie odstawiaj leków samodzielnie”. Progi ze źródłami (Rautaharju 2009, Drew 2010) w `EcgQt.SOURCES`.
+- **Karta „Odstęp QT (orientacyjnie)”** w edytorze EKG (`ui/EcgQtUi.kt`): wynik, uśrednione uderzenie z przeciąganymi znacznikami, przyciski „wcześniej / później”, przywrócenie propozycji aplikacji, rozwijany opis „Co to jest QT i co zrobić z wynikiem”.
+- **Ręczne znaczniki** zapisywane w EKG (`Ecg.qtOnMs`, `qtEndMs`; w kopii pola `qtOn`, `qtEnd` tylko gdy ustawione, wczytywane tylko w parze i w granicach; starsze kopie bez zmian).
+- **Raporty:** raport dla lekarza i PDF zapisu z wynikiem i rysunkiem uśrednionego uderzenia ze znacznikami, tekst dla AI z wynikiem i zmienionym poleceniem (bez rozpoznania, pełne EKG przy QTc ≥ 450 ms, wzroście o 60 ms lub lekach wydłużających QT), CSV z kolumnami QT, QTc i sposobem pomiaru. Opis metody (`EcgInfo`) ma nowy krok „Odstęp QT”.
+- Sprawdzone także na kilku prawdziwych zapisach z zegarka poza repozytorium (pliki nie trafiają do repo ani testów).
+
 ## 0.23.1-preview
 
 **Zmiana pory leku nie dubluje dawek i nie zmienia wstecz zapasu.** Po dodaniu nowej pory (np. „przed jedzeniem”) i przeniesieniu do niej leku, który był już dziś odhaczony w starej porze, wykres ciśnienia pokazywał tę samą dawkę dwa razy (stara i nowa pora).

@@ -316,7 +316,7 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
         if (P.ecg) {
             val pick = EcgSelection.forReport(s, per, P.ecgIds, EcgSelection.AUTO_DOCTOR)
             if (pick.chosen.isNotEmpty()) {
-                h.append(EcgReport.html(pick.chosen.reversed()))
+                h.append(EcgReport.html(pick.chosen.reversed(), s))
                 if (pick.inPeriod > pick.chosen.size) h.append("<p class=\"muted\">Pokazano ${pick.chosen.size} ${if (P.ecgIds == null) "najnowszych" else "wybranych"} z ${pick.inPeriod} zapisów EKG z tego okresu.</p>")
             } else if (s.ecgs.isNotEmpty()) h.append("<h3>EKG z zegarka</h3><p class=\"muted\">" + (if (pick.inPeriod > 0) "Nie wybrano zapisów EKG do raportu." else "Brak zapisów EKG w wybranym okresie.") + "</p>")
         }

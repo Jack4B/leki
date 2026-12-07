@@ -193,7 +193,7 @@ class EcgTest {
         val s = base.saveEcg(sampleEcg(date = Fixtures.today.minusDays(3)))
         val html = DoctorReport.html(s, Fixtures.period(30), Fixtures.today, Fixtures.now)
         assertTrue("EKG z zegarka" in html && "Rytm zatokowy" in html && "<polyline" in html && "tętno wg zegarka: <b>73/min</b>" in html)
-        assertTrue("bez oceny odstępu QT" in html)
+        assertTrue("bez oceny odcinka ST" in html && "Odstęp QT" in html)
         val off = s.copy(settings = s.settings.copy(rp = s.settings.rp.copy(ecg = false)))
         assertTrue("EKG z zegarka" !in DoctorReport.html(off, Fixtures.period(30), Fixtures.today, Fixtures.now))
         // zapis spoza okresu nie trafia do raportu
@@ -228,7 +228,7 @@ class EcgTest {
         val t = AiReport.build(s, Fixtures.period(30), Fixtures.today, Fixtures.now, "x")
         assertTrue("## EKG z zegarka (jedno odprowadzenie)" in t)
         assertTrue("Tętno wg zegarka: 73/min." in t && "Ocena zegarka: Rytm zatokowy." in t)
-        assertTrue("Kolejne wiarygodne odstępy RR (ms): " in t && "Metoda obliczeń:" in t && "Nie oceniaj odstępu QT" in t)
+        assertTrue("Kolejne wiarygodne odstępy RR (ms): " in t && "Metoda obliczeń:" in t && "Nie oceniaj odcinka ST" in t && "- Odstęp QT" in t)
         assertTrue("5. **Powiązania z wynikami badań, ciśnieniem i EKG z zegarka:**" in t)
         assertTrue("Surowy przebieg EKG nie jest dołączony" in t)
         val off = s.copy(settings = s.settings.copy(ai = s.settings.ai.copy(ecg = false)))

@@ -26,6 +26,9 @@ data class Ecg(
     /** Przebieg w setnych częściach mV. */
     val cmv: List<Int> = emptyList(),
     val note: String = "",
+    /** Ręcznie ustawione znaczniki pomiaru QT na uśrednionym uderzeniu (ms względem R): początek QRS i koniec T; null = propozycja aplikacji (zob. [EcgQt]). */
+    val qtOnMs: Int? = null,
+    val qtEndMs: Int? = null,
 ) {
     val durationS: Double get() = if (fs > 0) cmv.size.toDouble() / fs else 0.0
     fun signalMv(): DoubleArray = DoubleArray(cmv.size) { cmv[it] / 100.0 }
@@ -72,7 +75,7 @@ data class EcgResult(
 
 /**
  * Prosta analiza rytmu z jednego odprowadzenia: wykrywanie załamków R, odstępy RR, tętno, zmienność i kandydaci na nieprawidłowości.
- * To narzędzie pomocnicze do rozmowy z lekarzem, a nie diagnoza: nie mierzy odstępu QT ani przesunięć ST i nie rozpoznaje niedokrwienia.
+ * To narzędzie pomocnicze do rozmowy z lekarzem, a nie diagnoza: nie ocenia przesunięć ST i nie rozpoznaje niedokrwienia (orientacyjny pomiar QT jest osobno w [EcgQt]).
  */
 object EcgAnalysis {
     private fun pl2(v: Double) = "%.2f".format(java.util.Locale.ROOT, v).replace('.', ',')
