@@ -1,5 +1,20 @@
 # Zmiany
 
+## 0.23.0-preview
+
+**Jeden wykres z przybliżaniem dla ciśnienia i danych z zegarka: gładka krzywa albo słupki, z przyjętymi lekami na osi.** Linia łamana z kropkami przy każdym przedziale wyglądała na poszarpaną, a wykres ciśnienia dało się tylko przewijać.
+
+- **Ciśnienie na wspólnym wykresie** (`ZoomChart`, dane w `core/.../BpChart.kt`, testy `BpChartTest`): skurczowe i rozkurczowe z zacienionym polem między nimi (albo słupek od rozkurczowego do skurczowego), progi z Ustawień jako przerywane linie z wartością, wartości na progu lub powyżej na czerwono, przybliżanie, przesuwanie, suwak i podpis po dotknięciu (data, godzina, ciśnienie, tętno). Szczegółowość dobiera się do widoku: pojedyncze pomiary, a po oddaleniu średnie dnia, tygodnia albo 30 dni (z zakresem skurczowego i liczbą pomiarów).
+- **Przyjęte leki na wykresie ciśnienia:** pasek nad wykresem z dawkami przyjętymi o zapisanej godzinie (także doraźnymi), bliskie łączone w znacznik z liczbą; jeśli któryś lek ma „Lek na ciśnienie”, tylko takie leki (`BpChart.doses`).
+- Wspólny wykres obsługuje kilka serii (`ZSeries`: tętno średnie i spoczynkowe, skurczowe i rozkurczowe) z legendą, a poziom szczegółowości wybiera z liczby widocznych punktów (`ChartMath.countIn`, `pickByCount`), co działa też przy rzadkich pomiarach. Wykres ciśnienia w raporcie dla lekarza (`Trend`) się nie zmienia.
+
+- **Przełącznik „Krzywa / Słupki”** nad każdym wykresem w „Dobie” i „Trendach” (jeden wybór dla całego widoku). Krzywa: gładka linia średnich z gradientem pod spodem, bez kropek (kropki tylko przy rzadkich danych i przy wybranym punkcie). Słupki: od najniższej do najwyższej wartości w przedziale, z kreską średniej, zaokrąglone.
+- **Gładkość bez zmyślania:** krzywa monotoniczna (Fritsch–Carlson, `ChartMath.monotoneSlopes`) przechodzi dokładnie przez średnie z przedziałów i nie rysuje szczytów ani dołków, których nie ma w danych.
+- **Mniej punktów na ekranie:** co najmniej 4 dp szerokości na punkt (słupki 8 dp), więc cała doba ma przedziały 30-minutowe, a szczegóły do 1 minuty widać po przybliżeniu.
+- **Trendy grupowane jak w aplikacjach zegarków:** przy 90 dniach i roku tygodnie albo okresy 30-dniowe (najniższa, średnia z dziennych średnich, najwyższa, liczba dni; `ChartMath.bin`), po przybliżeniu pojedyncze dni; tętno spoczynkowe grupowane tak samo.
+- Podpis wybranego punktu w dwóch wierszach (czas, wartości).
+- Testy `ChartMathTest`: grupowanie dni w tygodnie, krzywa bez przestrzelenia przy gwałtownym skoku, płaska w szczycie.
+
 ## 0.22.1-preview
 
 **Czytelniejsze wykresy z zegarka: większe przybliżenie, przesuwanie i drobniejsze przedziały.** W 0.22.0 pionowe linie zdarzeń zasłaniały wykres (zwłaszcza przy 7 dniach), przybliżenie powiększało tylko te same godzinne przedziały, a przesuwanie konkurowało z przewijaniem ekranu.

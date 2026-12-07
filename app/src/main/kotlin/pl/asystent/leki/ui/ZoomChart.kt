@@ -3,6 +3,8 @@ package pl.asystent.leki.ui
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -11,11 +13,17 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,40 +32,59 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.asystent.leki.core.ChartMath
+import pl.asystent.leki.core.ChartPt
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Punkt wykresu z przybliżaniem: [x] w minutach (dowolny początek), zakres [lo]..[hi] i wartość główna [mid]; [label] pokazuje się po dotknięciu. */
-data class ZPoint(val x: Double, val lo: Double, val mid: Double, val hi: Double, val label: String)
+/**
+ * Punkt wykresu z przybliżaniem: [x] w minutach (dowolny początek), zakres [lo]..[hi] i wartość główna [mid]; [label] („czas: wartości”)
+ * pokazuje się po dotknięciu, [flag] wyróżnia punkt na czerwono (np. ciśnienie na progu lub powyżej).
+ */
+data class ZPoint(val x: Double, val lo: Double, val mid: Double, val hi: Double, val label: String, val flag: Boolean = false)
+
+fun ChartPt.toZ() = ZPoint(x, lo, mid, hi, label, flag)
 
 /** Zdarzenie na osi czasu: [kind] 0 = pomiar ciśnienia, 1 = dawka leku. */
 data class ZMarker(val x: Double, val label: String, val kind: Int)
 
-/** Poziom szczegółowości: punkty z przedziałów [step] minut i przerwa [gapX], po której linia się urywa. */
-data class ZLevel(val step: Int, val points: List<ZPoint>, val gapX: Double)
+/**
+ * Poziom szczegółowości: punkty (rosnąco po [ZPoint.x]) z przedziałów [step] minut (0 = pojedyncze pomiary), przerwa [gapX], po której
+ * linia się urywa, i opis do legendy [name] („średnia z 5 min”).
+ */
+data class ZLevel(val step: Int, val points: List<ZPoint>, val gapX: Double, val name: String = "średnia z $step min") {
+    val xs: DoubleArray = DoubleArray(points.size) { points[it].x }
+}
+
+/** Seria danych: nazwa do legendy, kolor, poziomy szczegółowości (od najdrobniejszego), [hollow] = kropki z pustym środkiem. */
+data class ZSeries(val name: String, val color: Color, val levels: List<ZLevel>, val width: Dp = 2.4.dp, val hollow: Boolean = false)
 
 private val PAD_L = 40.dp
 private val PAD_R = 10.dp
@@ -65,66 +92,79 @@ private val PAD_B = 22.dp
 private val LANE = 22.dp
 
 /**
- * Wykres szeregu czasowego z przybliżaniem i przesuwaniem.
+ * Wspólny wykres szeregów czasowych z przybliżaniem i przesuwaniem (tętno z zegarka, saturacja, oddech, HRV, ciśnienie).
  *
  * - Dwa palce: przybliżanie wokół palców; jeden palec w poziomie: przesuwanie (pionowy ruch przewija ekran); podwójne dotknięcie: przybliżenie
  *   ×2 w tym miejscu; dotknięcie: wartość najbliższego punktu albo zdarzenia. Przyciski −, +, ‹, › i „Całość” oraz suwak z podglądem całego
  *   okresu pod wykresem robią to samo bez gestów (także z TalkBack).
- * - Z [levels] (od najdrobniejszego) wykres sam dobiera szerokość przedziału do widocznego fragmentu (cała doba: 15 min, godzina: 1 min),
- *   więc przybliżenie pokazuje więcej szczegółów, a nie tylko większe kreski. Bez [levels] rysuje [points].
- * - Zakres min–max jako półprzezroczyste pasmo, wartość główna jako linia urywana w przerwach; opcjonalnie druga linia [extra], pasmo
- *   typowego zakresu [band] i zdarzenia [markers] w osobnym pasku nad wykresem (bliskie zdarzenia łączą się w jeden znacznik z liczbą).
- * - Oś pionowa dopasowuje się do widocznego fragmentu, podziałka osi czasu do szerokości okna. Początkowe okno obejmuje [fitTo] (miejsca
- *   z danymi), żeby kilka godzin noszenia zegarka nie było ściśnięte w rogu całej doby.
+ * - Poziomy szczegółowości: wykres wybiera najdrobniejszy, przy którym widocznych punktów pierwszej serii jest tyle, że na każdy przypada
+ *   co najmniej 4 dp (słupki 8 dp); pozostałe serie biorą poziom o tym samym kroku. Przybliżenie pokazuje więc więcej szczegółów.
+ * - Wygląd ([bars], przełącznik „Krzywa / Słupki”, gdy jest [onBars]): gładka krzywa monotoniczna (przez prawdziwe wartości, bez
+ *   dorysowanych górek) z gradientem pod pierwszą serią albo słupki od najniższej do najwyższej wartości z kreską średniej. Przy [pair]
+ *   (np. skurczowe i rozkurczowe) pole między dwiema pierwszymi seriami jest zacienione, a słupek biegnie od drugiej do pierwszej.
+ * - Pasmo typowego zakresu [band], linie progów [refs] (przerywane, z wartością) i zdarzenia [markers] w pasku nad wykresem (bliskie łączą
+ *   się w znacznik z liczbą). Oś pionowa dopasowuje się do widocznego fragmentu, podziałka osi czasu do szerokości okna. Początkowe okno
+ *   obejmuje [fitTo] (miejsca z danymi).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZoomChart(
-    points: List<ZPoint>,
+    series: List<ZSeries>,
     xMin: Double, xMax: Double,
     xLabel: (Double) -> String,
     axisLabel: (x: Double, step: Double) -> String,
     description: String,
     modifier: Modifier = Modifier,
-    levels: List<ZLevel> = emptyList(),
     band: Pair<Double, Double>? = null,
-    extra: List<ZPoint> = emptyList(),
-    extraName: String = "",
+    refs: List<Double> = emptyList(),
     markers: List<ZMarker> = emptyList(),
-    gapX: Double = Double.MAX_VALUE,
-    unit: String = "",
     height: Dp = 240.dp,
     minSpan: Double = 30.0,
     fitTo: List<Double>? = null,
     steps: List<Double> = ChartMath.TIME_STEPS,
+    bars: Boolean = false,
+    onBars: ((Boolean) -> Unit)? = null,
+    pair: Boolean = false,
+    legend: Boolean = series.size > 1,
 ) {
+    if (series.isEmpty() || series[0].levels.isEmpty()) return
     val ink = pal.ink; val ink3 = pal.ink3; val line = pal.line; val accent = pal.accent; val soft = pal.accentSoft
     val warn = pal.warn; val danger = pal.danger; val surface = pal.surface
     val full = max(1.0, xMax - xMin)
     val start = remember(xMin, xMax, fitTo) { fitTo?.let { ChartMath.fit(it, xMin, xMax, minSpan) } ?: (xMin to xMax) }
     var win by remember(start) { mutableStateOf(start) }
     val v0 = win.first; val v1 = win.second
-    var sel by remember(points, levels) { mutableStateOf<ZPoint?>(null) }
+    var sel by remember(series) { mutableStateOf<ZPoint?>(null) }
     var selMarkers by remember(markers) { mutableStateOf<List<ZMarker>>(emptyList()) }
     var plotPx by remember { mutableStateOf(0f) }
     var dotPx by remember { mutableStateOf(1f) }
-    // szerokość przedziału: tyle punktów, żeby na każdy przypadały co najmniej 3 dp szerokości wykresu
-    val maxPts = if (plotPx > 0) (plotPx / (3 * dotPx)).toInt().coerceAtLeast(20) else 100
-    val lvl = if (levels.isEmpty()) null else {
-        val step = ChartMath.level(v1 - v0, maxPts, levels.map { it.step })
-        levels.first { it.step == step }
-    }
-    val pts = lvl?.points ?: points
-    val gap = lvl?.gapX ?: gapX
+    // poziom szczegółowości z liczby widocznych punktów pierwszej serii (co najmniej 4 dp na punkt, słupki 8 dp)
+    val perPoint = if (bars) 8 else 4
+    val maxPts = if (plotPx > 0) (plotPx / (perPoint * dotPx)).toInt().coerceAtLeast(12) else 80
+    val primary = series[0]
+    val li = ChartMath.pickByCount(primary.levels.map { ChartMath.countIn(it.xs, v0, v1) }, maxPts)
+    val lvl = primary.levels[li]
+    val cur: List<ZLevel> = series.map { s -> s.levels.firstOrNull { it.step == lvl.step } ?: s.levels[li.coerceAtMost(s.levels.lastIndex)] }
+    val allPts = cur.flatMap { it.points }
     val laneH = if (markers.isEmpty()) 0.dp else LANE
 
     fun show(w: Pair<Double, Double>) { win = w }
 
     Column(modifier) {
+        if (onBars != null || legend) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (legend) series.forEach { s -> LegendSwatch(s.name, s.color) }
+            }
+            if (onBars != null) {
+                StyleChip("Krzywa", !bars) { onBars(false) }
+                StyleChip("Słupki", bars) { onBars(true) }
+            }
+        }
         Canvas(
             Modifier.fillMaxWidth().height(height + laneH)
                 .semantics { contentDescription = "$description. Widoczny fragment: ${xLabel(v0)} – ${xLabel(v1)}." }
                 // dotknięcie: wartość albo zdarzenie; podwójne: przybliżenie ×2 w tym miejscu (detektor zewnętrzny widzi, że przesuwanie zużyło zdarzenia)
-                .pointerInput(pts, extra, markers, laneH, xMin, xMax, minSpan) {
+                .pointerInput(allPts, markers, laneH, xMin, xMax, minSpan) {
                     fun xAt(px: Float): Double {
                         val pw = size.width - PAD_L.toPx() - PAD_R.toPx()
                         return win.first + ((px - PAD_L.toPx()) / pw).coerceIn(0f, 1f) * (win.second - win.first)
@@ -144,7 +184,7 @@ fun ZoomChart(
                                 selMarkers = (groups.firstOrNull { c in it } ?: listOf(c)).sortedBy { it.x }; sel = null
                             } else {
                                 selMarkers = emptyList()
-                                sel = (pts + extra).filter { it.x in a..b }.minByOrNull { abs(it.x - x) }
+                                sel = allPts.filter { it.x in a..b }.minByOrNull { abs(it.x - x) }
                             }
                         },
                     )
@@ -192,13 +232,14 @@ fun ZoomChart(
                 val tw = textWidth(txt, 10.5.sp.toPx())
                 drawLabel(txt, (tx - tw / 2).coerceIn(padL - 4.dp.toPx(), max(padL - 4.dp.toPx(), size.width - tw)), size.height - 6.dp.toPx(), 10.5.sp.toPx(), ink3, Paint.Align.LEFT)
             }
-            val vis = (pts + extra).filter { it.x in v0..v1 }
+            val vis = allPts.filter { it.x in v0..v1 }
             if (vis.isEmpty()) {
-                drawLabel("Brak odczytów w tym fragmencie", padL + w / 2, padT + h / 2, 12.sp.toPx(), ink3, Paint.Align.CENTER)
+                drawLabel("Brak danych w tym fragmencie", padL + w / 2, padT + h / 2, 12.sp.toPx(), ink3, Paint.Align.CENTER)
             } else {
-                var yLo = vis.minOf { it.lo }; var yHi = vis.maxOf { it.hi }
+                var yLo = vis.minOf { if (bars) it.lo else it.mid }; var yHi = vis.maxOf { if (bars) it.hi else it.mid }
+                refs.forEach { r -> yLo = min(yLo, r); yHi = max(yHi, r) }
                 band?.let { (a, b) -> if (b - yHi < (yHi - yLo) * 0.6) yHi = max(yHi, b); if (yLo - a < (yHi - yLo) * 0.6) yLo = min(yLo, a) }
-                val padY = max(1.0, (yHi - yLo) * 0.08); yLo -= padY; yHi += padY
+                val padY = max(1.0, (yHi - yLo) * 0.1); yLo -= padY; yHi += padY
                 val yStep = ChartMath.niceStep((yHi - yLo) / max(3, (h / 44.dp.toPx()).toInt()))
                 yLo = floor(yLo / yStep) * yStep; yHi = ceil(yHi / yStep) * yStep
                 fun py(y: Double) = (padT + (yHi - y) / (yHi - yLo) * h).toFloat()
@@ -213,29 +254,66 @@ fun ZoomChart(
                     drawLabel(fmtNum(y), padL - 6.dp.toPx(), yy + 4.dp.toPx(), 10.5.sp.toPx(), ink3, Paint.Align.RIGHT)
                     y += yStep
                 }
-                // widoczny fragment z zapasem na połączenie z sąsiednim punktem poza oknem
-                val shown = pts.filter { it.x >= v0 - gap && it.x <= v1 + gap }.sortedBy { it.x }
-                val segments = splitAt(shown, gap)
-                val visCount = shown.count { it.x in v0..v1 }
-                val pad = 4.dp.toPx()
+                // progi: przerywana linia z wartością przy prawej krawędzi
+                val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                refs.forEach { r ->
+                    val yy = py(r)
+                    drawLine(warn.copy(alpha = .8f), Offset(padL, yy), Offset(padL + w, yy), strokeWidth = 1.3.dp.toPx(), pathEffect = dash)
+                    drawLabel(fmtNum(r), padL - 6.dp.toPx(), yy + 4.dp.toPx(), 10.5.sp.toPx(), warn, Paint.Align.RIGHT, bold = true)
+                }
+                // widoczne fragmenty serii z zapasem na połączenie z sąsiednim punktem poza oknem
+                val shown = cur.map { l -> l.points.filter { it.x >= v0 - l.gapX && it.x <= v1 + l.gapX } }
+                val segs = cur.mapIndexed { i, l -> splitAt(shown[i], l.gapX) }
+                val visCount = shown[0].count { it.x in v0..v1 }
+                val dots = visCount <= 32
+                val pad = 6.dp.toPx()
                 clipRect(padL - pad, padT - pad, padL + w + pad, padT + h + pad) {
-                    // zakres min–max: pasmo (półprzezroczyste), pojedynczy punkt: kreska
-                    segments.forEach { seg ->
-                        if (seg.size == 1) {
-                            val p = seg[0]
-                            if (p.hi > p.lo) drawLine(accent.copy(alpha = .3f), Offset(px(p.x), py(p.hi)), Offset(px(p.x), py(p.lo)), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                        } else {
-                            val path = Path()
-                            seg.forEachIndexed { i, p -> if (i == 0) path.moveTo(px(p.x), py(p.hi)) else path.lineTo(px(p.x), py(p.hi)) }
-                            seg.asReversed().forEach { p -> path.lineTo(px(p.x), py(p.lo)) }
-                            path.close()
-                            drawPath(path, accent.copy(alpha = .2f))
+                    val paired = pair && series.size >= 2
+                    if (bars) {
+                        val bw = (w / max(1, visCount) * 0.62f).coerceIn(3.dp.toPx(), 12.dp.toPx())
+                        if (paired) {
+                            // słupek od drugiej serii (np. rozkurczowe) do pierwszej (skurczowe), na czerwono, gdy któraś jest wyróżniona
+                            val second = shown[1].associateBy { it.x }
+                            shown[0].forEach { p ->
+                                val q = second[p.x] ?: return@forEach
+                                val top = py(max(p.mid, q.mid)); val bot = py(min(p.mid, q.mid))
+                                val c = if (sel?.x == p.x) ink else if (p.flag || q.flag) danger else accent
+                                drawRoundRect(c.copy(alpha = .9f), Offset(px(p.x) - bw / 2, top), Size(bw, max(bw, bot - top)), CornerRadius(bw / 2))
+                            }
+                        } else shown[0].forEach { p ->
+                            val x = px(p.x); val top = py(p.hi); val bot = py(p.lo)
+                            val c = if (sel == p) ink else if (p.flag) danger else series[0].color
+                            if (bot - top < bw) drawCircle(c, bw / 2, Offset(x, (top + bot) / 2))
+                            else drawRoundRect(c, Offset(x - bw / 2, top), Size(bw, bot - top), CornerRadius(bw / 2))
+                            if (bot - top >= bw * 2 && bw >= 5.dp.toPx()) drawLine(surface, Offset(x - bw / 2 + 1.5f, py(p.mid)), Offset(x + bw / 2 - 1.5f, py(p.mid)), strokeWidth = 2.dp.toPx())
                         }
-                    }
-                    drawSeries(segments, ::px, ::py, accent, 2.2.dp.toPx(), visCount <= 48)
-                    if (extra.isNotEmpty()) {
-                        val ex = extra.filter { it.x >= v0 - gapX && it.x <= v1 + gapX }.sortedBy { it.x }
-                        drawSeries(splitAt(ex, gapX), ::px, ::py, danger.copy(alpha = .85f), 1.8.dp.toPx(), ex.size <= 48)
+                        // pozostałe serie (np. tętno spoczynkowe) jako linie
+                        for (i in (if (paired) 2 else 1) until series.size) drawSeries(segs[i], ::px, ::py, series[i].color, series[i].width.toPx(), dots, series[i].hollow, danger, surface)
+                    } else {
+                        if (paired) {
+                            // pole między dwiema pierwszymi seriami
+                            val second = shown[1].associateBy { it.x }
+                            segs[0].forEach { seg ->
+                                val qs = seg.mapNotNull { second[it.x] }
+                                if (seg.size < 2 || qs.size != seg.size) return@forEach
+                                val area = Path().apply {
+                                    smooth(FloatArray(seg.size) { px(seg[it].x) }, FloatArray(seg.size) { py(seg[it].mid) }, reverse = false, start = true)
+                                    smooth(FloatArray(qs.size) { px(qs[it].x) }, FloatArray(qs.size) { py(qs[it].mid) }, reverse = true, start = false)
+                                    close()
+                                }
+                                drawPath(area, series[0].color.copy(alpha = .16f))
+                            }
+                        } else {
+                            // gradient pod pierwszą serią
+                            val bottom = padT + h
+                            val fill = Brush.verticalGradient(listOf(series[0].color.copy(alpha = .38f), series[0].color.copy(alpha = .02f)), startY = padT, endY = bottom)
+                            segs[0].forEach { seg ->
+                                if (seg.size < 2) return@forEach
+                                val xs = FloatArray(seg.size) { px(seg[it].x) }; val ys = FloatArray(seg.size) { py(seg[it].mid) }
+                                drawPath(Path().apply { smooth(xs, ys, reverse = false, start = true); lineTo(xs.last(), bottom); lineTo(xs.first(), bottom); close() }, fill)
+                            }
+                        }
+                        for (i in series.indices.reversed()) drawSeries(segs[i], ::px, ::py, series[i].color, series[i].width.toPx(), dots, series[i].hollow, danger, surface)
                     }
                 }
                 // wybrany punkt: pionowa linia, kropka i podpis (pod spodem, gdy punkt jest wysoko)
@@ -243,10 +321,13 @@ fun ZoomChart(
                     if (p.x in v0..v1) {
                         val tx = px(p.x); val ty = py(p.mid)
                         drawLine(ink.copy(alpha = .55f), Offset(tx, padT), Offset(tx, padT + h), strokeWidth = 1.dp.toPx())
-                        drawCircle(surface, 5.5.dp.toPx(), Offset(tx, ty))
-                        drawCircle(if (p in extra) danger else accent, 4.dp.toPx(), Offset(tx, ty))
+                        val si = cur.indexOfFirst { p in it.points }.coerceAtLeast(0)
+                        if (!bars || si > 0) {
+                            drawCircle(surface, 6.dp.toPx(), Offset(tx, ty))
+                            drawCircle(if (p.flag) danger else series[si].color, 4.5.dp.toPx(), Offset(tx, ty))
+                        }
                         val high = ty < padT + h * 0.35f
-                        tooltip(listOf(p.label), tx, if (high) padT + h - 4.dp.toPx() else padT + 4.dp.toPx(), high, padL, w, ink, line, surface)
+                        tooltip(p.label.split(": ", limit = 2), tx, if (high) padT + h - 4.dp.toPx() else padT + 4.dp.toPx(), high, padL, w, ink, line, surface)
                     }
                 }
             }
@@ -276,7 +357,7 @@ fun ZoomChart(
                     }
                 }
                 if (selMarkers.isNotEmpty()) {
-                    val l = selMarkers.take(5).map { m -> xLabel(m.x).substringAfterLast(' ') + "  " + (if (m.kind == 0) "Ciśnienie " else "Lek: ") + m.label } +
+                    val l = selMarkers.take(5).map { m -> xLabel(m.x) + "  " + (if (m.kind == 0) "Ciśnienie " else "Lek: ") + m.label } +
                         (if (selMarkers.size > 5) listOf("… i ${selMarkers.size - 5} więcej") else emptyList())
                     tooltip(l, px(selMarkers.map { it.x }.average()), padT + 4.dp.toPx(), false, padL, w, ink, line, surface)
                 }
@@ -284,8 +365,7 @@ fun ZoomChart(
         }
         // podgląd całego okresu: zaznaczone okno; przeciąganie przesuwa, dotknięcie przenosi okno w to miejsce
         if (full > minSpan * 1.5) {
-            val overview = levels.lastOrNull()?.points ?: points
-            val overviewGap = levels.lastOrNull()?.gapX ?: gapX
+            val overview = primary.levels.last()
             Canvas(
                 Modifier.fillMaxWidth().padding(top = 6.dp).height(30.dp)
                     .semantics { contentDescription = "Suwak: przesuwa widoczny fragment wykresu" }
@@ -308,10 +388,10 @@ fun ZoomChart(
                 val padL = PAD_L.toPx(); val w = size.width - padL - PAD_R.toPx(); val h = size.height
                 fun ox(x: Double) = (padL + (x - xMin) / full * w).toFloat()
                 drawRoundRect(line.copy(alpha = .35f), Offset(padL, 0f), Size(w, h), CornerRadius(6.dp.toPx()))
-                if (overview.isNotEmpty()) {
-                    val lo = overview.minOf { it.mid }; val span = max(1.0, overview.maxOf { it.mid } - lo)
+                if (overview.points.isNotEmpty()) {
+                    val lo = overview.points.minOf { it.mid }; val span = max(1.0, overview.points.maxOf { it.mid } - lo)
                     fun oy(v: Double) = (h - 4.dp.toPx() - (v - lo) / span * (h - 8.dp.toPx())).toFloat()
-                    drawSeries(splitAt(overview.sortedBy { it.x }, overviewGap), ::ox, ::oy, ink3, 1.2.dp.toPx(), false, 1.5.dp.toPx())
+                    drawSeries(splitAt(overview.points, overview.gapX), ::ox, ::oy, ink3, 1.2.dp.toPx(), false, false, ink3, surface, 1.5.dp.toPx())
                 }
                 val a = ox(v0); val b = max(ox(v1), a + 6.dp.toPx())
                 drawRoundRect(accent.copy(alpha = .22f), Offset(a, 0f), Size(b - a, h), CornerRadius(6.dp.toPx()))
@@ -329,13 +409,35 @@ fun ZoomChart(
         Text(
             listOfNotNull(
                 "Widok: ${xLabel(v0)} – ${xLabel(v1)}",
-                "linia: średnia" + (lvl?.let { " z ${it.step} min" } ?: unit),
-                "pasmo: od najniższej do najwyższej",
-                extraName.takeIf { extra.isNotEmpty() }?.let { "czerwona: $it" },
+                if (bars) (if (pair && series.size >= 2) "słupek: od ${series[1].name} do ${series[0].name}" else "słupek: od najniższej do najwyższej, kreska: średnia") + " (${lvl.name})"
+                else "linia: ${lvl.name}",
+                "czerwone: na progu lub powyżej".takeIf { refs.isNotEmpty() },
             ).joinToString(" · "),
             style = TextStyle(fontSize = 11.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 6.dp),
         )
     }
+}
+
+@Composable
+private fun LegendSwatch(name: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Canvas(Modifier.size(width = 16.dp, height = 10.dp)) {
+            drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+        }
+        Text(name, style = TextStyle(fontSize = 12.sp, color = pal.ink2))
+    }
+}
+
+@Composable
+private fun StyleChip(text: String, on: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        style = TextStyle(fontSize = 12.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) pal.accent else pal.ink3),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) pal.accentSoft else Color.Transparent)
+            .border(1.dp, if (on) pal.accentSoft else pal.line, RoundedCornerShape(50))
+            .selectable(selected = on, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+    )
 }
 
 private fun splitAt(l: List<ZPoint>, gap: Double): List<List<ZPoint>> {
@@ -344,15 +446,46 @@ private fun splitAt(l: List<ZPoint>, gap: Double): List<List<ZPoint>> {
     return out
 }
 
-/** Linia wartości głównych w odcinkach; pojedynczy punkt (albo każdy, gdy [dots]) jako kropka. */
-private fun DrawScope.drawSeries(segs: List<List<ZPoint>>, fx: (Double) -> Float, fy: (Double) -> Float, c: Color, width: Float, dots: Boolean, dotR: Float = 2.6f * density) {
+/**
+ * Gładka krzywa przez punkty (monotoniczna, [ChartMath.monotoneSlopes]): przechodzi przez każdą wartość i nie tworzy górek ani dołków,
+ * których nie ma w danych. [reverse] rysuje od końca, [start] zaczyna nową ścieżkę (inaczej dołącza linią do bieżącej).
+ */
+private fun Path.smooth(xs: FloatArray, ys: FloatArray, reverse: Boolean, start: Boolean) {
+    val n = xs.size
+    if (n == 0) return
+    val m = ChartMath.monotoneSlopes(DoubleArray(n) { xs[it].toDouble() }, DoubleArray(n) { ys[it].toDouble() })
+    var prev = -1
+    for (i in if (reverse) (n - 1 downTo 0) else (0 until n)) {
+        if (prev < 0) { if (start) moveTo(xs[i], ys[i]) else lineTo(xs[i], ys[i]) }
+        else {
+            val h = xs[i] - xs[prev]
+            cubicTo(xs[prev] + h / 3, ys[prev] + (m[prev] * h / 3).toFloat(), xs[i] - h / 3, ys[i] - (m[i] * h / 3).toFloat(), xs[i], ys[i])
+        }
+        prev = i
+    }
+}
+
+/**
+ * Seria jako gładka linia w odcinkach. Kropki: przy [dots] wszystkie, inaczej tylko pojedyncze punkty i wyróżnione ([ZPoint.flag], kolor
+ * [flagColor]); [hollow] = kropka z pustym środkiem (kolor [hole]).
+ */
+private fun DrawScope.drawSeries(
+    segs: List<List<ZPoint>>, fx: (Double) -> Float, fy: (Double) -> Float, c: Color, width: Float, dots: Boolean,
+    hollow: Boolean, flagColor: Color, hole: Color, dotR: Float = 3f * density,
+) {
     segs.forEach { seg ->
         if (seg.size > 1) {
-            val path = Path()
-            seg.forEachIndexed { i, p -> if (i == 0) path.moveTo(fx(p.x), fy(p.mid)) else path.lineTo(fx(p.x), fy(p.mid)) }
-            drawPath(path, c, style = Stroke(width, cap = StrokeCap.Round))
+            val path = Path().apply { smooth(FloatArray(seg.size) { fx(seg[it].x) }, FloatArray(seg.size) { fy(seg[it].mid) }, reverse = false, start = true) }
+            drawPath(path, c, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        if (dots || seg.size == 1) seg.forEach { p -> drawCircle(c, dotR, Offset(fx(p.x), fy(p.mid))) }
+        seg.forEach { p ->
+            if (!(dots || seg.size == 1 || p.flag)) return@forEach
+            val o = Offset(fx(p.x), fy(p.mid))
+            val col = if (p.flag) flagColor else c
+            val r = if (p.flag) dotR * 1.2f else dotR
+            if (hollow) { drawCircle(hole, r, o); drawCircle(col, r, o, style = Stroke(2f * density)) }
+            else { drawCircle(col, r, o); drawCircle(hole, r, o, style = Stroke(1.2f * density)) }
+        }
     }
 }
 
@@ -360,7 +493,7 @@ private fun DrawScope.drawDiamond(x: Float, y: Float, r: Float, c: Color) {
     drawPath(Path().apply { moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close() }, c)
 }
 
-/** Podpis w ramce (kilka wierszy) wyśrodkowany nad [tx]; [above] = true: dół ramki w [y], inaczej góra ramki w [y]. */
+/** Podpis w ramce (kilka wierszy, pierwszy pogrubiony) wyśrodkowany nad [tx]; [above] = true: dół ramki w [y], inaczej góra ramki w [y]. */
 private fun DrawScope.tooltip(lines: List<String>, tx: Float, y: Float, above: Boolean, padL: Float, w: Float, ink: Color, line: Color, surface: Color) {
     val ts = 11.5.sp.toPx(); val lh = ts + 4.dp.toPx()
     val tw = lines.maxOf { textWidth(it, ts, true) } + 14.dp.toPx()
