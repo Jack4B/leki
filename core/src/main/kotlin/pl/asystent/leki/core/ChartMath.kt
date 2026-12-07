@@ -92,4 +92,44 @@ object ChartMath {
         }
         return out
     }
+
+    /** Wartość wejściowa do grupowania: położenie [x] i zakres [lo]..[hi] z wartością główną [mid]. */
+    data class Value(val x: Double, val lo: Double, val mid: Double, val hi: Double)
+
+    /** Grupa wartości z przedziału [start], [start] + szerokość: najniższa, średnia z wartości głównych, najwyższa i liczba wartości [n]. */
+    data class Bin(val start: Double, val x: Double, val lo: Double, val mid: Double, val hi: Double, val n: Int)
+
+    /**
+     * Grupowanie wartości w przedziały szerokości [step] liczone od [origin] (np. dni w tygodnie albo 30-dniowe okresy): najniższa z najniższych,
+     * średnia z wartości głównych, najwyższa z najwyższych; [Bin.x] to środek przedziału. Puste przedziały są pomijane.
+     */
+    fun bin(values: List<Value>, origin: Double, step: Double): List<Bin> {
+        require(step > 0)
+        return values.groupBy { floor((it.x - origin) / step + 1e-9).toLong() }.toSortedMap().map { (k, l) ->
+            val start = origin + k * step
+            Bin(start, start + step / 2, l.minOf { it.lo }, l.map { it.mid }.average(), l.maxOf { it.hi }, l.size)
+        }
+    }
+
+    /**
+     * Nachylenia krzywej monotonicznej (Fritsch–Carlson) przez punkty ([xs] rosnąco): krzywa przechodzi dokładnie przez wartości, a między
+     * nimi nie wychodzi poza sąsiednie wartości (bez sztucznych „górek” i „dołków”), w lokalnym szczycie lub dołku jest płaska.
+     * Służy tylko do rysowania gładkiej linii; same wartości się nie zmieniają.
+     */
+    fun monotoneSlopes(xs: DoubleArray, ys: DoubleArray): DoubleArray {
+        val n = xs.size
+        require(ys.size == n)
+        if (n < 2) return DoubleArray(n)
+        val d = DoubleArray(n - 1) { i -> (ys[i + 1] - ys[i]) / max(1e-12, xs[i + 1] - xs[i]) }
+        val m = DoubleArray(n)
+        m[0] = d[0]; m[n - 1] = d[n - 2]
+        for (i in 1 until n - 1) m[i] = if (d[i - 1] * d[i] <= 0) 0.0 else (d[i - 1] + d[i]) / 2
+        for (i in 0 until n - 1) {
+            if (d[i] == 0.0) { m[i] = 0.0; m[i + 1] = 0.0; continue }
+            val a = m[i] / d[i]; val b = m[i + 1] / d[i]
+            val s = a * a + b * b
+            if (s > 9) { val t = 3 / kotlin.math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i] }
+        }
+        return m
+    }
 }

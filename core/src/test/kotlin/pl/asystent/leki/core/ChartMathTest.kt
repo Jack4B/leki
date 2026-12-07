@@ -83,4 +83,40 @@ class ChartMathTest {
         assertEquals(6, ChartMath.cluster(xs, 1.0).size)
         assertTrue(ChartMath.cluster(emptyList(), 5.0).isEmpty())
     }
+
+    @Test
+    fun binGroupsDaysIntoWeeks() {
+        val days = (0 until 10).map { d -> ChartMath.Value(d * day + day / 2, 50.0 + d, 60.0 + d, 90.0 + d) }
+        val weeks = ChartMath.bin(days, 0.0, 7 * day)
+        assertEquals(2, weeks.size)
+        assertEquals(50.0, weeks[0].lo); assertEquals(63.0, weeks[0].mid, 1e-9); assertEquals(96.0, weeks[0].hi); assertEquals(7, weeks[0].n)
+        assertEquals(3.5 * day, weeks[0].x, 1e-9)
+        assertEquals(57.0, weeks[1].lo); assertEquals(68.0, weeks[1].mid, 1e-9); assertEquals(99.0, weeks[1].hi); assertEquals(3, weeks[1].n)
+        assertEquals(7 * day, weeks[1].start, 1e-9)
+        assertTrue(ChartMath.bin(emptyList(), 0.0, day).isEmpty())
+    }
+
+    @Test
+    fun monotoneSlopesDoNotOvershoot() {
+        // prosta: nachylenie wszędzie takie samo
+        val lin = ChartMath.monotoneSlopes(doubleArrayOf(0.0, 1.0, 2.0, 3.0), doubleArrayOf(1.0, 3.0, 5.0, 7.0))
+        lin.forEach { assertEquals(2.0, it, 1e-9) }
+        // szczyt i dołek: płasko w punkcie
+        val peak = ChartMath.monotoneSlopes(doubleArrayOf(0.0, 1.0, 2.0, 3.0), doubleArrayOf(60.0, 80.0, 55.0, 70.0))
+        assertEquals(0.0, peak[1], 1e-9); assertEquals(0.0, peak[2], 1e-9)
+        // stały odcinek zostaje płaski
+        val flat = ChartMath.monotoneSlopes(doubleArrayOf(0.0, 1.0, 2.0), doubleArrayOf(5.0, 5.0, 9.0))
+        assertEquals(0.0, flat[0], 1e-9); assertEquals(0.0, flat[1], 1e-9)
+        // gwałtowny skok: punkty kontrolne krzywej Béziera nie wychodzą poza wartości sąsiadów
+        val xs = doubleArrayOf(0.0, 1.0, 2.0, 3.0, 4.0); val ys = doubleArrayOf(50.0, 51.0, 90.0, 91.0, 92.0)
+        val m = ChartMath.monotoneSlopes(xs, ys)
+        for (i in 0 until xs.size - 1) {
+            val h = xs[i + 1] - xs[i]
+            val c1 = ys[i] + m[i] * h / 3; val c2 = ys[i + 1] - m[i + 1] * h / 3
+            val lo = minOf(ys[i], ys[i + 1]); val hi = maxOf(ys[i], ys[i + 1])
+            assertTrue(c1 in lo..hi && c2 in lo..hi, "odcinek $i: $c1, $c2 poza $lo..$hi")
+        }
+        assertEquals(0, ChartMath.monotoneSlopes(DoubleArray(0), DoubleArray(0)).size)
+        assertEquals(1, ChartMath.monotoneSlopes(doubleArrayOf(1.0), doubleArrayOf(2.0)).size)
+    }
 }

@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.22.2-preview
+
+**Wygląd wykresów z zegarka: gładka krzywa albo słupki.** Linia łamana z kropkami przy każdym przedziale wyglądała na poszarpaną, zwłaszcza po przybliżeniu.
+
+- **Przełącznik „Krzywa / Słupki”** nad każdym wykresem w „Dobie” i „Trendach” (jeden wybór dla całego widoku). Krzywa: gładka linia średnich z gradientem pod spodem, bez kropek (kropki tylko przy rzadkich danych i przy wybranym punkcie). Słupki: od najniższej do najwyższej wartości w przedziale, z kreską średniej, zaokrąglone.
+- **Gładkość bez zmyślania:** krzywa monotoniczna (Fritsch–Carlson, `ChartMath.monotoneSlopes`) przechodzi dokładnie przez średnie z przedziałów i nie rysuje szczytów ani dołków, których nie ma w danych.
+- **Mniej punktów na ekranie:** co najmniej 4 dp szerokości na punkt (słupki 8 dp), więc cała doba ma przedziały 30-minutowe, a szczegóły do 1 minuty widać po przybliżeniu.
+- **Trendy grupowane jak w aplikacjach zegarków:** przy 90 dniach i roku tygodnie albo okresy 30-dniowe (najniższa, średnia z dziennych średnich, najwyższa, liczba dni; `ChartMath.bin`), po przybliżeniu pojedyncze dni; tętno spoczynkowe grupowane tak samo.
+- Podpis wybranego punktu w dwóch wierszach (czas, wartości).
+- Testy `ChartMathTest`: grupowanie dni w tygodnie, krzywa bez przestrzelenia przy gwałtownym skoku, płaska w szczycie.
+
 ## 0.22.1-preview
 
 **Czytelniejsze wykresy z zegarka: większe przybliżenie, przesuwanie i drobniejsze przedziały.** W 0.22.0 pionowe linie zdarzeń zasłaniały wykres (zwłaszcza przy 7 dniach), przybliżenie powiększało tylko te same godzinne przedziały, a przesuwanie konkurowało z przewijaniem ekranu.
