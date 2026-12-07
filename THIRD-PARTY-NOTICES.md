@@ -42,6 +42,9 @@ SOFTWARE.
 ## Algorytmy własne, oparte na publikacjach (kod napisany od zera)
 
 - Pan J., Tompkins W.J.: A Real-Time QRS Detection Algorithm. IEEE Trans. Biomed. Eng. 1985 (wykrywanie uderzeń).
+- Lepeschkin E., Surawicz B.: The measurement of the Q-T interval of the electrocardiogram. Circulation 1952 (koniec załamka T metodą stycznej).
+- Rautaharju P.M. i wsp.: AHA/ACCF/HRS Recommendations for the Standardization and Interpretation of the Electrocardiogram, Part IV. Circulation 2009 (próg wydłużenia QTc).
+- Drew B.J. i wsp.: Prevention of Torsade de Pointes in Hospital Settings. Circulation 2010 (QTc powyżej 500 ms, wzrost o 60 ms).
 - Richman J.S., Moorman J.R.: Physiological time-series analysis using approximate entropy and sample entropy. Am. J. Physiol. 2000 (entropia próbkowa).
 - Dash S. i in.: Automatic real time detection of atrial fibrillation. Ann. Biomed. Eng. 2009 (odsetek punktów zwrotnych i RMSSD odstępów RR).
 

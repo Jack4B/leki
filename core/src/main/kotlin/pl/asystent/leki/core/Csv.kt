@@ -71,12 +71,16 @@ object Csv {
 
     /** Podsumowanie zapisów EKG (bez surowego przebiegu). */
     fun ecg(s: AppState, from: LocalDate? = null, to: LocalDate? = null): String = build(
-        listOf("Data", "Godzina", "Czas trwania [s]", "Tętno wg zegarka", "Tętno z przebiegu (mediana)", "Ocena zegarka", "Oznaczenia aplikacji", "Notatka"),
+        listOf("Data", "Godzina", "Czas trwania [s]", "Tętno wg zegarka", "Tętno z przebiegu (mediana)", "QT [ms]", "QTc Fridericia [ms]", "Pomiar QT", "Ocena zegarka", "Oznaczenia aplikacji", "Notatka"),
         s.ecgs.filter { inRange(it.date, from, to) }.sortedWith(compareBy<Ecg> { it.date }.thenBy { it.time }).map { e ->
             val r = EcgAnalysis.analyze(e)
+            val q = EcgQt.evaluate(s, e)
+            val m = (q as? QtOutcome.Measured)?.m
             listOf(
                 e.date.toString(), e.time.hhmm(), fmtNum(e.durationS, 0), if (e.watchHr > 0) e.watchHr.toString() else "", r.hrMedian?.let { Math.round(it).toString() } ?: "",
-                e.watchNote, r.flags.filter { it.code != "none" }.joinToString(" | ") { it.title }, e.note,
+                m?.let { Math.round(it.qtMs).toString() } ?: "", m?.let { Math.round(it.qtcF).toString() } ?: "",
+                when { m == null -> "nie zmierzono: " + (q as QtOutcome.NotMeasured).title; m.manual -> "ręcznie"; else -> "automatycznie, ±${m.uncertaintyMs} ms" },
+                e.watchNote, (r.flags.filter { it.code != "none" }.map { it.title } + (q as? QtOutcome.Measured)?.flags.orEmpty().filter { it.severity == EcgSeverity.Attention }.map { it.title }).joinToString(" | "), e.note,
             )
         },
     )
