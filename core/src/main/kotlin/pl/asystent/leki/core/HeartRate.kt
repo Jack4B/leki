@@ -27,6 +27,7 @@ object HeartRate {
         val p = pkg.lowercase()
         return when {
             "garmin" in p -> "Garmin Connect"
+            "kaz.bpm" in p || "bpmandroid" in p -> "Braun Healthy Heart (ciśnieniomierz)"
             "heytap" in p || "oplus" in p || "oneplus" in p || "ohealth" in p -> "OHealth (OnePlus/OPPO)"
             "shealth" in p || "samsung" in p -> "Samsung Health"
             "fitbit" in p -> "Fitbit"

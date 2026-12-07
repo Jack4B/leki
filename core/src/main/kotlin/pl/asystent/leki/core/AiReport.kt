@@ -198,6 +198,7 @@ object AiReport {
             } else p("Brak pomiarów w tym okresie.")
             HeartRate.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
             Vitals.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
+            WatchAnalysis.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
         }
         if (ecgs.isNotEmpty()) {
             p(); p("## EKG z zegarka (jedno odprowadzenie)"); p()

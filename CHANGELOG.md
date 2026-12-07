@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.21.0-preview
+
+**Analiza i wykresy danych z zegarka.** Do tej pory karta pokazywała same liczby; teraz dane są porównywane z opublikowanymi zakresami dla dorosłych i z własną średnią, z wykresami. Tylko opis liczb ze źródłami, bez rozpoznań (`core/.../WatchAnalysis.kt`, testy `WatchAnalysisTest`).
+
+- **Zakresy ze źródłami** (`WatchRefs`): tętno spoczynkowe 60–100/min (Mayo Clinic, „Heart rate: What's normal?”; u osób wytrenowanych bliżej 40/min), saturacja 95–100% i poniżej 90% jako wartość niska (Mayo Clinic, „Hypoxemia”), częstość oddechu 12–20/min (American Lung Association). Średnie tętno dobowe i HRV nie mają jednej normy, więc dla nich jest tylko porównanie z własną średnią.
+- **Spostrzeżenia z ostatnich 7 dni** dla każdego zegarka: położenie względem zakresu z kontekstem (np. niskie tętno spoczynkowe bywa u osób aktywnych, w czasie snu i przy części leków na nadciśnienie; warto pokazać lekarzowi przy zawrotach głowy lub omdleniach), porównanie z 4 poprzednimi tygodniami, liczba odczytów saturacji poniżej 90% (z uwagą o dokładności zegarka i o tym, że nocne spadki warto omówić z lekarzem), dni z oddechem powyżej 20/min, rozbieżność między zegarkami (od 8/min różnicy średnich).
+- **Wykresy** (te same co przy wynikach badań, z pasmem typowego zakresu): tętno spoczynkowe, średnie tętno dzienne, saturacja, oddech i HRV, osobno dla każdego zegarka; w aplikacji z 30 dni (karta → „Analiza i wykresy”), w raporcie dla lekarza z okresu raportu. Tekst dla AI dostaje spostrzeżenia.
+- **Poprawki:** źródło `kaz.bpmandroid` ma nazwę „Braun Healthy Heart (ciśnieniomierz)”; przy saturacji, HRV i oddechu w karcie nie powtarza się „7 dni: 3 dni”; tytuł zakładki w nagłówku zmniejsza się zamiast urwać w połowie słowa („Ciśnieni”).
+
 ## 0.20.0-preview
 
 **Tętno z zegarka przez Health Connect.** Zegarki zapisują tętno do Health Connect przez swoje aplikacje (OnePlus Watch 3: OHealth; Garmin Instinct 2: Garmin Connect), więc jedna integracja obsługuje oba (i inne zegarki piszące do Health Connect).

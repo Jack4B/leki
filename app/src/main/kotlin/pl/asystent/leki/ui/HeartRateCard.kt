@@ -27,6 +27,7 @@ import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.HeartRate
 import pl.asystent.leki.core.Vitals
+import pl.asystent.leki.core.WatchAnalysis
 import pl.asystent.leki.core.mergeHr
 import pl.asystent.leki.core.mergeVitals
 import pl.asystent.leki.core.plN
@@ -46,6 +47,7 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var analysisOpen by remember { mutableStateOf(false) }
     val availability = remember { HealthHr.availability(ctx) }
 
     fun fetch() {
@@ -135,9 +137,11 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
                         Vitals.summary(vWeek).forEach { x ->
                             Column {
                                 Text("${x.kind.label} · ${HeartRate.sourceLabel(x.source)}", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                                Text("7 dni: " + Vitals.line(x), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                                Text("Ostatnie 7 dni: " + Vitals.line(x).replaceFirst(Regex("""^\d+ (dzień|dni), """), ""), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
                             }
                         }
+                        LinkButton((if (analysisOpen) "▾ " else "▸ ") + "Analiza i wykresy (porównanie z typowymi zakresami)", { analysisOpen = !analysisOpen })
+                        if (analysisOpen) WatchAnalysisSection(s, today)
                         Hint("Dane z zegarka są orientacyjne (to nie urządzenie medyczne ani ocena bezdechu). Trafiają do raportu dla lekarza i tekstu dla AI razem z ciśnieniem. Informacji o bezdechu Health Connect nie udostępnia: zostaje w aplikacji zegarka.")
                     }
                     if (error.isNotEmpty()) Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
@@ -155,5 +159,34 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
                 }
             }
         }
+    }
+}
+
+/**
+ * Opis danych z zegarka względem typowych zakresów dla dorosłych (ze źródłami) i własnej średniej z 4 tygodni oraz wykresy z 30 dni
+ * z pasmem typowego zakresu ([WatchAnalysis]). Tylko opis liczb, bez rozpoznań.
+ */
+@Composable
+private fun WatchAnalysisSection(s: AppState, today: LocalDate) {
+    val findings = remember(s.hr, s.vitals, today) { WatchAnalysis.findings(s, today) }
+    val series = remember(s.hr, s.vitals, today) { WatchAnalysis.series(s, today.minusDays(29), today) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (findings.isEmpty()) Hint("Brak danych z ostatnich ${WatchAnalysis.WINDOW} dni do opisu.")
+        findings.forEach { f ->
+            Column {
+                Text(f.title, style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (f.note) pal.warn else pal.ink))
+                Text(f.text, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+            }
+        }
+        series.forEach { sr ->
+            sr.chart()?.let { g ->
+                Column {
+                    Text("${sr.title} · ${HeartRate.sourceLabel(sr.source)}", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                    LabChartView(g, "Wykres: ${sr.title}, ${HeartRate.sourceLabel(sr.source)}, ostatnie 30 dni" + (sr.ref?.let { ", z pasmem typowego zakresu" } ?: ""), Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+        if (series.isNotEmpty()) Hint("Wykresy z 30 dni. Jasne pasmo to typowy zakres dla dorosłych (tętno spoczynkowe 60–100/min, saturacja 95–100%, oddech 12–20/min); punkty poza nim są wyróżnione. Średnie tętno dobowe i HRV nie mają jednej normy.")
+        Hint(WatchAnalysis.NOTE)
     }
 }

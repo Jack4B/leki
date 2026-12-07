@@ -258,10 +258,11 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
-                                Text(topTitles.getOrElse(tab) { "Asystent leków" }, maxLines = 1, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                                // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
-                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = 150.dp))
+                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = 136.dp))
                             IconAction(Ph.Notebook, "Zasady i notatki", { rules = true })
                             Box {
                                 IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4)
