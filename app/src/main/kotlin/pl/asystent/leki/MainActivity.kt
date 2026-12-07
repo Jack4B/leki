@@ -9,6 +9,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -242,24 +256,69 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val whoName = profiles.firstOrNull { it.id == activeId }?.name?.takeIf { profiles.size > 1 }
             val topTitles = listOf("Plan dnia", "Ciśnienie", "Badania", "Raport", "Ustawienia", "Cykl")
             val isLocked = lock?.locked == true
+            // telefon obrócony poziomo: menu z boku zamiast dolnego paska i niższy nagłówek, żeby wykresy i listy dostały wysokość ekranu
+            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+            val rail = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600
+            val shortScreen = cfg.screenHeightDp < 480
+            val navIcons = listOf(Ph.Pill, Ph.Heartbeat, Ph.Flask, Ph.FileText, Ph.GearSix, Ph.CalendarBlank)
+            val lateDot: @Composable (Int) -> Unit = { i ->
+                Box {
+                    Icon(navIcons[i], contentDescription = null, modifier = Modifier.size(24.dp))
+                    if (i == 0 && hasLateMeds && tab != 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(8.dp)
+                                .background(pal.warn, androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
+                }
+            }
+            val navLabel: @Composable (Int) -> Unit = { i -> Text(tabs[i], maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)) }
             CompositionLocalProvider(LocalOverlayHost provides overlays, LocalPersonName provides whoName) {
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
+            // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
+            Row(if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+            if (rail) {
+                // menu z boku sięga pod wycięcie aparatu i pasek nawigacji po swojej stronie ekranu
+                NavigationRail(
+                    containerColor = pal.surface,
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                ) {
+                    // przy dużej czcionce zakładki mogą się nie zmieścić w wysokości ekranu, więc menu się przewija
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        visibleTabs(s.settings).forEach { i ->
+                            NavigationRailItem(
+                                selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accentSoft,
+                                    unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
+                                ),
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxHeight().width(1.dp).background(pal.line))
+            }
             Scaffold(
-                // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-                modifier = if (overlays.entries.isNotEmpty() || isLocked) Modifier.clearAndSetSemantics {} else Modifier,
+                modifier = Modifier.weight(1f),
                 containerColor = pal.bg,
+                // z menu z boku: lewą krawędź obsługuje menu, a dół i prawą stronę (wycięcie, przyciski nawigacji) treść
+                contentWindowInsets = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End) else ScaffoldDefaults.contentWindowInsets,
                 snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape) } },
                 topBar = {
-                    Column(Modifier.fillMaxWidth().background(pal.bg).statusBarsPadding()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(pal.bg).statusBarsPadding()
+                            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
+                    ) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 18.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                            // niski ekran (telefon obrócony): jedna linia tytułu bez nazwy aplikacji
+                            Modifier.fillMaxWidth().heightIn(min = if (shortScreen) 48.dp else 62.dp).padding(start = 18.dp, end = 10.dp, top = if (shortScreen) 0.dp else 4.dp, bottom = if (shortScreen) 0.dp else 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
+                                if (!shortScreen) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
-                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.ink), minSp = 14f, wrap = false)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
                             PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = 136.dp))
@@ -278,27 +337,12 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     }
                 },
                 bottomBar = {
-                    Column {
+                    if (!rail) Column {
                         Divider()
                         NavigationBar(containerColor = pal.surface, tonalElevation = 0.dp) {
-                            val icons = listOf(Ph.Pill, Ph.Heartbeat, Ph.Flask, Ph.FileText, Ph.GearSix, Ph.CalendarBlank)
-                            val shown = visibleTabs(s.settings)
-                            shown.forEach { i ->
-                                val label = tabs[i]
+                            visibleTabs(s.settings).forEach { i ->
                                 NavigationBarItem(
-                                    selected = tab == i, onClick = { setTab(i) },
-                                    icon = {
-                                        Box {
-                                            Icon(icons[i], contentDescription = null, modifier = Modifier.size(24.dp))
-                                            if (i == 0 && hasLateMeds && tab != 0) {
-                                                Box(
-                                                    Modifier.align(Alignment.TopEnd).size(8.dp)
-                                                        .background(pal.warn, androidx.compose.foundation.shape.CircleShape),
-                                                )
-                                            }
-                                        }
-                                    },
-                                    label = { Text(label, maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)) },
+                                    selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accentSoft,
                                         unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
@@ -341,6 +385,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
                         modifier = Modifier.align(Alignment.BottomCenter))
                 }
+            }
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)

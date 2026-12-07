@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.25.0-preview
+
+**Widok poziomy: menu z boku, niższy nagłówek i wykres na całym ekranie.** Po obróceniu telefonu nagłówek i dolny pasek zajmowały większość wysokości, a wykres ciśnienia był wąskim paskiem.
+
+- **Menu z boku zamiast dolnego paska**, gdy ekran jest szerszy niż wyższy (od 600 dp szerokości, czyli telefony w poziomie i tablety). Te same zakładki i oznaczenie spóźnionych dawek; menu sięga pod wycięcie aparatu i pasek nawigacji po swojej stronie, a przy dużej czcionce się przewija.
+- **Niższy nagłówek na niskim ekranie** (poniżej 480 dp wysokości): jedna linia z tytułem zakładki, bez nazwy aplikacji nad nim. Przełącznik osoby, notatki i Ustawienia zostają. Treść i nagłówek omijają wycięcie aparatu i przyciski nawigacji z boku ekranu.
+- **Wykres na całym ekranie:** przycisk ze strzałkami nad każdym wykresem z przybliżaniem (ciśnienie, tętno i inne dane z zegarka) otwiera go na całym ekranie, z ukrytymi paskami systemowymi (wracają po przesunięciu palcem od krawędzi i po zamknięciu). Wysokość wykresu wynika z miejsca na ekranie, legenda jest zawsze widoczna, a na szerokim ekranie suwak i przyciski są w jednym rzędzie. Widoczny fragment jest wspólny z wykresem na ekranie, więc po zamknięciu zostaje to, co było oglądane. Wstecz zamyka pełny ekran.
+- Ikona strzałek dodana do `scripts/gen-icons.js`. Skrypt nie miał ikon `Heart`, `Star` i `StarFill`, więc ponowne generowanie usunęłoby je z `PhIcons.kt`. Teraz są na liście.
+
 ## 0.23.1-preview
 
 **Zmiana pory leku nie dubluje dawek i nie zmienia wstecz zapasu.** Po dodaniu nowej pory (np. „przed jedzeniem”) i przeniesieniu do niej leku, który był już dziś odhaczony w starej porze, wykres ciśnienia pokazywał tę samą dawkę dwa razy (stara i nowa pora).
