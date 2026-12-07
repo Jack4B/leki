@@ -45,7 +45,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -242,11 +241,13 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val overlays = remember { OverlayHost() }
             val whoName = profiles.firstOrNull { it.id == activeId }?.name?.takeIf { profiles.size > 1 }
             val topTitles = listOf("Plan dnia", "Ciśnienie", "Badania", "Raport", "Ustawienia", "Cykl")
+            val isLocked = lock?.locked == true
             CompositionLocalProvider(LocalOverlayHost provides overlays, LocalPersonName provides whoName) {
             Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             Scaffold(
                 // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-                modifier = if (overlays.entries.isNotEmpty() || lock?.locked == true) Modifier.clearAndSetSemantics {} else Modifier,
+                modifier = if (overlays.entries.isNotEmpty() || isLocked) Modifier.clearAndSetSemantics {} else Modifier,
                 containerColor = pal.bg,
                 snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape) } },
                 topBar = {
@@ -347,8 +348,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
                 Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
             }
+            }
             // ekran blokady jest ostatni, więc zasłania wszystko, także edytory i komunikaty
-            if (lock != null && lock.locked) LockScreen(lock)
+            if (lock != null && isLocked) LockScreen(lock)
             }
             }
             if (rules) AlertDialog(
@@ -370,10 +372,11 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
 @Composable
 private fun TimerBanner(timerEnd: Long, med: String, note: String, onHide: () -> Unit, onDone: (String) -> Unit, modifier: Modifier = Modifier) {
     if (timerEnd <= 0) return
-    val left by produceState(timerEnd - System.currentTimeMillis(), timerEnd) {
+    var left by remember(timerEnd) { mutableStateOf(timerEnd - System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(timerEnd) {
         while (true) {
             val l = timerEnd - System.currentTimeMillis()
-            value = l
+            left = l
             if (l <= 0) break
             delay(1000)
         }

@@ -1,5 +1,6 @@
 package pl.asystent.leki.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,7 +24,21 @@ import pl.asystent.leki.LockController
 @Composable
 fun LockScreen(lock: LockController) {
     LifecycleResumeEffect(Unit) { lock.unlock(); onPauseOrDispose {} }
-    Box(Modifier.fillMaxSize().background(pal.bg).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
+    BackHandler(enabled = true) { /* blokada przechwytuje Wstecz, aby nie zamykać ekranów pod spodem */ }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(pal.bg)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PhIcon(Ph.LockKey, size = 48.dp, tint = pal.accent)
             Text("Aplikacja zablokowana", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))

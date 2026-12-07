@@ -26,13 +26,15 @@ data class Palette(
     val dark: Boolean,
     val dangerBg: Color = if (dark) Color(0xFF361A18) else Color(0xFFFCEAE8),
     val dangerLine: Color = if (dark) Color(0xFF692B27) else Color(0xFFF2B8B5),
+    /** Wyraźniejsze obramowanie pól formularza i przycisków (kontrast WCAG ≥ 3:1 względem tła karty). */
+    val ctlLine: Color = if (dark) Color(0xFF4B5C7C) else Color(0xFF8B97AB),
 )
 
 val LightPalette = Palette(
     bg = Color(0xFFF4F6FA), surface = Color(0xFFFFFFFF), sunken = Color(0xFFE8EDF5),
     ink = Color(0xFF121826), ink2 = Color(0xFF39445A), ink3 = Color(0xFF535F76), line = Color(0xFFD6DEEB),
     accent = Color(0xFF1E4DB7), accentInk = Color(0xFFFFFFFF), accentSoft = Color(0xFFDCE6FB),
-    warn = Color(0xFF8A4F00), warnBg = Color(0xFFFEF3DF), warnLine = Color(0xFFEBD09B), danger = Color(0xFFB3261E), dark = false,
+    warn = Color(0xFFB45309), warnBg = Color(0xFFFFF7ED), warnLine = Color(0xFFF5D0A9), danger = Color(0xFFB3261E), dark = false,
 )
 
 val DarkPalette = Palette(
@@ -60,7 +62,7 @@ fun LekiTheme(mode: ThemeMode, content: @Composable () -> Unit) {
             primary = p.accent, onPrimary = p.accentInk, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,
             secondary = p.accent, onSecondary = p.accentInk, secondaryContainer = p.accentSoft, onSecondaryContainer = p.ink,
             background = p.bg, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
-            surfaceVariant = p.sunken, onSurfaceVariant = p.ink2, outline = p.line, outlineVariant = p.line,
+            surfaceVariant = p.sunken, onSurfaceVariant = p.ink2, outline = p.ctlLine, outlineVariant = p.line,
             error = p.danger, surfaceContainerHigh = p.surface, surfaceContainerHighest = p.sunken, surfaceContainer = p.surface,
             surfaceContainerLow = p.surface, surfaceContainerLowest = p.surface, surfaceTint = p.accent,
         )
@@ -69,7 +71,7 @@ fun LekiTheme(mode: ThemeMode, content: @Composable () -> Unit) {
             primary = p.accent, onPrimary = p.accentInk, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,
             secondary = p.accent, onSecondary = p.accentInk, secondaryContainer = p.accentSoft, onSecondaryContainer = p.ink,
             background = p.bg, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
-            surfaceVariant = p.sunken, onSurfaceVariant = p.ink2, outline = p.line, outlineVariant = p.line,
+            surfaceVariant = p.sunken, onSurfaceVariant = p.ink2, outline = p.ctlLine, outlineVariant = p.line,
             error = p.danger, surfaceContainerHigh = p.surface, surfaceContainerHighest = p.sunken, surfaceContainer = p.surface,
             surfaceContainerLow = p.surface, surfaceContainerLowest = p.surface, surfaceTint = p.accent,
         )

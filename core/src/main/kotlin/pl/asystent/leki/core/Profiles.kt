@@ -60,7 +60,12 @@ object Profiles {
         var active = "p1"
         runCatching {
             val text = read(INDEX)
-            if (text != null) { val ix = parseIndex(text) ?: error("uszkodzona lista osób"); ids = ix.ids; active = ix.active }
+            if (text != null) {
+                val ix = parseIndex(text) ?: error("uszkodzona lista osób")
+                ids = ix.ids; active = ix.active
+            } else {
+                ids = idsFromFiles(listNames())
+            }
         }.onFailure {
             ids = idsFromFiles(listNames())
             active = "p1"
@@ -81,8 +86,8 @@ object Profiles {
         return Loaded(list, active, recovered)
     }
 
-    /** Pierwszy wolny identyfikator osoby (`p2`, `p3`…); [taken] mówi, czy identyfikator jest zajęty (na liście albo przez plik na dysku). */
-    fun freeId(taken: (String) -> Boolean): String = generateSequence(2) { it + 1 }.map { "p$it" }.first { !taken(it) }
+    /** Pierwszy wolny identyfikator osoby (`p2`..`p99`); [taken] mówi, czy identyfikator jest zajęty (na liście albo przez plik na dysku). */
+    fun freeId(taken: (String) -> Boolean): String = (2..99).asSequence().map { "p$it" }.first { !taken(it) }
 
     /** Czy zmianę osoby [id] wolno zapisać na dysk: nie, gdy osoba jest w stanie odzyskiwania (pusty stan nie może nadpisać uszkodzonego oryginału). */
     fun mayPersist(id: String, recovered: Set<String>): Boolean = id !in recovered
@@ -111,11 +116,19 @@ object Profiles {
     /**
      * Plan dopisania osób z pliku do tych, które są na telefonie (nic nie jest zastępowane): wolne identyfikatory (także bez pliku na dysku),
      * powtórzone imię z dopiskiem „(z pliku)”, wygląd [theme] osoby aktywnej, wspólny dziennik cyklu „#numer” wskazuje osobę dopisaną
-     * z tego samego pliku (numer to miejsce w pliku). Kończy na limicie [Backup.MAX_PROFILES] osób.
+     * z tego samego pliku (numer to miejsce w pliku). Kończy na limicie [Backup.MAX_PROFILES] osób i pilnuje łącznego limitu zdjęć [Studies.MAX_ALL_CHARS].
      */
-    fun planAdd(existingIds: Collection<String>, existingNames: Collection<String>, theme: ThemeMode, list: List<AppState>, fileExists: (String) -> Boolean): List<Pair<String, AppState>> {
+    fun planAdd(
+        existingIds: Collection<String>,
+        existingNames: Collection<String>,
+        theme: ThemeMode,
+        list: List<AppState>,
+        existingImageChars: Int = 0,
+        fileExists: (String) -> Boolean,
+    ): List<Pair<String, AppState>> {
         val ids = existingIds.toMutableSet()
         val names = existingNames.map { it.trim().lowercase() }.toMutableSet()
+        var leftImages = (Studies.MAX_ALL_CHARS - existingImageChars).coerceAtLeast(0)
         val added = ArrayList<Pair<String, AppState>>()
         for (s in list) {
             if (ids.size >= Backup.MAX_PROFILES) break
@@ -123,7 +136,9 @@ object Profiles {
             ids.add(id)
             val name = Backup.uniqueName(s.patient, names)
             names.add(name.lowercase())
-            added.add(id to s.copy(patient = name, settings = s.settings.copy(theme = theme)))
+            val cappedStudies = Studies.capTotal(s.studies, minOf(Studies.MAX_TOTAL_CHARS, leftImages))
+            leftImages = (leftImages - Studies.imageChars(cappedStudies)).coerceAtLeast(0)
+            added.add(id to s.copy(patient = name, studies = cappedStudies, settings = s.settings.copy(theme = theme)))
         }
         return added.map { (id, st) ->
             val l = st.settings.cyklFrom

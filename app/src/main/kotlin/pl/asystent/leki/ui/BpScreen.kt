@@ -157,9 +157,19 @@ fun BpScreen(
     val syncError by BpSyncService.lastError.collectAsStateWithLifecycle()
     val syncOutput by BpSyncService.pendingOutput.collectAsStateWithLifecycle()
     val savedDevice = remember(deviceTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
-    val syncing = syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error
+    var fallbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { fallbackJob?.cancel() }
+    }
+    val syncing = (syncPhase !is BpSync.Phase.Idle && syncPhase !is BpSync.Phase.Done && syncPhase !is BpSync.Phase.Error) || fallbackJob?.isActive == true
 
-    fun startBraunSync(address: String, name: String) {
+    fun cancelBraunSync() {
+        fallbackJob?.cancel()
+        fallbackJob = null
+        BpSyncService.cancelSync(ctx)
+    }
+
+    fun startBraunSync(address: String, name: String, fullSync: Boolean = false) {
         if (syncing) return
         val readiness = runCatching { BpPermissions.checkReadiness(ctx, forScan = false) }.getOrDefault(BpPermissions.Readiness.NoBle)
         if (readiness != BpPermissions.Readiness.Ready) {
@@ -168,19 +178,34 @@ fun BpScreen(
         }
         BpSyncService.clearError()
         // Preferujemy usługę pierwszoplanową connectedDevice; gdy system odrzuci start FGS, używamy fallbacku w korutynie UI.
-        if (BpSyncService.startSync(ctx, address, name)) return
+        if (BpSyncService.startSync(ctx, address, name, fullSync = fullSync)) return
+        val knownKeys = if (fullSync) emptySet() else store.allStates()
+            .flatMap { (_, st) -> st.bp.mapNotNull { it.originKey.takeIf(String::isNotEmpty) } }
+            .toSet()
         BpSyncService.setFallbackState(phase = BpSync.Phase.Connecting(1), error = "")
-        scope.launch {
+        fallbackJob = scope.launch {
             try {
-                val out = BpSync.syncDevice(ctx, address, name, maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES) { phase ->
+                val out = BpSync.syncDevice(
+                    ctx,
+                    address,
+                    name,
+                    maxSessionRetries = BpSync.DEFAULT_STATUS19_RETRIES,
+                    knownOriginKeys = knownKeys,
+                    fullSync = fullSync,
+                ) { phase ->
                     BpSyncService.setFallbackState(phase = phase)
                 }
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, output = out)
                 deviceTick++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                BpSyncService.setFallbackState(phase = BpSync.Phase.Idle)
+                throw e
             } catch (e: GattException) {
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = BpSync.friendlyError(e))
             } catch (_: Exception) {
                 BpSyncService.setFallbackState(phase = BpSync.Phase.Idle, error = "Synchronizacja nie powiodła się. Sprawdź, czy ciśnieniomierz jest włączony.")
+            } finally {
+                fallbackJob = null
             }
         }
     }
@@ -271,6 +296,17 @@ fun BpScreen(
                             if (editCtxRaw.isNotEmpty()) Hint("Zapisana pora: „$editCtxRaw”. Zostanie bez zmian, chyba że wybierzesz inną.", Modifier.padding(top = 6.dp))
                         }
                         LekiField("Notatka (opcjonalnie)", bpNote, { bpNote = it }, placeholder = "np. po spacerze, przed lekiem")
+                        val quickTags = listOf("spoczynek", "po wysiłku", "ból głowy", "lewe ramię", "prawe ramię")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            quickTags.forEach { tag ->
+                                val parts = bpNote.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                val on = parts.any { it.equals(tag, ignoreCase = true) }
+                                ToggleChip(tag, on) {
+                                    val next = if (on) parts.filterNot { it.equals(tag, ignoreCase = true) } else parts + tag
+                                    bpNote = next.joinToString(", ")
+                                }
+                            }
+                        }
                         ErrorText(err)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (editId.isNotEmpty()) LekiButton("Anuluj", { clearForm(); formOpen = false }, Modifier.weight(1f))
@@ -306,6 +342,7 @@ fun BpScreen(
                 }
             } else if (latest != null) {
                 val latestFlag = s.settings.bpFlagText(latest)
+                val latestDanger = bpVeryHigh(latest)
                 val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
                 val latestHeader = "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm() +
                     (if (latest.source == "braun") " · Braun" else "")
@@ -315,21 +352,37 @@ fun BpScreen(
                         val stack = maxWidth < 330.dp || fontScale >= 1.2f
                         @Composable
                         fun LatestInfo(mod: Modifier) {
-                            Column(mod) {
+                            Column(mod, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(latestHeader, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
-                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
-                                    Text("${latest.sys}/${latest.dia}", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (latestFlag.isNotEmpty()) pal.warn else pal.ink))
-                                    latest.pulse?.let { Text("♥ $it/min", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2), modifier = Modifier.padding(bottom = 3.dp)) }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        "${latest.sys}/${latest.dia}",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = TextStyle(
+                                            fontSize = 26.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = TNUM,
+                                            color = if (latestDanger) pal.danger else pal.ink,
+                                        ),
+                                    )
+                                    latest.pulse?.let {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            PhIcon(Ph.Heart, size = 14.dp, tint = pal.ink3)
+                                            Text("$it/min", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                                        }
+                                    }
                                 }
-                                if (latestFlag.isNotEmpty()) Text(latestFlag, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                                if (latestFlag.isNotEmpty()) {
+                                    StatusPill(latestFlag, kind = if (latestDanger) "danger" else "warn")
+                                }
                                 if (latest.irregularHeartbeat) {
-                                    Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
+                                    Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn))
                                 }
                                 if (latestLinked.isNotEmpty()) {
                                     Text(
                                         pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
                                         style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
-                                        modifier = Modifier.padding(top = 2.dp),
                                     )
                                 }
                             }
@@ -349,18 +402,20 @@ fun BpScreen(
                 }
             }
 
-            BpBraunBar(
-                saved = savedDevice,
-                phase = syncPhase,
-                error = syncError,
-                onSync = {
-                    val d = savedDevice
-                    if (d == null) deviceSheetOpen = true else startBraunSync(d.address, d.name)
-                },
-                onCancel = { BpSyncService.cancelSync(ctx) },
-                onDevice = { deviceSheetOpen = true },
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            if (s.settings.bpBleOn) {
+                BpBraunBar(
+                    saved = savedDevice,
+                    phase = syncPhase,
+                    error = syncError,
+                    onSync = {
+                        val d = savedDevice
+                        if (d == null) deviceSheetOpen = true else startBraunSync(d.address, d.name)
+                    },
+                    onCancel = { cancelBraunSync() },
+                    onDevice = { deviceSheetOpen = true },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
         }
 
         item {
@@ -437,7 +492,8 @@ fun BpScreen(
         BpDeviceSheet(
             store = store,
             onClose = { deviceSheetOpen = false; deviceTick++ },
-            onSyncNow = { addr, name -> startBraunSync(addr, name) },
+            onSyncNow = { addr, name -> startBraunSync(addr, name, fullSync = false) },
+            onSyncFull = { addr, name -> startBraunSync(addr, name, fullSync = true) },
         )
     }
 
@@ -521,11 +577,13 @@ private fun BpBraunBar(
 }
 
 /** Pomiary jednego dnia: pora i godzina, wynik z tętnem, dotknięcie wiersza (ołówek) otwiera korektę, Usuń kasuje z opcją Cofnij. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: (String) -> Unit) {
     rows.forEachIndexed { i, r ->
         if (i > 0) Divider()
         val f = s.settings.bpFlagText(r)
+        val isDanger = bpVeryHigh(r)
         val sourceLabel = if (r.source == "braun") {
             when (r.deviceUser) {
                 0 -> "Braun (A)"
@@ -533,22 +591,36 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
                 else -> "Braun"
             }
         } else null
-        val meta = listOfNotNull(r.pulse?.let { "♥ $it/min" }, sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
+        val tailMeta = listOfNotNull(sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (f.isNotEmpty()) pal.warnBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
+                Modifier.clip(RoundedCornerShape(10.dp)).background(if (isDanger) pal.dangerBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(r.time.hhmm(), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink2))
-                Text(r.ctx, style = TextStyle(fontSize = 11.5.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+                Text(r.time.hhmm(), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (isDanger) pal.danger else pal.ink2))
+                Text(r.ctx, style = TextStyle(fontSize = 11.5.sp, color = if (isDanger) pal.danger else pal.ink3))
             }
-            Column(Modifier.weight(1f)) {
-                Text("${r.sys}/${r.dia}", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink))
-                val subText = listOfNotNull(meta.takeIf { it.isNotEmpty() }, f.takeIf { it.isNotEmpty() }).joinToString(" · ")
-                if (subText.isNotEmpty()) Text(subText, style = TextStyle(fontSize = 13.sp, color = if (f.isNotEmpty()) pal.warn else pal.ink3))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${r.sys}/${r.dia}", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (isDanger) pal.danger else pal.ink))
+                    if (f.isNotEmpty()) StatusPill(f, kind = if (isDanger) "danger" else "warn")
+                }
+                if (r.pulse != null || tailMeta.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (r.pulse != null) {
+                            PhIcon(Ph.Heart, size = 13.dp, tint = pal.ink3)
+                            Text(
+                                "${r.pulse}/min" + if (tailMeta.isNotEmpty()) " · $tailMeta" else "",
+                                style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink3),
+                            )
+                        } else {
+                            Text(tailMeta, style = TextStyle(fontSize = 13.sp, color = pal.ink3))
+                        }
+                    }
+                }
                 if (r.irregularHeartbeat) {
                     Text(
                         BpImport.IRREGULAR_HEARTBEAT_LABEL,

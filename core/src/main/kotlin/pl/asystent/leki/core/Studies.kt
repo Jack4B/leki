@@ -65,8 +65,8 @@ object Studies {
     fun imageChars(studies: List<Study>): Int = studies.sumOf { st -> st.images.sumOf { it.data.length } }
 
     /** Zostawia zdjęcia do limitu łącznego: badania po kolei, zdjęcia ponad limit są pomijane. */
-    fun capTotal(studies: List<Study>): List<Study> {
-        var left = MAX_TOTAL_CHARS
+    fun capTotal(studies: List<Study>, limit: Int = MAX_TOTAL_CHARS): List<Study> {
+        var left = limit.coerceAtLeast(0)
         return studies.map { st -> st.copy(images = st.images.filter { im -> (im.data.length <= left).also { ok -> if (ok) left -= im.data.length } }) }
     }
 
@@ -92,7 +92,7 @@ object Studies {
         else -> cannotGrow(all, dataChars, otherPeople)
     }
 
-    private val PATIENT_LABEL = Regex("""(?i)^\s*(pacjent(ka)?|imię i nazwisko|nazwisko|imię)\s*:""")
+    private val PATIENT_LABEL = Regex("""(?iu)^\s*(pacjent(ka)?|imię i nazwisko|nazwisko|imię)\s*:""")
 
     /**
      * Usuwa z tekstu dla AI dane osoby, gdy imię nie ma trafić do tekstu: wiersze z etykietą („Pacjent:”, „Imię i nazwisko:”) oraz każde wystąpienie części imienia
@@ -104,7 +104,7 @@ object Studies {
         val stems = patient.split(Regex("""[\s\-]+""")).map { it.trim().trim('.', ',') }.filter { it.length >= 3 }
             .map { if (it.length >= 5 || it.length == 4 && it.last().lowercaseChar() in "aeiouyąę") it.dropLast(1) else it }.distinct()
         if (stems.isEmpty()) return kept
-        val re = Regex("(?i)(?<!\\p{L})(" + stems.joinToString("|") { Regex.escape(it) } + ")\\p{L}{0,4}(?!\\p{L})")
+        val re = Regex("(?iu)(?<!\\p{L})(" + stems.joinToString("|") { Regex.escape(it) } + ")\\p{L}{0,4}(?!\\p{L})")
         return kept.replace(re, "[…]")
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,8 +123,9 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
 @Composable
 fun AddPersonDialog(store: Store, onDismiss: () -> Unit) {
     val toast = LocalToast.current
+    val profiles by store.profiles.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf("") }
-    val taken = name.isNotBlank() && store.profiles.value.any { it.name.equals(name.trim(), ignoreCase = true) }
+    val taken = name.isNotBlank() && profiles.any { it.name.equals(name.trim(), ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nowa osoba", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
@@ -152,12 +154,13 @@ fun AddPersonDialog(store: Store, onDismiss: () -> Unit) {
 fun PeopleSection(s: AppState, store: Store) {
     val toast = LocalToast.current
     val undo = LocalUndo.current
+    val profiles by store.profiles.collectAsStateWithLifecycle()
+    val activeId by store.activeId.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
     var removeId by remember { mutableStateOf<String?>(null) }
     var moveTo by remember { mutableStateOf<ProfileInfo?>(null) }
     // s jest tu po to, żeby lista odświeżała się po każdej zmianie danych aktywnej osoby
-    val all = remember(s, store.profiles.value) { store.allStates() }
-    val activeId = store.activeId.value
+    val all = remember(s, profiles) { store.allStates() }
     val active = all.firstOrNull { it.first.id == activeId }
 
     LekiCard {

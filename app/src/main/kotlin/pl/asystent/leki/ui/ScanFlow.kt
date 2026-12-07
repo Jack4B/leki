@@ -107,6 +107,8 @@ fun ScanDialog(s: AppState, store: Store, onClose: () -> Unit) {
             try {
                 val pages = work(engine, rows)
                 finish(rows, pages)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: ScanImages.PdfException) {
                 stage = Stage.Failed(e.message ?: "Nie można otworzyć PDF.", "")
             } catch (e: OutOfMemoryError) {
@@ -125,9 +127,18 @@ fun ScanDialog(s: AppState, store: Store, onClose: () -> Unit) {
         for ((i, uri) in uris.withIndex()) {
             stage = Stage.Working("Rozpoznaję tekst (${i + 1} z ${uris.size})…")
             val bmp = ScanImages.load(ctx, uri) ?: continue
-            rows += LabScan.rows(engine.recognizeBest(bmp)); rows += ""
-            if (uris.size == 1) { photo?.let { if (!it.isRecycled) it.recycle() }; photo = bmp } else bmp.recycle()
-            n++
+            var keep = false
+            try {
+                rows += LabScan.rows(engine.recognizeBest(bmp)); rows += ""
+                if (uris.size == 1) {
+                    photo?.let { if (!it.isRecycled) it.recycle() }
+                    photo = bmp
+                    keep = true
+                }
+                n++
+            } finally {
+                if (!keep && !bmp.isRecycled) bmp.recycle()
+            }
         }
         n
     }

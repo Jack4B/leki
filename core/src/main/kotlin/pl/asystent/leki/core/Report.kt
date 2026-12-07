@@ -18,7 +18,7 @@ data class Period(val from: LocalDate, val to: LocalDate) {
 /** Raport dla lekarza jako dokument HTML (podgląd w aplikacji i wydruk/PDF). */
 object DoctorReport {
     const val CSS = """
-:root{--ink:#000;--ink-2:#222;--ink-3:#444;--line:#bdbdbd;--accent:#0B6B58;--accent-soft:#DDEEE8;--warn:#7a4800;--danger:#B3261E;--surface:#fff;
+:root{--ink:#000;--ink-2:#222;--ink-3:#444;--line:#bdbdbd;--accent:#1E4DB7;--accent-soft:#DCE6FB;--warn:#7a4800;--danger:#B3261E;--surface:#fff;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#fff;color:var(--ink);font:13px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -50,9 +50,9 @@ li{margin-bottom:6px;break-inside:avoid}
 .lab-tbl{flex:1 1 230px;min-width:0}
 .lab-tbl .tbl table{font-size:12px}
 .ecg-e{break-inside:avoid;margin-bottom:8px}
-.study{margin:0 0 12px;break-inside:avoid}
+.study{margin:0 0 12px}
 .study h4{break-after:avoid}
-.study p{margin:3px 0 7px;line-height:1.5}
+.study p{margin:3px 0 7px;line-height:1.5;overflow-wrap:anywhere}
 .imgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .imgs figure{margin:0;break-inside:avoid;width:44mm}
 .imgs img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:3px}
@@ -107,23 +107,36 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
 .co{margin:6px 0 8px;padding:7px 11px;border-radius:8px;border-left:4px solid;font-size:12.5px}
 .co-urgent{background:#fdecea;border-color:#b3261e}
 .co-talk{background:#fff4e0;border-color:#b07000}
-.co-info{background:#e8f3f0;border-color:#0b6b58}
+.co-info{background:#eef3fd;border-color:var(--accent)}
 .bd{display:inline-block;padding:0 6px;border-radius:9px;font-size:10.5px;font-weight:650;letter-spacing:.2px;border:1px solid;white-space:nowrap}
 .bd-hi{background:#fdecea;color:#b3261e;border-color:#b3261e}
 .bd-mid{background:#fff4e0;color:#8a5a00;border-color:#b07000}
-.bd-lo{background:#e8f3f0;color:#0b6b58;border-color:#0b6b58}
-.card{margin:10px 0;padding:2px 12px 6px;border:1px solid var(--line);border-radius:10px;page-break-inside:avoid}
+.bd-lo{background:#eef3fd;color:var(--accent);border-color:var(--accent)}
+.card{margin:10px 0;padding:2px 12px 6px;border:1px solid var(--line);border-radius:10px}
 .card-urgent{border-color:#b3261e;background:#fffafa}
-.card-ask{border-color:#0b6b58;background:#f6fbf9}
+.card-ask{border-color:var(--accent);background:#f5f8fe}
 .card-sum{background:#fafafa}
 .card h4{margin-top:8px}
 @media screen and (max-width:600px){.fig{overflow-x:auto}.fig .chart{min-width:600px}}
 @page{size:A4;margin:14mm 12mm 16mm}
-@media print{body{padding:0;font-size:12px}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
+@media print{body{padding:0;font-size:12px}.tbl{overflow-x:visible}th{white-space:normal}td{overflow-wrap:anywhere}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
 """
 
     fun document(body: String): String =
-        "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$CSS</style></head><body>$body</body></html>"
+        "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$CSS</style></head><body>$body</body></html>"
+
+    internal fun bpSourceLabel(r: Bp): String? {
+        val src = r.source.trim()
+        if (src.isEmpty() || src == "ręczny") return null
+        if (src == "braun") {
+            return when (r.deviceUser) {
+                0 -> "Braun (A)"
+                1 -> "Braun (B)"
+                else -> "Braun"
+            }
+        }
+        return src
+    }
 
     fun html(s: AppState, per: Period, today: LocalDate, now: LocalDateTime): String {
         val c = s.settings
@@ -145,20 +158,23 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
             if (list.isEmpty()) h.append("<p class=\"muted\">Brak pomiarów w wybranym okresie.</p>")
             else {
                 h.append("<div class=\"rp-sum\"><div><b>${st.s}/${st.d}</b><span>średnie, mmHg</span></div><div><b>${st.n}</b><span>pomiarów</span></div><div><b>${st.p?.toString() ?: "brak"}</b><span>średnie tętno</span></div></div>")
+                val irrCount = list.count { it.irregularHeartbeat }
                 h.append("<p class=\"muted\" style=\"margin:0 0 10px\">Skurczowe ${st.minS}-${st.maxS}, rozkurczowe ${st.minD}-${st.maxD}.")
                 if (st.rano.n > 0) h.append(" Rano średnio ${st.rano.s}/${st.rano.d} (${st.rano.n}).")
                 if (st.wieczor.n > 0) h.append(" Wieczorem średnio ${st.wieczor.s}/${st.wieczor.d} (${st.wieczor.n}).")
+                if (irrCount > 0) h.append(" <b>${esc(BpImport.IRREGULAR_HEARTBEAT_LABEL)}</b>: $irrCount z ${list.size}.")
                 h.append("</p>")
                 val nDays = daysBetween(per.from, per.to) + 1
                 val detail = nDays <= Trend.DETAIL_MAX_DAYS
                 // wykresy powstają przed legendą, żeby legenda wymieniała tylko to, co na nich jest (próg, przerwy)
                 val figs: List<Pair<String?, TrendGeo>> = if (detail) listOfNotNull(Trend.build(list, per.from, per.to, 720f, c.hiSys, c.hiDia, 230f, fit = true)?.let { null to it })
                 else {
-                    // segmenty o szerokości zbliżonej do strony, żeby wykres nie był zmniejszany (i podpisy zostały czytelne)
-                    val seg = ((720f - 18f) / Trend.dayWidthFor(nDays)).toInt().coerceAtLeast(30)
+                    // segmenty o szerokości zbliżonej do strony, ze wspólną skalą dnia dla całego okresu (bez nadmiernego rozciągania SVG >120 dni)
+                    val dwSeg = Trend.dayWidthFor(nDays)
+                    val seg = ((720f - 18f) / dwSeg).toInt().coerceAtLeast(30)
                     generateSequence(per.from) { it.plusDays(seg.toLong()) }.takeWhile { it <= per.to }.mapNotNull { a ->
                         val b = minOf(a.plusDays(seg - 1L), per.to)
-                        Trend.build(list, a, b, 720f, c.hiSys, c.hiDia, 230f, aggregate = true)?.let { "${plDate(a)} – ${plDate(b)}" to it }
+                        Trend.build(list, a, b, 720f, c.hiSys, c.hiDia, 230f, aggregate = true, dayWidthOverride = dwSeg)?.let { "${plDate(a)} – ${plDate(b)}" to it }
                     }.toList()
                 }
                 h.append("<div class=\"legend\"><span><i class=\"sw sys\"></i>skurczowe</span><span><i class=\"sw dia\"></i>rozkurczowe</span><span><i class=\"sw hi\"></i>na progu lub powyżej</span>")
@@ -173,20 +189,22 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
                 if (detail) {
                     val rowsHtml = list.map { r ->
                         val f = c.bpFlagText(r)
-                        val extra = listOfNotNull(
-                            if (r.source != "ręczny") r.source else null,
-                            if (r.irregularHeartbeat) BpImport.IRREGULAR_HEARTBEAT_LABEL else null,
-                            r.note.ifEmpty { null },
-                        ).joinToString(", ")
-                        "<tr><td class=\"num\">${shortDate(r.date)}</td><td class=\"num\">${r.time.hhmm()}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.pulse ?: ""}</td><td>${esc(r.ctx)}</td><td>" +
-                            (if (f.isNotEmpty()) "<b>$f</b>" else "") + (if (f.isNotEmpty() && extra.isNotEmpty()) ", " else "") + esc(extra) + "</td></tr>"
+                        val linked = BpMedLink.find(s, r)
+                        val parts = ArrayList<String>()
+                        if (f.isNotEmpty()) parts.add("<b>${esc(f)}</b>")
+                        bpSourceLabel(r)?.let { parts.add(esc(it)) }
+                        if (r.clockNotSet) parts.add("czas przybliżony")
+                        if (r.irregularHeartbeat) parts.add("<b>${esc(BpImport.IRREGULAR_HEARTBEAT_LABEL)}</b>")
+                        if (linked.isNotEmpty()) parts.add(esc(BpMedLink.summaryText(linked)))
+                        if (r.note.isNotEmpty()) parts.add(esc(r.note))
+                        "<tr><td class=\"num\">${shortDate(r.date)}</td><td class=\"num\">${r.time.hhmm()}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.pulse ?: ""}</td><td>${esc(r.ctx)}</td><td>${parts.joinToString(", ")}</td></tr>"
                     }
                     h.append(printTable(listOf("Data", "Godz.", "Ciśnienie", "Tętno", "Pora", "Uwagi"), rowsHtml, "margin-top:12px"))
                     h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")
                 } else {
                     val monthly = nDays > 190
                     val rowsHtml = bpPeriods(list, monthly, c).map { r ->
-                        "<tr><td class=\"num\">${if (monthly) "%02d.%04d".format(r.from.monthValue, r.from.year) else plDate(r.from)}</td><td class=\"num\">${r.n}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.sysMin}-${r.sysMax}</td><td class=\"num\">${r.diaMin}-${r.diaMax}</td><td class=\"num\">${r.pulse ?: ""}</td><td class=\"num\">${if (r.high > 0) "<b>${r.high}</b>" else "0"}</td><td class=\"num\">${r.low}</td></tr>"
+                        "<tr><td class=\"num\">${if (monthly) "%02d.%04d".format(java.util.Locale.ROOT, r.from.monthValue, r.from.year) else plDate(r.from)}</td><td class=\"num\">${r.n}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.sysMin}-${r.sysMax}</td><td class=\"num\">${r.diaMin}-${r.diaMax}</td><td class=\"num\">${r.pulse ?: ""}</td><td class=\"num\">${if (r.high > 0) "<b>${r.high}</b>" else "0"}</td><td class=\"num\">${r.low}</td></tr>"
                     }
                     h.append(printTable(listOf(if (monthly) "Miesiąc" else "Tydzień od", "Pomiarów", "Średnie", "Skurczowe min–max", "Rozkurczowe min–max", "Tętno", "Podwyższone", "Niskie"), rowsHtml, "margin-top:12px"))
                     h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Okres dłuższy niż ${Trend.DETAIL_MAX_DAYS} dni: zamiast listy pojedynczych pomiarów podano zestawienie ${if (monthly) "miesięczne" else "tygodniowe"}. Pełne dane są w aplikacji i w kopii zapasowej. Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")
@@ -206,7 +224,8 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
             if (ds.hasMmol) hasM = true
             ds.items.forEach { x ->
                 val sk = r.skipped[x.key]
-                if (sk != null && x.key !in r.taken) skips.add(Skip(d, x.med.name, x.slot.name, sk.reason, sk.note))
+                val dueItem = d < today || x.slot.time.minutes <= nowMin
+                if (sk != null && x.key !in r.taken && dueItem) skips.add(Skip(d, x.med.name, x.slot.name, sk.reason, sk.note))
                 val tm = r.times[x.key]
                 if (x.key in r.taken && tm != null && c.lateMin > 0 && doseOffset(tm.minutes, x.slot.time.minutes) > c.lateMin) lateTaken++
             }
@@ -239,9 +258,20 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
                 h.append("<h3>Pominięte dawki</h3>")
                 h.append(printTable(listOf("Data", "Lek", "Pora", "Powód"), skips.map { x -> "<tr><td class=\"num\">${shortDate(x.d)}</td><td>${esc(x.name)}</td><td>${esc(x.slot)}</td><td>${esc(x.reason)}${if (x.note.isNotEmpty()) ", " + esc(x.note) else ""}</td></tr>" }))
             }
+            val prnRows = dayList(per.from, per.to).flatMap { d ->
+                s.day(d).prn.map { p ->
+                    val m = s.med(p.medId)
+                    val unit = m?.unit ?: "tabl."
+                    "<tr><td class=\"num\">${shortDate(d)}</td><td class=\"num\">${p.time.hhmm()}</td><td>${esc(m?.name ?: p.medId)}</td><td class=\"num\">${esc(num(p.dose))} ${esc(unit)}</td><td>${esc(p.note)}</td></tr>"
+                }
+            }
+            if (prnRows.isNotEmpty()) {
+                h.append("<h3>Leki doraźne w okresie</h3>")
+                h.append(printTable(listOf("Data", "Godz.", "Lek", "Dawka", "Notatka"), prnRows))
+            }
         }
 
-        val ms = s.meds.filter { it.phases.first().from <= per.to && (it.end == null || it.end >= per.from) }
+        val ms = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from <= per.to && (it.end == null || it.end >= per.from) }
         if (P.plan && ms.isNotEmpty()) {
             h.append("<h3>Leki i dawkowanie w okresie</h3><ul>")
             ms.forEach { m ->
@@ -306,7 +336,7 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
     internal fun printTable(head: List<String>, rows: List<String>, style: String = "", maxChunk: Int = 5): String {
         val sb = StringBuilder()
         sb.append("<div class=\"tbl${if (rows.size <= KEEP_ROWS) " keep" else ""}\"><table${if (style.isNotEmpty()) " style=\"$style\"" else ""}><thead><tr>")
-        head.forEach { sb.append("<th>").append(it).append("</th>") }
+        head.forEach { sb.append("<th>").append(esc(it)).append("</th>") }
         sb.append("</tr></thead>")
         val k = Math.ceil(rows.size / maxChunk.toDouble()).toInt().coerceAtLeast(1)
         var i = 0
@@ -335,9 +365,10 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
             if (st.place.isNotEmpty()) h.append("<p class=\"muted\" style=\"margin:0 0 4px\">${esc(st.place)}</p>")
             if (st.description.isNotEmpty()) h.append(paras(st.description))
             if (st.conclusions.isNotEmpty()) h.append(paras(st.conclusions, "<b>Wnioski:</b> "))
-            if (st.images.isNotEmpty()) {
+            val validImages = st.images.filter { Studies.isJpegBase64(it.data) }
+            if (validImages.isNotEmpty()) {
                 h.append("<div class=\"imgs\">")
-                st.images.forEach { im -> h.append("<figure><img src=\"data:image/jpeg;base64,${im.data}\" alt=\"${esc(im.caption.ifEmpty { st.title })}\">${if (im.caption.isNotEmpty()) "<figcaption>${esc(im.caption)}</figcaption>" else ""}</figure>") }
+                validImages.forEach { im -> h.append("<figure><img src=\"data:image/jpeg;base64,${im.data}\" alt=\"${esc(im.caption.ifEmpty { st.title })}\">${if (im.caption.isNotEmpty()) "<figcaption>${esc(im.caption)}</figcaption>" else ""}</figure>") }
                 h.append("</div>")
             }
             h.append("</div>")

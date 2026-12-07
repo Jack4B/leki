@@ -36,7 +36,10 @@ fun bpPeriods(list: List<Bp>, monthly: Boolean, c: Settings): List<BpPeriodRow> 
     val byKey = list.groupBy { key(it.date) }
     return base.map { r ->
         val l = byKey[r.from].orEmpty()
-        r.copy(high = l.count { c.bpFlag(it) == "podwyższone" }, low = l.count { c.bpFlag(it) == "niskie" })
+        r.copy(
+            high = l.count { c.bpFlag(it) == "podwyższone" || bpVeryHigh(it) },
+            low = l.count { c.bpFlag(it) == "niskie" || bpVeryLow(it) },
+        )
     }
 }
 
@@ -89,18 +92,22 @@ object Trend {
         else -> 4.5f
     }
 
-    /** [aggregate]: zawsze średnie dzienne z zakresem (także w krótkim fragmencie długiego okresu), żeby wykresy w raporcie wyglądały tak samo. [fit]: dzień ma taką szerokość, żeby okres zajął całą [minWidth] (raport do wydruku: wykres nie jest zmniejszany, więc podpisy zostają czytelne). */
-    fun build(list: List<Bp>, from: LocalDate, to: LocalDate, minWidth: Float, hiSys: Int, hiDia: Int, height: Float = 200f, fit: Boolean = false, aggregate: Boolean = false): TrendGeo? {
+    /** [aggregate]: zawsze średnie dzienne z zakresem (także w krótkim fragmencie długiego okresu), żeby wykresy w raporcie wyglądały tak samo. [fit]: dzień ma taką szerokość, żeby okres zajął całą [minWidth] (raport do wydruku: wykres nie jest zmniejszany, więc podpisy zostają czytelne). [dayWidthOverride]: stała skala dla segmentów raportu. */
+    fun build(
+        list: List<Bp>, from: LocalDate, to: LocalDate, minWidth: Float, hiSys: Int, hiDia: Int,
+        height: Float = 200f, fit: Boolean = false, aggregate: Boolean = false, dayWidthOverride: Float? = null,
+    ): TrendGeo? {
         val inRange = list.filter { it.date >= from && it.date <= to }.sortedWith(bpOrder)
         if (inRange.isEmpty()) return null
         val nDays = daysBetween(from, to) + 1
         val detailed = !aggregate && nDays <= DETAIL_MAX_DAYS
-        var dw = dayWidthFor(if (aggregate) max(nDays, DETAIL_MAX_DAYS + 1) else nDays)
+        var dw = dayWidthOverride ?: dayWidthFor(if (aggregate) max(nDays, DETAIL_MAX_DAYS + 1) else nDays)
         val fitW = (minWidth - PAD_L - PAD_R) / nDays
         if (fit || dw == 0f || dw * nDays < minWidth - PAD_L - PAD_R) dw = fitW
         val width = max(minWidth, nDays * dw + PAD_L + PAD_R)
-        val lo = floor((inRange.minOf { it.dia } - 10) / 10.0) * 10
-        val hi = ceil((inRange.maxOf { it.sys } + 10) / 10.0) * 10
+        val lo = floor((inRange.minOf { minOf(it.dia, it.sys) } - 10) / 10.0) * 10
+        val hiRaw = ceil((inRange.maxOf { maxOf(it.sys, it.dia) } + 10) / 10.0) * 10
+        val hi = if (hiRaw <= lo) lo + 20.0 else hiRaw
         fun y(v: Double) = (TOP + (hi - v) / (hi - lo) * (height - TOP - BOTTOM)).toFloat()
         fun x(d: LocalDate, t: LocalTime?) = (PAD_L + (daysBetween(from, d) + (t?.minutes ?: 720) / 1440.0) * dw).toFloat()
         val step = if (hi - lo > 80) 20 else 10
@@ -113,30 +120,37 @@ object Trend {
         // podpisy osi: dni (krótkie okresy), tygodnie (średnie) albo początki miesięcy (długie okresy)
         val marks = ArrayList<TrendMark>()
         val gap = ceil(46f / dw).toInt().coerceAtLeast(1)
+        var lastLabelX = -1000f
         for (i in 0 until nDays) {
             val d = from.plusDays(i.toLong())
             val xs = PAD_L + i * dw
             if (gap >= 7) {
-                if (i == 0 || d.dayOfMonth == 1) marks.add(TrendMark(xs, d.dayOfMonth == 1 && i > 0, Pl.monthsShort[d.monthValue - 1] + if (d.monthValue == 1 || i == 0) " " + d.year % 100 else ""))
+                if (i == 0 || d.dayOfMonth == 1) {
+                    val showLabel = (xs - lastLabelX) >= 34f && (width - xs) >= 24f
+                    val yr = "%02d".format(java.util.Locale.ROOT, d.year % 100)
+                    val lbl = if (showLabel) Pl.monthsShort[d.monthValue - 1] + if (d.monthValue == 1 || i == 0) " $yr" else "" else null
+                    if (lbl != null) lastLabelX = xs
+                    marks.add(TrendMark(xs, d.dayOfMonth == 1 && i > 0, lbl))
+                }
             } else {
                 val monday = d.dayOfWeek.value == 1
                 // kreska co dzień tylko przy szerokich dniach (krótki okres); inaczej co tydzień, żeby siatka nie zagłuszała danych
                 val line = i > 0 && (dw >= 40f || monday)
-                val labelDay = when {
-                    gap <= 1 -> true
-                    gap <= 6 -> i % gap == 0
-                    else -> monday && (i / 7) % ceil(gap / 7.0).toInt() == 0
-                }
+                val labelDay = (gap <= 1 || i % gap == 0) && (width - xs) >= 24f
                 if (line || labelDay) marks.add(TrendMark(xs, line, if (labelDay) shortDate(d) else null))
             }
         }
         val daily = bpDaily(inRange)
         val agg = daily.map { a ->
+            val sh = a.sys >= hiSys || a.sys >= 180.0
+            val dh = a.dia >= hiDia || a.dia >= 110.0
             TrendDay(x(a.date, null), y(a.sys), y(a.dia), y(a.sysMin.toDouble()), y(a.sysMax.toDouble()), y(a.diaMin.toDouble()), y(a.diaMax.toDouble()), a.n,
-                a.sys >= hiSys || a.dia >= hiDia, a.sys >= hiSys, a.dia >= hiDia)
+                sh || dh, sh, dh)
         }
         val readings = if (detailed) inRange.map {
-            ReadingPt(x(it.date, it.time), y(it.sys.toDouble()), y(it.dia.toDouble()), it.sys >= hiSys || it.dia >= hiDia, it.sys >= hiSys, it.dia >= hiDia)
+            val sh = it.sys >= hiSys || it.sys >= 180
+            val dh = it.dia >= hiDia || it.dia >= 110
+            ReadingPt(x(it.date, it.time), y(it.sys.toDouble()), y(it.dia.toDouble()), sh || dh, sh, dh)
         } else emptyList()
         // luki: co najmniej GAP_DAYS pełnych dni bez pomiaru między pomiarami, przed pierwszym i po ostatnim
         val dates = daily.map { it.date }

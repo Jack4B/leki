@@ -59,11 +59,19 @@ object AutoBackup {
 
     fun setInterval(ctx: Context, days: Int) { prefs(ctx).edit().putInt("interval", days).apply() }
 
-    /** Szyfrowanie włączone hasłem albo wyłączone ([password] = null). */
-    fun setEncryption(ctx: Context, password: String?) {
+    /** Szyfrowanie włączone hasłem albo wyłączone ([password] = null). Zwraca prawdę, gdy ustawienie się powiodło. */
+    fun setEncryption(ctx: Context, password: String?): Boolean {
         val e = prefs(ctx).edit()
-        if (password == null) e.putBoolean("enc", false).remove("pw") else e.putBoolean("enc", true).putString("pw", seal(password))
-        e.apply()
+        if (password == null) {
+            e.putBoolean("enc", false).remove("pw").apply()
+            return true
+        }
+        val sealed = runCatching { seal(password) }.getOrElse { ex ->
+            android.util.Log.e("AutoBackup", "Nie udało się zabezpieczyć hasła: ${ex.javaClass.simpleName}")
+            return false
+        }
+        e.putBoolean("enc", true).putString("pw", sealed).apply()
+        return true
     }
 
     fun disable(ctx: Context) {
@@ -98,24 +106,48 @@ object AutoBackup {
                 val pw = prefs(ctx).getString("pw", null)?.let { open(it) } ?: error("Brak hasła do szyfrowania. Ustaw je ponownie.")
                 content = BackupCrypto.encrypt(pw, content)
             }
+            val bytes = content.toByteArray(Charsets.UTF_8)
             val name = AutoBackupPlan.fileName(today, c.encrypted)
             val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            // najpierw zapis pod nazwą roboczą, dopiero potem podmiana: nieudany zapis nie kasuje dzisiejszej, dobrej kopii
-            val tmpName = name + ".tmp"
-            children(ctx, tree).filter { it.second == tmpName }.forEach { delete(ctx, tree, it.first) }
+            // najpierw zapis pod nazwą roboczą, dopiero potem bezpieczna podmiana: nieudany zapis nie kasuje dzisiejszej, dobrej kopii
+            val tmpName = "$name.tmp"
+            val prevName = "$name.prev"
+            val initial = children(ctx, tree)
+            initial.filter { it.second == tmpName || it.second == prevName }.forEach { delete(ctx, tree, it.first) }
+            val existing = initial.filter { it.second == name }
             val tmp = DocumentsContract.createDocument(ctx.contentResolver, root, "application/octet-stream", tmpName) ?: error("Nie udało się utworzyć pliku w wybranym folderze.")
+            var movedPrev: Uri? = null
             try {
-                ctx.contentResolver.openOutputStream(tmp, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) } ?: error("Nie udało się zapisać pliku.")
-                children(ctx, tree).filter { it.second == name }.forEach { delete(ctx, tree, it.first) }
-                // nie każdy dostawca plików pozwala zmieniać nazwy: wtedy tworzymy plik docelowy od nowa, a roboczy usuwamy
-                val renamed = runCatching { DocumentsContract.renameDocument(ctx.contentResolver, tmp, name) }.getOrNull()
-                if (renamed == null) {
-                    val target = DocumentsContract.createDocument(ctx.contentResolver, root, "application/json", name) ?: error("Nie udało się utworzyć pliku w wybranym folderze.")
-                    ctx.contentResolver.openOutputStream(target, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) } ?: error("Nie udało się zapisać pliku.")
-                    runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }
+                ctx.contentResolver.openOutputStream(tmp, "wt")?.use { it.write(bytes) } ?: error("Nie udało się zapisać pliku.")
+                if (existing.isEmpty()) {
+                    val renamed = runCatching { DocumentsContract.renameDocument(ctx.contentResolver, tmp, name) }.getOrNull()
+                    if (renamed == null) {
+                        val target = DocumentsContract.createDocument(ctx.contentResolver, root, "application/json", name) ?: error("Nie udało się utworzyć pliku w wybranym folderze.")
+                        ctx.contentResolver.openOutputStream(target, "wt")?.use { it.write(bytes) } ?: error("Nie udało się zapisać pliku.")
+                        runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }
+                    }
+                } else {
+                    val firstUri = DocumentsContract.buildDocumentUriUsingTree(tree, existing.first().first)
+                    movedPrev = runCatching { DocumentsContract.renameDocument(ctx.contentResolver, firstUri, prevName) }.getOrNull()
+                    if (movedPrev != null) {
+                        val renamed = runCatching { DocumentsContract.renameDocument(ctx.contentResolver, tmp, name) }.getOrNull()
+                        if (renamed == null) {
+                            val target = DocumentsContract.createDocument(ctx.contentResolver, root, "application/json", name) ?: error("Nie udało się utworzyć pliku w wybranym folderze.")
+                            ctx.contentResolver.openOutputStream(target, "wt")?.use { it.write(bytes) } ?: error("Nie udało się zapisać pliku.")
+                            runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }
+                        }
+                        runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, movedPrev!!) }
+                        movedPrev = null
+                    } else {
+                        // dostawca SAF bez obsługi renameDocument: nadpisujemy istniejący dokument (pełna kopia jest już w .tmp)
+                        ctx.contentResolver.openOutputStream(firstUri, "wt")?.use { it.write(bytes) } ?: error("Nie udało się zapisać pliku.")
+                        runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }
+                    }
+                    existing.drop(1).forEach { delete(ctx, tree, it.first) }
                 }
             } catch (e: Exception) {
-                runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }   // po udanej podmianie dokument roboczy już nie istnieje
+                movedPrev?.let { prev -> runCatching { DocumentsContract.renameDocument(ctx.contentResolver, prev, name) } }
+                runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, tmp) }
                 throw e
             }
             val names = children(ctx, tree)
@@ -124,8 +156,8 @@ object AutoBackup {
             name
         }
         r.onFailure { e ->
-            android.util.Log.e("AutoBackup", "Automatyczna kopia nie powiodła się", e)
-            prefs(ctx).edit().putString("status", "Ostatnia próba nie powiodła się: " + (e.message ?: "nieznany błąd")).apply()
+            android.util.Log.e("AutoBackup", "Automatyczna kopia nie powiodła się: ${e.javaClass.simpleName}")
+            prefs(ctx).edit().putString("status", "Ostatnia próba nie powiodła się (${e.javaClass.simpleName}).").apply()
         }
         r
     }

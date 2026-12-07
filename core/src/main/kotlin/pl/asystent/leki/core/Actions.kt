@@ -64,7 +64,7 @@ fun AppState.skipDose(d: LocalDate, key: String, reason: String, note: String): 
 
 fun AppState.clearSkip(d: LocalDate, key: String): AppState = updateDay(d) { it.copy(skipped = it.skipped - key) }
 
-fun AppState.setWater(d: LocalDate, n: Int): AppState = updateDay(d) { it.copy(water = if (it.water == n) n - 1 else n) }
+fun AppState.setWater(d: LocalDate, n: Int): AppState = updateDay(d) { it.copy(water = (if (it.water == n) n - 1 else n).coerceAtLeast(0)) }
 
 /** Zmienia liczbę wypitych szklanek o [delta] (np. −1 / +1), w granicach 0..[maxGlasses]. */
 fun AppState.stepWater(d: LocalDate, delta: Int, maxGlasses: Int = 40): AppState =
@@ -119,9 +119,10 @@ fun AppState.saveBp(b: Bp): AppState =
         copy(bp = bp.map { old ->
             if (old.id != b.id) old
             else if (b.originKey.isEmpty() && old.originKey.isNotEmpty()) {
+                val keepMap = old.map?.takeIf { BpMeasurementParser.isPlausibleMap(b.sys.toDouble(), b.dia.toDouble(), it.toDouble()) }
                 b.copy(
                     source = old.source,
-                    map = old.map,
+                    map = keepMap,
                     unit = old.unit,
                     deviceId = old.deviceId,
                     deviceUser = old.deviceUser,
@@ -205,23 +206,54 @@ fun AppState.saveMarker(m: Marker): AppState =
 
 fun AppState.deleteMarker(id: String): AppState = copy(markers = markers.filter { it.id != id })
 
-data class LabsMergePreview(val fresh: Int, val skipped: Int, val newMarkers: Int)
+data class LabsMergePreview(
+    val fresh: Int,
+    val skipped: Int,
+    val newMarkers: Int,
+    val unitMismatches: List<String> = emptyList(),
+)
+
+private fun AppState.labUnitMismatchIds(f: Backup.LabsFile): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    for (m in f.markers) {
+        val cur = marker(m.id) ?: continue
+        if (cur.unit.isNotEmpty() && m.unit.isNotEmpty() && LabScan.normUnit(cur.unit) != LabScan.normUnit(m.unit)) {
+            out[m.id] = "${cur.name} (w pliku: ${m.unit}, w aplikacji: ${cur.unit})"
+        }
+    }
+    return out
+}
 
 fun AppState.previewLabsMerge(f: Backup.LabsFile): LabsMergePreview {
     val fileIds = f.markers.map { it.id }.toSet()
-    val fresh = f.labs.filter { l -> (marker(l.marker) != null || l.marker in fileIds) && labs.none { it.marker == l.marker && it.date == l.date } }
-    return LabsMergePreview(fresh.size, f.labs.size - fresh.size, f.markers.count { marker(it.id) == null })
+    val mismatches = labUnitMismatchIds(f)
+    val fresh = f.labs.filter { l ->
+        l.marker !in mismatches &&
+            (marker(l.marker) != null || l.marker in fileIds) &&
+            labs.none { it.marker == l.marker && it.date == l.date }
+    }
+    return LabsMergePreview(
+        fresh = fresh.size,
+        skipped = f.labs.size - fresh.size,
+        newMarkers = f.markers.count { marker(it.id) == null },
+        unitMismatches = mismatches.values.toList(),
+    )
 }
 
-/** Dołącza wyniki z pliku: zakresy odniesienia parametrów z pliku zastępują dotychczasowe, a wyniki z tym samym parametrem i dniem są pomijane. */
+/**
+ * Dołącza wyniki z pliku: zakresy odniesienia parametrów z pliku zastępują dotychczasowe, a wyniki z tym samym parametrem i dniem są pomijane.
+ * Parametry o niezgodnej jednostce (np. mmol/l vs mg/dl) są pomijane, aby nie zniekształcić wykresu trendu.
+ */
 fun AppState.applyLabsMerge(f: Backup.LabsFile): AppState {
     var s = this
+    val mismatches = labUnitMismatchIds(f)
     for (m in f.markers) {
+        if (m.id in mismatches) continue
         val cur = s.marker(m.id)
         s = if (cur != null) s.saveMarker(cur.copy(lo = m.lo ?: cur.lo, hi = m.hi ?: cur.hi, unit = cur.unit.ifEmpty { m.unit }, grp = cur.grp.ifEmpty { m.grp }))
         else s.saveMarker(m)
     }
-    val add = f.labs.filter { l -> s.marker(l.marker) != null && s.labs.none { it.marker == l.marker && it.date == l.date } }
+    val add = f.labs.filter { l -> l.marker !in mismatches && s.marker(l.marker) != null && s.labs.none { it.marker == l.marker && it.date == l.date } }
     return add.fold(s.copy(labs = s.labs + add)) { acc, l -> acc.linkLabToEvents(l) }
 }
 
@@ -245,7 +277,11 @@ fun AppState.saveEvent(e: Event): AppState {
     return s.eventLab(e)?.let { s.linkLabToEvents(it) } ?: s
 }
 
-fun AppState.deleteEvent(id: String): AppState = copy(events = events.filter { it.id != id })
+fun AppState.deleteEvent(id: String): AppState {
+    val ev = event(id)
+    val s = copy(events = events.filter { it.id != id })
+    return if (ev != null && id in s.day(ev.date).results) s.updateDay(ev.date) { it.copy(results = it.results - id) } else s
+}
 
 // ---------- Pory dnia ----------
 
@@ -262,6 +298,32 @@ fun AppState.deleteSlot(id: String): AppState? {
 
 // ---------- Leki ----------
 
+/** Zapisuje pojedyncze przyjęcie leku doraźnego („w razie potrzeby”). Dla dzisiejszego dnia uruchamia opcjonalny stoper. */
+fun AppState.logPrnDose(
+    d: LocalDate,
+    medId: String,
+    time: LocalTime,
+    dose: Double,
+    note: String = "",
+    today: LocalDate = d,
+    now: LocalDateTime = LocalDateTime.of(d, time),
+): AppState {
+    val m = med(medId) ?: return this
+    if (!dose.isFinite() || dose <= 0.0 || dose > 100.0) return this
+    val entry = PrnDose(id = newId(), medId = medId, time = time.withSecond(0).withNano(0), dose = dose, note = note.trim())
+    var next = updateDay(d) { rec ->
+        rec.copy(prn = (rec.prn + entry).sortedBy { it.time })
+    }
+    if (m.timerMin > 0 && d == today) {
+        next = next.copy(timerEnd = nowMillis(now) + m.timerMin * 60_000L, timerMed = m.name, timerNote = m.note)
+    }
+    return next
+}
+
+/** Usuwa zapisane przyjęcie leku doraźnego z dnia [d]. */
+fun AppState.deletePrnDose(d: LocalDate, prnId: String): AppState =
+    updateDay(d) { rec -> rec.copy(prn = rec.prn.filter { it.id != prnId }) }
+
 data class MedEdit(
     val id: String?, val name: String, val substance: String, val note: String, val unit: String,
     val timerMin: Int, val mmol: Double, val end: LocalDate?, val from: LocalDate,
@@ -269,6 +331,8 @@ data class MedEdit(
     /** Ile zostało w opakowaniu teraz (null = zapasu nie śledzimy). [stockEdited]: użytkownik zmienił tę liczbę (inaczej zostaje zapisany stan). */
     val stockLeft: Double? = null, val stockEdited: Boolean = false, val today: LocalDate = LocalDate.now(),
     val bpRelated: Boolean = false,
+    val prn: Boolean = false,
+    val prnDose: Double = 1.0,
 )
 
 sealed class MedSave {
@@ -280,15 +344,22 @@ fun AppState.saveMed(e: MedEdit): MedSave {
     val existing = e.id?.let { med(it) }
     val name = e.name.trim()
     if (name.isEmpty()) return MedSave.Error("Wpisz nazwę leku.")
-    val doses = e.doses.filter { (k, v) -> v > 0 && slot(k) != null }
-    if (doses.isEmpty()) return MedSave.Error("Ustaw dawkę w przynajmniej jednej porze dnia.")
-    if (e.dow.isEmpty()) return MedSave.Error("Wybierz przynajmniej jeden dzień tygodnia.")
+    val doses = if (e.prn) emptyMap() else e.doses.filter { (k, v) -> v > 0 && slot(k) != null }
+    if (e.prn) {
+        if (!e.prnDose.isFinite() || e.prnDose <= 0.0 || e.prnDose > 100.0) return MedSave.Error("Wpisz domyślną dawkę leku doraźnego (większą od 0).")
+    } else {
+        if (doses.isEmpty()) return MedSave.Error("Ustaw dawkę w przynajmniej jednej porze dnia.")
+        if (e.dow.isEmpty()) return MedSave.Error("Wybierz przynajmniej jeden dzień tygodnia.")
+    }
     val first = if (existing == null) e.from else minOf(existing.phases.first().from, e.from)
     if (e.end != null && e.end < first) return MedSave.Error("Ostatni dzień przyjmowania nie może być przed początkiem dawkowania.")
     var m = existing ?: Med(id = newId(), name = name, phases = emptyList())
-    m = m.copy(name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
-        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end, bpRelated = e.bpRelated)
-    m = m.upsertPhase(e.from, doses, e.dow.sorted())
+    m = m.copy(
+        name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
+        timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end,
+        bpRelated = e.bpRelated, prn = e.prn, prnDose = if (e.prn) e.prnDose else 1.0,
+    )
+    m = m.upsertPhase(e.from, doses, if (e.prn) Defaults.allDow else e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })
     // zapas: wpisana liczba oznacza stan „teraz”; bez zmiany liczby zostaje poprzedni zapis, a puste pole wyłącza śledzenie
     val stockMed = when {

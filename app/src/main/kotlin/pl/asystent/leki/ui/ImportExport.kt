@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -61,6 +62,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
     val ctx = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
+    val profiles by store.profiles.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<Pending?>(null) }
 
     fun handle(text: String) {
@@ -119,7 +121,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
                         LekiButton("Wczytaj kopię", { replaceWithUndo(p.all); pending = null }, Modifier.fillMaxWidth(), primary = true)
                         LinkButton("Anuluj", { pending = null })
                     } else {
-                        val here = store.profiles.value
+                        val here = profiles
                         val room = Backup.MAX_PROFILES - here.size
                         val known = here.map { it.name.trim().lowercase() }.toSet()
                         BodyText("„Dodaj osoby z pliku” niczego nie usuwa: osoby z kopii pojawią się obok obecnych, a ich przypomnienia o lekach zaczną działać na tym telefonie. „Zastąp wszystkie dane” usuwa z tego telefonu: ${here.joinToString(", ") { it.name }} (wszystkie leki, pomiary, wyniki${if (store.allStates().any { it.second.studies.isNotEmpty() }) ", badania opisowe i obrazowe razem ze zdjęciami" else ""}${if (store.allStates().any { (Cykl.summary(it.second.cykl.db)?.entries ?: 0) > 0 }) " i dzienniki cyklu" else ""}), a potem wczytuje kopię. Cofnąć można tylko od razu, przyciskiem „Cofnij”. Aby najpierw zrobić kopię, wybierz Anuluj i użyj Ustawienia → Kopie zapasowe i dane.")
@@ -146,11 +148,21 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
         )
         is Pending.Labs -> {
             val pr = s.previewLabsMerge(p.file)
+            val mismatchNote = if (pr.unitMismatches.isNotEmpty()) {
+                "\n\nPominięto parametry o innej jednostce niż w aplikacji (aby nie zniekształcić wykresu): " + pr.unitMismatches.joinToString("; ") + "."
+            } else ""
             ConfirmDialog(
                 "Dołączyć wyniki badań?",
-                "Nowych wyników: ${pr.fresh}" + (if (pr.skipped > 0) ". Pominę ${pr.skipped} już zapisanych (ten sam parametr i dzień)" else "") + (if (pr.newMarkers > 0) ". Nowych parametrów: ${pr.newMarkers}" else "") +
-                    ". Zakresy odniesienia parametrów z pliku zostaną ustawione według laboratorium. Twoje pozostałe dane się nie zmienią.",
-                "Dołącz", onConfirm = { store.update { it.applyLabsMerge(p.file) }; toast("Dodano ${pr.fresh} wyników") }, onDismiss = { pending = null },
+                "Nowych wyników: ${pr.fresh}" + (if (pr.skipped > 0) ". Pominę ${pr.skipped} (już zapisane lub inna jednostka)" else "") + (if (pr.newMarkers > 0) ". Nowych parametrów: ${pr.newMarkers}" else "") +
+                    ". Zakresy odniesienia parametrów z pliku zostaną ustawione według laboratorium. Twoje pozostałe dane się nie zmienią." + mismatchNote,
+                if (pr.fresh > 0 || pr.newMarkers > 0) "Dołącz" else "OK",
+                onConfirm = {
+                    if (pr.fresh > 0 || pr.newMarkers > 0) {
+                        store.update { it.applyLabsMerge(p.file) }
+                        toast("Dodano ${pr.fresh} wyników")
+                    }
+                },
+                onDismiss = { pending = null },
             )
         }
         is Pending.Enc -> DecryptDialog(p.env, onDecrypted = { handle(it) }, onDismiss = { pending = null })
@@ -197,6 +209,7 @@ fun EncryptBackupDialog(s: AppState, store: Store, only: Set<String>? = null, on
     val ctx = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
+    val profiles by store.profiles.collectAsStateWithLifecycle()
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
@@ -216,7 +229,7 @@ fun EncryptBackupDialog(s: AppState, store: Store, only: Set<String>? = null, on
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 val who = store.allStates().filter { only == null || it.first.id in only }.joinToString(", ") { it.first.name }
-                BodyText("Kopia obejmie: ${if (only == null && store.profiles.value.size > 1) "wszystkie osoby ($who)" else who}.")
+                BodyText("Kopia obejmie: ${if (only == null && profiles.size > 1) "wszystkie osoby ($who)" else who}.")
                 if (only != null && store.allStates().any { (pr, _) -> pr.id in only && store.cyklOwner(pr.id) !in only }) Hint("Do kopii trafi też dziennik cyklu innej osoby, z którego korzysta ktoś z wybranych.")
                 if (out == null) {
                     BodyText("Dane zostaną zaszyfrowane na tym urządzeniu hasłem, które wpiszesz poniżej. Plik możesz bezpiecznie zapisać w chmurze (Dysk Google, Filen). Hasła nie da się odzyskać: bez niego plik jest nie do odczytania.")

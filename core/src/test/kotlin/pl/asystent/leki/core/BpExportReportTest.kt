@@ -35,13 +35,13 @@ class BpExportReportTest {
         return AppState(created = day.minusDays(2), bp = listOf(manual, braun))
     }
 
-    @Test fun `CSV eksportuje kolumny Zrodlo i Status urzadzenia bez rawHex i MAP`() {
+    @Test fun `CSV eksportuje kolumny Zrodlo, Status urzadzenia i Nieregularny rytm bez rawHex i MAP`() {
         val csv = Csv.bp(sampleState())
         val lines = csv.trim().split("\r\n")
         assertEquals(3, lines.size)
-        assertTrue(lines[0].endsWith(";Źródło;Status urządzenia"))
-        assertTrue(lines[1].endsWith(";ręczny;"))
-        assertTrue(lines[2].endsWith(";braun;0x0001"))
+        assertTrue(lines[0].endsWith(";Źródło;Status urządzenia;Nieregularny rytm (urządzenie)"))
+        assertTrue(lines[1].endsWith(";ręczny;;"))
+        assertTrue(lines[2].endsWith(";braun;0x0001;tak"))
         assertFalse(csv.contains("1e 98"))
         assertFalse(csv.contains(";112;"))
     }
@@ -52,15 +52,47 @@ class BpExportReportTest {
 
         val html = DoctorReport.html(s, per, day, now)
         assertTrue(html.contains(BpImport.IRREGULAR_HEARTBEAT_LABEL))
-        assertTrue(html.contains("braun"))
+        assertTrue(html.contains("Braun (A)"))
         assertFalse(html.contains("1e 98"))
         assertFalse(html.contains("112")) // MAP nie trafia do raportu
 
         val ai = AiReport.build(s, per, day, now, "0.18.0-preview")
         assertTrue(ai.contains(BpImport.IRREGULAR_HEARTBEAT_LABEL))
-        assertTrue(ai.contains("źródło: braun"))
+        assertTrue(ai.contains("źródło: Braun (A)"))
         assertFalse(ai.contains("1e 98"))
         assertFalse(ai.contains("112"))
+    }
+
+    @Test fun `dlugi okres ponad 45 dni zachowuje podsumowanie nieregularnego rytmu i nie rozciaga SVG BP`() {
+        val bpList = (0 until 130).map { i ->
+            Bp(
+                id = "b$i",
+                date = day.minusDays((129 - i).toLong()),
+                time = LocalTime.of(8, 0),
+                sys = 130,
+                dia = 82,
+                pulse = 70,
+                source = "braun",
+                statusRaw = if (i == 0 || i == 50) 0x0001 else 0x0000,
+            )
+        }
+        val s = AppState(created = day.minusDays(140), bp = bpList)
+        val per = Period(day.minusDays(129), day)
+        val html = DoctorReport.html(s, per, day, now)
+        assertTrue(html.contains("2 z 130"), "podsumowanie nieregularnego rytmu widoczne także powyżej 45 dni")
+        // Każdy segment SVG dla okresu 130 dni ma szerokość ~720-760 px, nie ~1250 px
+        val widths = Regex("""viewBox="0 0 (\d+(?:\.\d+)?) """).findAll(html).map { it.groupValues[1].toDouble() }.toList()
+        assertTrue(widths.isNotEmpty() && widths.all { it <= 780.0 }, "szerokości segmentów BP powinny mieścić się w szerokości strony: $widths")
+    }
+
+    @Test fun `Markdown obsluguje ulamki frac, nawiasy LaTeX i chroni inline code`() {
+        assertEquals("Dawka: 1/2 tabletki", Markdown.cleanLatex("Dawka: \$\\frac{1}{2}\$ tabletki"))
+        assertEquals("Potas: 4,2 mmol/l", Markdown.cleanLatex("Potas: \\(4{,}2\\text{ mmol/l}\\)"))
+        assertEquals("Średnia: 120/80", Markdown.cleanLatex("Średnia: \\[\\frac{120}{80}\\]"))
+        val html = Markdown.toHtml("Użyj `a * b` oraz `[WYSOKIE]` i **ważne**.")
+        assertTrue("<code>a * b</code>" in html)
+        assertTrue("<code>[WYSOKIE]</code>" in html)
+        assertTrue("<b>ważne</b>" in html)
     }
 
     @Test fun `alert po synchronizacji wyzwala sie tylko dla bardzo wysokiego lub bardzo niskiego w ciagu 24h`() {

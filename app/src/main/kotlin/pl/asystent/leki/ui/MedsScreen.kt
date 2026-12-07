@@ -29,7 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,9 +62,13 @@ import pl.asystent.leki.core.dayStats
 import pl.asystent.leki.core.eventLab
 import pl.asystent.leki.core.eventResult
 import pl.asystent.leki.core.daysBetween
+import pl.asystent.leki.core.Med
+import pl.asystent.leki.core.deletePrnDose
 import pl.asystent.leki.core.firstDate
 import pl.asystent.leki.core.hhmm
+import pl.asystent.leki.core.isActive
 import pl.asystent.leki.core.jsDow
+import pl.asystent.leki.core.logPrnDose
 import pl.asystent.leki.core.longDay
 import pl.asystent.leki.core.markAll
 import pl.asystent.leki.core.markSlot
@@ -95,7 +99,7 @@ private val SKIP_REASONS = listOf("Zapomniano o dawce", "Złe samopoczucie", "Br
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifier: Modifier = Modifier, listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()) {
-    val recovered by store.recovered.collectAsState()
+    val recovered by store.recovered.collectAsStateWithLifecycle()
     val now by rememberNow()
     val today = now.toLocalDate()
     val toast = LocalToast.current
@@ -106,6 +110,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
 
     var skipFor by remember { mutableStateOf<Item?>(null) }
     var timeFor by remember { mutableStateOf<Item?>(null) }
+    var prnDialogFor by remember { mutableStateOf<Med?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
 
     val st = s.dayStats(sel)
@@ -334,7 +339,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     small = true, primary = late == "late", tonal = late != "late", icon = Ph.Check,
                                 )
                             } else if (openKeys.isEmpty() && items.any { it.key in rec.taken }) {
-                                StatusPill("✓ Komplet", kind = "ok")
+                                StatusPill("Komplet", kind = "ok", icon = Ph.Check)
                             }
                         }
                         LekiCard {
@@ -345,6 +350,83 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     onToggle = { if (sel > today) toast("Nie można odhaczać dawek z przyszłości.") else store.update { it.toggleDose(sel, x.key, today, now) } },
                                     onSkip = { skipFor = x }, onTime = { timeFor = x },
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Leki doraźne („w razie potrzeby”): szybkie „Wzięto teraz” + wpisane przyjęcia w tym dniu
+        val activePrn = s.meds.filter { it.prn && it.isActive(sel) }
+        if (activePrn.isNotEmpty() || rec.prn.isNotEmpty()) item {
+            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Leki doraźne (w razie potrzeby)", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                LekiCard {
+                    activePrn.forEachIndexed { i, m ->
+                        if (i > 0) Divider()
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(m.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                                val sub = buildList {
+                                    add("${num(m.prnDose)} ${m.unit}")
+                                    if (m.note.isNotEmpty()) add(m.note)
+                                    s.stockForecast(m, today)?.let { f -> add("zostało ${num(f.left)} ${m.unit}") }
+                                }.joinToString(" · ")
+                                Text(sub, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+                            }
+                            LekiButton(
+                                "Wzięto",
+                                {
+                                    if (sel > today) {
+                                        toast("Nie można zapisywać dawek z przyszłości.")
+                                    } else {
+                                        val before = s
+                                        val t = now.toLocalTime().withSecond(0).withNano(0)
+                                        store.update { it.logPrnDose(sel, m.id, t, m.prnDose, "", today = today, now = now) }
+                                        undo("Zapisano doraźnie: ${m.name} (${num(m.prnDose)} ${m.unit})") {
+                                            store.replace(before)
+                                        }
+                                    }
+                                },
+                                small = true, primary = true, icon = Ph.Check,
+                            )
+                            LekiButton(
+                                "Więcej",
+                                {
+                                    if (sel > today) toast("Nie można zapisywać dawek z przyszłości.")
+                                    else prnDialogFor = m
+                                },
+                                small = true,
+                            )
+                        }
+                    }
+                    if (rec.prn.isNotEmpty()) {
+                        if (activePrn.isNotEmpty()) Divider()
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Przyjęte w tym dniu (${rec.prn.size})", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2))
+                            rec.prn.forEachIndexed { idx, p ->
+                                if (idx > 0) Divider()
+                                val m = s.med(p.medId)
+                                val unit = m?.unit ?: "tabl."
+                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(pal.sunken).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                        Text(p.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink2))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${m?.name ?: p.medId} · ${num(p.dose)} $unit", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = pal.ink))
+                                        if (p.note.isNotEmpty()) Hint(p.note)
+                                    }
+                                    LinkButton("Usuń", {
+                                        val before = s
+                                        store.update { it.deletePrnDose(sel, p.id) }
+                                        undo("Usunięto wpis doraźny: ${m?.name ?: ""}") { store.replace(before) }
+                                    }, danger = true)
+                                }
                             }
                         }
                     }
@@ -389,7 +471,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 val on = i <= rec.water
                                 Box(
                                     Modifier.size(width = 28.dp, height = 36.dp).clip(RoundedCornerShape(9.dp))
-                                        .border(1.dp, if (on) pal.accent else pal.line, RoundedCornerShape(9.dp))
+                                        .border(1.dp, if (on) pal.accent else pal.ctlLine, RoundedCornerShape(9.dp))
                                         .background(if (on) pal.accentSoft else pal.surface)
                                         .clickable(role = Role.Button) { if (sel > today) toast("Nie można zapisywać wody z przyszłości.") else store.update { it.setWater(sel, i) } }
                                         .semantics { contentDescription = "$i ${plN(i, "szklanka", "szklanki", "szklanek")}"; stateDescription = if (on) "wypite" else "niewypite" },
@@ -424,9 +506,61 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
     timeFor?.let { x ->
         TimeDialog(rec.times[x.key] ?: x.slot.time, onDismiss = { timeFor = null }, onPick = { t -> store.update { it.setDoseTime(sel, x.key, t) }; timeFor = null })
     }
+    prnDialogFor?.let { m ->
+        PrnLogDialog(
+            med = m,
+            initialTime = now.toLocalTime().withSecond(0).withNano(0),
+            onSave = { dose, time, note ->
+                val before = s
+                store.update { it.logPrnDose(sel, m.id, time, dose, note, today = today, now = now) }
+                prnDialogFor = null
+                undo("Zapisano doraźnie: ${m.name} (${num(dose)} ${m.unit})") { store.replace(before) }
+            },
+            onEditMed = { prnDialogFor = null; nav.editMed(m.id) },
+            onDismiss = { prnDialogFor = null },
+        )
+    }
     if (confirmReset) ConfirmDialog(
-        "Wyczyścić ten dzień?", "Odhaczone leki, woda, notatka i wyniki kontroli z dnia ${plDate(sel)} zostaną usunięte. Pomiary ciśnienia zostają.", "Wyczyść",
+        "Wyczyścić ten dzień?", "Odhaczone leki, leki doraźne, woda, notatka i wyniki kontroli z dnia ${plDate(sel)} zostaną usunięte. Pomiary ciśnienia zostają.", "Wyczyść",
         onConfirm = { store.update { it.resetDay(sel) }; toast("Wyczyszczono wybrany dzień") }, onDismiss = { confirmReset = false }, danger = true,
+    )
+}
+
+@Composable
+private fun PrnLogDialog(
+    med: Med,
+    initialTime: LocalTime,
+    onSave: (Double, LocalTime, String) -> Unit,
+    onEditMed: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var doseText by remember(med.id) { mutableStateOf(num(med.prnDose)) }
+    var time by remember(med.id) { mutableStateOf(initialTime) }
+    var note by remember(med.id) { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${med.name} (doraźnie)", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LekiField("Dawka (${med.unit})", doseText, { doseText = it; err = "" }, Modifier.weight(1f), keyboard = KeyboardType.Decimal, mono = true)
+                    TimeField("Godzina", time, { time = it }, Modifier.weight(1f))
+                }
+                LekiField("Powód / notatka (opcjonalnie)", note, { note = it }, placeholder = "np. ból głowy, skok ciśnienia")
+                ErrorText(err)
+                LinkButton("Edytuj lek ›", onEditMed)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val d = parseDecimal(doseText)
+                if (d == null || d <= 0.0 || d > 100.0) err = "Wpisz poprawną dawkę większą od 0."
+                else onSave(d, time, note)
+            }) { Text("Zapisz", color = pal.accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
+        containerColor = pal.surface,
     )
 }
 

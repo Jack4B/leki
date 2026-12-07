@@ -12,8 +12,17 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
 /** Ocena jakości odczytu całego obrazu: liczba rozpoznanych liter i cyfr ważona pewnością rozpoznania (do wyboru lepszego z dwóch odczytów tego samego zdjęcia). */
 fun ocrScore(lines: List<OcrLine>): Double = lines.sumOf { l -> l.text.count { it.isLetterOrDigit() } * l.conf.toDouble().coerceIn(0.0, 1.0) }
 
-/** Jeden wiersz tabeli wyników odczytany ze skanu. [qualifier]: "<" albo ">" przy wynikach typu "<0,5". */
-data class ScanRow(val raw: String, val name: String, val value: Double, val qualifier: String, val unit: String, val lo: Double?, val hi: Double?)
+/** Jeden wiersz tabeli wyników odczytany ze skanu. [qualifier]: "<" albo ">" przy wynikach typu "<0,5". [ranges]: wszystkie wykryte zakresy (gdy w wierszu podano np. K i M). */
+data class ScanRow(
+    val raw: String,
+    val name: String,
+    val value: Double,
+    val qualifier: String,
+    val unit: String,
+    val lo: Double?,
+    val hi: Double?,
+    val ranges: List<Pair<Double, Double>> = if (lo != null && hi != null) listOf(lo to hi) else emptyList(),
+)
 
 /** Propozycja zapisu jednego wyniku, którą użytkownik sprawdza i poprawia przed zapisem. */
 data class Candidate(
@@ -33,9 +42,11 @@ data class Candidate(
     /** Zakres odniesienia odczytany z wiersza wyniku; trafia do zapisanego wyniku. */
     val lo: Double? = null,
     val hi: Double? = null,
+    /** W wierszu wykryto więcej niż jeden zakres odniesienia (np. K/M lub grupy wiekowe). */
+    val ambiguousRange: Boolean = false,
 )
 
-enum class WarningKind { Unit, Duplicate, Jump, Qualifier, Guess }
+enum class WarningKind { Unit, Duplicate, Jump, Qualifier, Guess, Range }
 data class ScanWarning(val kind: WarningKind, val text: String) {
     /** Ostrzeżenia, przy których wynik domyślnie nie jest zapisywany. */
     val blocking: Boolean get() = kind == WarningKind.Unit || kind == WarningKind.Duplicate || kind == WarningKind.Guess
@@ -74,13 +85,13 @@ object LabScan {
     )
 
     private fun normalizeLine(s: String): String = s
-        .replace(' ', ' ').replace('\t', ' ')
+        .replace('\u00A0', ' ').replace('\t', ' ')
         .replace('−', '-').replace('–', '-').replace('—', '-')
         .replace('μ', 'µ')
         .trim()
 
     private val unitRe = Regex(
-        """^(?:mmol/l|mmol/mol|mg/dl|mg/l|g/dl|g/l|µg/dl|µg/l|ug/dl|ng/ml|ng/dl|pg/ml|µiu/ml|uiu/ml|ulu/ml|µlu/ml|miu/l|mlu/l|iu/l|iu/ml|u/l|u/ml|ml/min(?:/1[.,]73\s?m2)?|%|fl|pg|µmol/l|umol/l|nmol/l|pmol/l|mm/h|s|sek\.?|g|mg|mm|10\^?\d+/µ?u?l|10\^?\d+/l|[a-zµ]*/µl|tys\.?/µl|tys\.?/ul|mln/µl|mln/ul|t/l|g/l|k/µl|m/µl|mosm/kg|ratio|index|inr)$""",
+        """^(?:mmol/l|mmol/mol|mg/dl|mg/l|g/dl|g/l|µg/dl|µg/l|ug/dl|ug/l|ng/ml|ng/dl|pg/ml|µiu/ml|uiu/ml|ulu/ml|µlu/ml|miu/l|mlu/l|iu/l|iu/ml|u/l|u/ml|ml/min(?:/1[.,]73\s?m2)?|%|fl|pg|µmol/l|umol/l|nmol/l|pmol/l|mm/h|s|sek\.?|g|mg|mm|10\^?\d+/µ?u?l|10\^?\d+/l|[a-zµ]*/µl|tys\.?/µl|tys\.?/ul|mln/µl|mln/ul|t/l|g/l|k/µl|k/ul|m/µl|m/ul|mosm/kg|ratio|index|inr)$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -93,29 +104,7 @@ object LabScan {
 
     private fun toNum(s: String): Double? = s.replace(',', '.').toDoubleOrNull()
 
-    /** Odczytuje jeden wiersz tabeli wyników albo zwraca null, jeśli to nie wygląda na wynik badania. */
-    fun parseRow(line: String): ScanRow? {
-        // "< 0,5" z odstępem to ten sam znacznik co "<0,5"
-        val s = normalizeLine(line).replace(Regex("""([<>]=?)\s+(?=\d)"""), "$1")
-        if (s.length < 4) return null
-        if (Regex("""\d{9,}""").containsMatchIn(s.replace(" ", ""))) return null
-        val tokens = s.split(Regex("""\s+""")).filter { it.isNotEmpty() }
-        val vi = tokens.indexOfFirst { numTok.matches(it) }
-        if (vi < 1) return null
-        val nameTokens = tokens.subList(0, vi).toMutableList()
-        // przecinek lub dwukropek po nazwie
-        if (nameTokens.isNotEmpty()) nameTokens[nameTokens.lastIndex] = nameTokens.last().trimEnd(':', ';', ',')
-        val name = nameTokens.joinToString(" ").trim().trim('-', '.', ':')
-        val letters = name.count { it.isLetter() }
-        if (letters < 2 || name.length > 60) return null
-        val low = name.lowercase()
-        if (noiseWords.any { low.contains(it) }) return null
-
-        val vt = tokens[vi]
-        val qualifier = if (vt.startsWith("<")) "<" else if (vt.startsWith(">")) ">" else ""
-        val value = toNum(vt.trimStart('<', '>', '='))?.takeIf { it.isFinite() && it < 1e7 } ?: return null
-
-        // jednostka: następny token (po ewentualnych znacznikach H/L) albo dwa sklejone
+    private fun extractUnitAndRanges(tokens: List<String>, vi: Int): Triple<String, List<Pair<Double, Double>>, Pair<Double?, Double?>> {
         var j = vi + 1
         while (j < tokens.size && tokens[j].lowercase() in flagTokens) j++
         var unit = ""
@@ -128,18 +117,66 @@ object LabScan {
             else if (f2 != null) { unit = f2; j += 2 }
         }
         val rest = tokens.drop(j).joinToString(" ")
-        var lo: Double? = null; var hi: Double? = null
-        val rg = rangeRe.find(rest)
-        if (rg != null) {
+        val ranges = rangeRe.findAll(rest).mapNotNull { rg ->
             val a = toNum(rg.groupValues[1]); val b = toNum(rg.groupValues[2])
-            if (a != null && b != null && a < b) { lo = a; hi = b }
-        } else {
+            if (a != null && b != null && a < b) a to b else null
+        }.distinct().toList()
+        var lo: Double? = ranges.firstOrNull()?.first
+        var hi: Double? = ranges.firstOrNull()?.second
+        if (ranges.isEmpty()) {
             upperRe.find(rest)?.let { hi = toNum(it.groupValues[1]) }
             lowerRe.find(rest)?.let { lo = toNum(it.groupValues[1]) }
         }
-        // wiersz bez jednostki i bez zakresu to zwykle nie wynik (numer, adres, data)
-        if (unit.isEmpty() && lo == null && hi == null) return null
-        return ScanRow(s, name, value, qualifier, unit, lo, hi)
+        return Triple(unit, ranges, lo to hi)
+    }
+
+    /**
+     * Odczytuje jeden wiersz tabeli wyników albo zwraca null, jeśli to nie wygląda na wynik badania.
+     * Obsługuje nazwy zawierające liczby (np. „Witamina B 12”, „25 OH Witamina D”, „Witamina D3 25 (OH)”)
+     * oraz wykrywa wiele zakresów odniesienia w jednym wierszu (np. K/M).
+     */
+    fun parseRow(line: String): ScanRow? {
+        // "< 0,5" z odstępem to ten sam znacznik co "<0,5"
+        val s = normalizeLine(line).replace(Regex("""([<>]=?)\s+(?=\d)"""), "$1")
+        if (s.length < 4) return null
+        if (Regex("""\d{9,}""").containsMatchIn(s.replace(" ", ""))) return null
+        val tokens = s.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        // Szukamy tokenu wartości: preferujemy pierwszą liczbę, przed którą nazwa ma >=2 litery
+        // i po której następuje rozpoznana jednostka (albo zakres, gdy brak kandydata z jednostką).
+        val numIndices = tokens.indices.filter { it >= 1 && numTok.matches(tokens[it]) }
+        if (numIndices.isEmpty()) return null
+
+        var best: ScanRow? = null
+        var bestScore = -1
+        for (vi in numIndices) {
+            val nameTokens = tokens.subList(0, vi).toMutableList()
+            if (nameTokens.isNotEmpty()) nameTokens[nameTokens.lastIndex] = nameTokens.last().trimEnd(':', ';', ',')
+            val name = nameTokens.joinToString(" ").trim().trim('-', '.', ':')
+            val letters = name.count { it.isLetter() }
+            if (letters < 2 || name.length > 60) continue
+            val low = name.lowercase()
+            if (noiseWords.any { low.contains(it) }) continue
+
+            val vt = tokens[vi]
+            val qualifier = if (vt.startsWith("<")) "<" else if (vt.startsWith(">")) ">" else ""
+            val value = toNum(vt.trimStart('<', '>', '='))?.takeIf { it.isFinite() && it < 1e7 } ?: continue
+
+            val (unit, ranges, loHi) = extractUnitAndRanges(tokens, vi)
+            val (lo, hi) = loHi
+            // wiersz bez jednostki i bez zakresu to zwykle nie wynik (numer, adres, data)
+            if (unit.isEmpty() && lo == null && hi == null) continue
+
+            // Wynik z jednostką tuż po wartości ma pierwszeństwo nad liczbą będącą częścią nazwy badania (np. „Witamina B 12  420  pg/ml”)
+            val hasUnit = unit.isNotEmpty()
+            val hasRange = lo != null || hi != null
+            val score = (if (hasUnit) 4 else 0) + (if (hasRange) 2 else 0) + (if (knownId(name) != null) 2 else 0)
+            if (score > bestScore) {
+                bestScore = score
+                best = ScanRow(s, name, value, qualifier, unit, lo, hi, ranges)
+                if (hasUnit && hasRange) break
+            }
+        }
+        return best
     }
 
     /**
@@ -242,8 +279,8 @@ object LabScan {
         Known("zelazo", "Żelazo", listOf("zelazo", "fe", "iron")),
         Known("ferrytyna", "Ferrytyna", listOf("ferrytyna")),
         Known("psa", "PSA", listOf("psa")),
-        Known("witd", "Witamina D (25-OH)", listOf("witamina d", "25 oh witamina d", "25 oh d", "25-oh witamina d", "witamina d3 25 oh")),
-        Known("witb12", "Witamina B12", listOf("witamina b12", "b12")),
+        Known("witd", "Witamina D (25-OH)", listOf("witamina d", "witamina d3", "witamina d 25 oh", "25 oh witamina d", "25 oh witamina d3", "25 oh d", "25-oh witamina d", "witamina d3 25 oh")),
+        Known("witb12", "Witamina B12", listOf("witamina b12", "witamina b 12", "b12", "b 12")),
     )
 
     /** Nazwa bez wielkich liter, polskich znaków i interpunkcji: do porównań. */
@@ -294,14 +331,30 @@ object LabScan {
 
     private val unitAlias = mapOf(
         "uiu/ml" to "miu/l", "µiu/ml" to "miu/l", "miu/l" to "miu/l", "ulu/ml" to "miu/l", "µlu/ml" to "miu/l", "mlu/l" to "miu/l",
-        "tys/µl" to "10^3/µl", "tys./µl" to "10^3/µl", "10^3/µl" to "10^3/µl", "103/µl" to "10^3/µl", "k/µl" to "10^3/µl", "10^9/l" to "10^3/µl", "g/l" to "g/l",
-        "mln/µl" to "10^6/µl", "10^6/µl" to "10^6/µl", "106/µl" to "10^6/µl", "m/µl" to "10^6/µl", "10^12/l" to "10^6/µl", "t/l" to "10^6/µl",
-        "ug/dl" to "µg/dl", "umol/l" to "µmol/l", "tys./ul" to "10^3/µl", "tys/ul" to "10^3/µl", "mln/ul" to "10^6/µl",
+        "tys/µl" to "10^3/µl", "tys./µl" to "10^3/µl", "10^3/µl" to "10^3/µl", "103/µl" to "10^3/µl", "k/µl" to "10^3/µl", "k/ul" to "10^3/µl", "10^9/l" to "10^3/µl", "g/l" to "g/l",
+        "mln/µl" to "10^6/µl", "10^6/µl" to "10^6/µl", "106/µl" to "10^6/µl", "m/µl" to "10^6/µl", "m/ul" to "10^6/µl", "10^12/l" to "10^6/µl", "t/l" to "10^6/µl",
+        "ug/dl" to "µg/dl", "ug/l" to "µg/l", "umol/l" to "µmol/l", "tys./ul" to "10^3/µl", "tys/ul" to "10^3/µl", "mln/ul" to "10^6/µl",
+        "ml/min/1,73m2" to "ml/min/1.73m2",
     )
 
     fun normUnit(u: String): String {
         val k = u.lowercase().replace(" ", "").replace('μ', 'µ').trimEnd('.')
         return unitAlias[k] ?: k
+    }
+
+    private fun pickRangeForMarker(r: ScanRow, existing: Marker?): Triple<Double?, Double?, Boolean> {
+        if (r.ranges.size <= 1) return Triple(r.lo, r.hi, false)
+        // Gdy parametr w aplikacji ma już ustawiony zakres (np. wybrany przez użytkownika dla płci/wieku), wybierz najbliższy pasujący.
+        if (existing?.lo != null && existing.hi != null) {
+            val matched = r.ranges.mapNotNull { range ->
+                val (a, b) = range
+                val loDiff = Math.abs(a - existing.lo) / maxOf(existing.lo, 1e-6)
+                val hiDiff = Math.abs(b - existing.hi) / maxOf(existing.hi, 1e-6)
+                if (loDiff <= 0.15 && hiDiff <= 0.15) range to (loDiff + hiDiff) else null
+            }.minByOrNull { it.second }?.first
+            if (matched != null) return Triple(matched.first, matched.second, false)
+        }
+        return Triple(r.lo, r.hi, true)
     }
 
     // ---------- Kandydaci do zapisu ----------
@@ -318,12 +371,13 @@ object LabScan {
             val byName = s.markers.firstOrNull { norm(it.name) == n } ?: k?.let { s.marker(it) }
                 ?: (if (k == null) s.markers.firstOrNull { levenshteinClose(norm(it.name), n) } else null)
             val existing = byName
+            val (lo, hi, ambRange) = pickRangeForMarker(r, existing)
             val c: Candidate = if (existing != null) {
-                Candidate(i, r.raw, r.name, existing.id, null, r.value, r.qualifier, r.unit, true, guessed, r.lo, r.hi)
+                Candidate(i, r.raw, r.name, existing.id, null, r.value, r.qualifier, r.unit, true, guessed, lo, hi, ambRange)
             } else {
                 val id = k ?: ("m" + norm(r.name).replace(' ', '_').take(24).ifEmpty { newId() })
                 val display = k?.let { knownName(it) } ?: r.name.trim().replaceFirstChar { ch -> ch.uppercase() }
-                Candidate(i, r.raw, r.name, id, Marker(id, display, r.unit, r.lo, r.hi, Defaults.groupOf[id] ?: ""), r.value, r.qualifier, r.unit, true, guessed, r.lo, r.hi)
+                Candidate(i, r.raw, r.name, id, Marker(id, display, r.unit, lo, hi, Defaults.groupOf[id] ?: ""), r.value, r.qualifier, r.unit, true, guessed, lo, hi, ambRange)
             }
             // ten sam parametr dwa razy w jednym skanie: drugi wynik domyślnie pomijamy
             val dup = !used.add(c.markerId)
@@ -358,6 +412,7 @@ object LabScan {
         val m = s.marker(c.markerId) ?: c.proposed
         if (c.guessed) out.add(ScanWarning(WarningKind.Guess, "Nazwy \"${c.rawName}\" nie rozpoznano. Dopasowałem parametr po jednostce i zakresie odniesienia, sprawdź, czy to na pewno ${m?.name ?: "ten parametr"}."))
         if (c.qualifier.isNotEmpty()) out.add(ScanWarning(WarningKind.Qualifier, "W wyniku jest znak \"${c.qualifier}\". Zapisana zostanie sama liczba."))
+        if (c.ambiguousRange) out.add(ScanWarning(WarningKind.Range, "W wierszu wykryto kilka zakresów odniesienia (np. K/M lub grupy wiekowe). Sprawdź, czy zapisany zakres jest właściwy."))
         if (s.marker(c.markerId) != null && m != null && m.unit.isNotEmpty() && c.unit.isNotEmpty() && normUnit(m.unit) != normUnit(c.unit))
             out.add(ScanWarning(WarningKind.Unit, "Jednostka w skanie (${c.unit}) różni się od jednostki parametru w aplikacji (${m.unit}). Sprawdź, czy wartość jest przeliczona."))
         if (s.labs.any { it.marker == c.markerId && it.date == date })
@@ -379,10 +434,11 @@ object LabScan {
         for (c in items) {
             if (st.marker(c.markerId) == null) st = st.saveMarker(c.proposed ?: Marker(c.markerId, c.rawName, c.unit))
             val existing = st.labs.firstOrNull { it.marker == c.markerId && it.date == date }
+            val targetId = existing?.id?.takeUnless { it.startsWith("ev:") } ?: newId()
             // własny zakres zapisujemy tylko wtedy, gdy różni się od zakresu parametru (nowy parametr dostaje go już od skanu)
             val m = st.marker(c.markerId)
             val own = (c.lo != null || c.hi != null) && m != null && (c.lo != m.lo || c.hi != m.hi)
-            st = st.saveLab(Lab(existing?.id ?: newId(), date, c.markerId, c.value, "ze skanu", if (own) c.lo else null, if (own) c.hi else null))
+            st = st.saveLab(Lab(targetId, date, c.markerId, c.value, "ze skanu", if (own) c.lo else null, if (own) c.hi else null))
         }
         return st
     }

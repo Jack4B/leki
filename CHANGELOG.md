@@ -1,5 +1,66 @@
 # Zmiany
 
+## 0.19.0-preview
+
+Leki doraźne („w razie potrzeby”), ulepszony OCR wyników badań ze strażnikiem jednostek, szybkie tagi kontekstu ciśnienia, filtr „Tylko nowe” w podglądzie Brauna, kontrast obramowań WCAG ≥ 3:1 z poprawkami TalkBack, testy warstwy `Store`/`AutoBackup` oraz minifikacja R8 w wersji `release`.
+
+- **Leki doraźne („w razie potrzeby” / PRN):**
+  - W edytorze leku (`MedEditor.kt`) dodano przełącznik **„Stałe pory / Doraźnie (w razie potrzeby)”** z domyślną dawką jednorazową (`Med.prn`, `Med.prnDose`). Leki doraźne nie pojawiają się w stałych porach dnia i nie zaniżają statystyk zgodności z planem.
+  - Na ekranie **Leki** (`MedsScreen.kt`) dodano sekcję **„Leki doraźne (w razie potrzeby)”** z szybkim przyciskiem **„Wzięto”** (zapis jednym kliknięciem z możliwością „Cofnij”), przyciskiem **„Więcej”** (zmiana dawki, godziny i powodu/notatki) oraz listą przyjęć w danym dniu.
+  - Przyjęcia doraźne (`DayRec.prn`) automatycznie odliczają zapas (`Stock.takenUnits`), uruchamiają opcjonalny stoper, wiążą się z pomiarami ciśnienia w oknie ±60 min (`BpMedLink.kt`, np. doraźny lek na ciśnienie), zapisują się w kopii zapasowej v3 (z pełną zgodnością wstecz) oraz trafiają do raportu dla lekarza (`Report.kt`) i tekstu dla AI (`AiReport.kt`).
+- **Lepszy OCR wyników badań i strażnik jednostek (`LabScan.kt`, `Actions.kt`, `ImportExport.kt`):**
+  - Parser wierszy OCR (`LabScan.parseRow`) poprawnie rozpoznaje nazwy badań zawierające liczby (np. *Witamina B 12*, *25 OH Witamina D*, *Witamina D3 25 (OH)*) zamiast przerywać na pierwszej cyfrze.
+  - Wykrywanie wielu zakresów odniesienia w jednym wierszu (np. `K: 12,0 - 16,0  M: 14,0 - 18,0`): jeśli parametr w aplikacji ma już zakres, parser dobiera najbliższy pasujący; w przeciwnym razie ostrzega (`WarningKind.Range`).
+  - Kontrola jednostek przy imporcie wyników badań z pliku JSON (`previewLabsMerge` / `applyLabsMerge`): parametry o niezgodnej jednostce (np. `mmol/l` vs `mg/dl`) są wykrywane, pomijane przed zapisem (żeby nie zniekształcić wykresu trendu) i wypisywane w oknie potwierdzenia.
+- **Ulepszenia ekranu Ciśnienia i podglądu Brauna (`BpScreen.kt`, `BpDeviceSheet.kt`):**
+  - Szybkie tagi kontekstu pod polem notatki pomiaru (*spoczynek*, *po wysiłku*, *ból głowy*, *lewe ramię*, *prawe ramię*).
+  - W podglądzie importu z Brauna dodano filtr **„Tylko nowe”** (domyślnie zwija już zapisane duplikaty, gdy są nowe pomiary, oraz wyświetla jasny komunikat, gdy wszystkie pobrane rekordy są już w dzienniku).
+- **Wygląd, kontrast WCAG i dostępność (TalkBack):**
+  - Dodano wyraźniejsze obramowanie pól formularza i przycisków (`Palette.ctlLine`, kontrast ≥ 3:1 względem tła karty w obu motywach) przy zachowaniu delikatnych linii kart (`pal.line`).
+  - Uzupełniono opisy semantyczne TalkBack na polach tekstowych, liczbowych, polach daty/godziny i listach rozwijanych (`Components.kt`).
+  - Zastąpiono ostatnie znaki Unicode wektorowymi ikonami `Ph.*`: `Ph.Star` / `Ph.StarFill` w `LabsScreen.kt` oraz `Ph.Check` w `StatusPill("Komplet")` w `MedsScreen.kt`.
+- **Testy `Store`/`AutoBackup` i minifikacja R8 (`release`):**
+  - Wstrzykiwalne `FileOps` w `Store.kt` i nowe testy JVM (`StoreAndAutoBackupTest.kt`) pokrywające zapis atomowy, ponowny odczyt, odzyskiwanie z `.bak`, kwarantannę uszkodzonego pliku oraz rotację i szyfrowanie `AutoBackup` (uruchamiane także w CI).
+  - Włączono **R8 (`isMinifyEnabled = true`, `isShrinkResources = true`)** dla wersji `release` i `obok` z regułami `app/proguard-rules.pro` (zachowującymi most `@JavascriptInterface` modułu Cykl, ML Kit oraz widżet), wyraźnie zmniejszając rozmiar APK.
+
+## 0.18.2-preview
+
+Domyślne ukrycie karty ciśnieniomierza Bluetooth dla osób, które go nie używają, spójna kolorystyka pomiarów ciśnienia i ikony tętna oraz szybka przyrostowa synchronizacja pamięci Braun BUA6350.
+
+- **Ciśnieniomierz Bluetooth ukryty domyślnie (`Settings.bpBleOn = false`):**
+  - Karta synchronizacji Braun ExactFit 5 Connect (BUA6350) na ekranie **Ciśnienie** jest domyślnie ukryta, dzięki czemu osoby wpisujące pomiary ręcznie mają czystszy ekran.
+  - Włącznik **„Ciśnieniomierz Bluetooth (Braun)”** dodano w **Ustawienia → Moduły aplikacji** (pod modułem Ciśnienie, per osoba). Format kopii zapasowej v3 zachowuje pełną zgodność wstecz (pole zapisywane wyłącznie gdy włączone).
+- **Spójne kolory pomiarów ciśnienia i monochromatyczna ikona tętna:**
+  - Zastąpiono systemowe czerwone emoji `♥` monochromatyczną ikoną wektorową `Ph.Heart` (dopasowaną do palety Kobalt i Łupek w motywie jasnym i ciemnym) na ekranie Ciśnienia i w podglądzie importu z Brauna.
+  - Ujednolicono kolory liczb pomiarów (`LatestInfo`, `BpRows`): wartości skurczowe/rozkurczowe wyświetlane są neutralnym, kontrastowym kolorem tekstu (`pal.ink`), a kolor alarmowy (`pal.danger`) zarezerwowano wyłącznie dla progu krytycznego ≥180/110. Podwyższone i niskie pomiary sygnalizuje zwarta plakietka statusu (`StatusPill`), a karty historii (`PeriodCard`) używają neutralnego opisu z subtelną kropką statusu zamiast brązowego tekstu.
+  - Złagodzono odcień ostrzeżeń w motywie jasnym (`LightPalette.warn`: `#B45309` na `#FFF7ED`, kontrast WCAG AA) zamiast ciemnego brązu.
+- **Szybka synchronizacja przyrostowa Bluetooth Braun BUA6350 (`BpSync`, `BpImport`):**
+  - Ciśnieniomierz przechowuje maksymalnie **60 pomiarów na użytkownika** (120 łącznie w pamięciach A i B). Zwykła synchronizacja czyta teraz pamięć **od najnowszych rekordów** i kończy pobieranie wcześnie po napotkaniu **3 kolejnych już zapisanych pomiarów** (`BpImport.INCREMENTAL_STOP_AFTER_KNOWN`), skracając typowy codzienny odczyt z ok. 12–15 s do ok. 1 s (przy nieustawionym zegarze urządzenia nadal czytana jest cała pamięć).
+  - W arkuszu **Urządzenie** dodano przycisk **„Pobierz całą pamięć”**, gdy potrzebny jest pełny ponowny odczyt całego slotu.
+
+## 0.18.1-preview
+
+Kompleksowe poprawki po przeglądzie kodu (4 paczki: bezpieczeństwo i BLE Braun, raporty PDF/AI/CSV w palecie Kobalt, trwałość danych i pamięć, Android Lint oraz bramka jakości w CI) i odświeżone kobaltowe zrzuty modułu Cykl.
+
+- **Bezpieczeństwo, prywatność i blokada aplikacji (Paczka 1):**
+  - `LockScreen` i `MainActivity`: przechwytywanie gestów dotykowych na poziomie `PointerEventPass.Main`, obsługa przycisku Wstecz (`BackHandler`) oraz czyszczenie semantyki warstwy pod blokadą (`clearAndSetSemantics`), żeby za zablokowanym ekranem nie dało się przewijać ani czytać treści przez TalkBack.
+  - Prywatność eksportu do AI i CSV: pełne `UNICODE_CASE` (`(?iu)`) w `Studies.stripIdentifiers` i `StudyText` (wycinanie wielkich liter z polskimi znakami z OCR, np. `ŁUKASZ`, `IMIĘ I NAZWISKO:`), oczyszczanie także tytułu i placówki badania w `AiReport.kt`, odizolowany kontekst dla AI per osoba w `ReportScreen.kt` (z `remember(activeId, revision)` i memoizacją `AiReport.build`) oraz zaostrzona ochrona przed formułami CSV (`trimStart()`, `\t`, `|`, `Locale.ROOT`).
+  - Odporność BLE Braun (`BpSyncService`, `BpSync`, `BraunBpSession`, `BpScreen`, `BpDeviceSheet`, `BpBle`, `BpImport`, `BpMedLink`): gwarancja wywołania `startForeground` przed wczesnym zakończeniem usługi, globalny limit 5 min + `onTimeout()`, zamykanie GATT w `withContext(NonCancellable)`, brak połykania `CancellationException` i `status=19`, typowane dopasowanie `PendingOp` (późny callback `onMtuChanged` nie rozwiązuje `DISCOVER`), anulowalny fallback, odświeżanie gotowości po powrocie z Ustawień (`LifecycleResumeEffect`), przeliczanie duplikatów przy każdej zmianie osoby w podglądzie, poprawny `sfloat()` dla wartości kPa z `exp != 0`, obsługa `clockNotSet` / nieustawionego zegara urządzenia (w tym `originKey` z `unset:<hex>`), obsługa `parseClock` z opcjonalnym AES, odporność `requiresAes` na prefiks `"v"` oraz poprawne wiązanie dawek wieczornych po północy w `BpMedLink`.
+- **Raporty PDF, AI i CSV w palecie Kobalt (Paczka 2):**
+  - Spójna paleta **Kobalt i Łupek** (`#1E4DB7`) w `Report.kt` i `EcgReport.kt` (usunięcie pozostałości zieleni Sage `#0B6B58`), szary kolor pasów zakłóceń w wykresie EKG zgodny z legendą oraz nagłówek CSP w generowanych dokumentach HTML.
+  - `Markdown.kt`: zamiana ułamków LaTeX `\frac{a}{b}` na `a/b` (kluczowe dla dawek w odpowiedziach AI), obsługa delimiterów `\(...\)` i `\[...\]`, ochrona fragmentów `` `code` `` przed formatowaniem pogrubienia/plakietek, poprawny podział komórek z `\|` oraz równomierne dzielenie długich tabel AI na grupy 5-wierszowe dla druku A4.
+  - Łamanie stron A4 i wykresy: usunięcie `break-inside:avoid` na długich kartach/badaniach opisowych, `overflow-wrap:anywhere` i `overflow-x:visible` w `@media print`, poprawa szerokości segmentów wykresu BP >120 dni (`dayWidthOverride`, wykres ≤780 px), dynamiczna oś Y i `printTable` w `CyklReport.kt`, poprawa przecieku `Activity` i sprawdzenie `isFinishing`/`isDestroyed` w `Platform.printHtml`.
+  - Pełniejsza prezentacja Brauna i `BpMedLink`: etykieta `Braun (A/B)`, znacznik „czas przybliżony” (`clockNotSet`), pogrubiona sygnalizacja nieregularnego rytmu i jej zliczanie w podsumowaniu PDF (także >45 dni) oraz AI, adnotacje powiązanych dawek ±60 min (`BpMedLink`) w szczegółach pomiarów, oznaczenie `Med.bpRelated` w tabeli leków AI oraz czytelna kolumna `Nieregularny rytm (urządzenie)` w `Csv.bp`.
+- **Trwałość danych, pamięć i logika `:core` (Paczka 3):**
+  - `Store.kt` i `AutoBackup.kt`: kwarantanna uszkodzonych plików `.bak` i `.enc` (`sideEnc`, uruchamiana na pierwszym planie w `bootstrap()`), respektowanie `Profiles.mayPersist` przy zapisie, bezstratna podmiana dziennej kopii w `AutoBackup.runNow` (kopia tymczasowa i przeniesienie poprzedniej zamiast wcześniejszego kasowania), `runCatching` wokół Android Keystore w `setEncryption`, `Store.flush()` wykonujące zapis i odświeżenie alarmów tylko przy oczekujących zmianach oraz usunięcie pełnych wyjątków z `Log.e` (logowana wyłącznie nazwa klasy wyjątku).
+  - Brak fałszywych potwierdzeń w trybie tylko do odczytu (`store.readOnly`) w `Reminders` i `CyklScreen`, bezpieczne uruchamianie zapisu pliku w `CyklScreen` oraz zwalnianie dużych bitmap w `finally` / `DisposableEffect` w `EcgScreen`, `OcrEngine`, `ScanFlow`, `StudyImages` i `SettingsScreen`.
+  - Logika `:core`: odrzucanie pomiarów `sys <= dia` i deduplikacja `ev:<id>` w `Backup.normalize()`, globalny limit zdjęć `Studies.MAX_ALL_CHARS` między profilami w `Backup.parseAll()` i `Profiles.planAdd()`, spójność `EcgResult.quality` z flagą `"poor"`, zastępowanie ID `ev:` przy imporcie skanu w `LabScan.apply()`, ostrzeżenia na żywo `bpLiveStatus` także dla skrajnych wartości (30..300 / 20..200), `setWater(d, 0)` nieujemne, czyszczenie nieaktualnego MAP w `saveBp` i `DayRec.results` w `deleteEvent` (z pełnym „Cofnij”), odtwarzanie listy profili z plików przy braku `profiles.json`, limit `freeId` do `p2..p99`, zerowanie hasła `PBEKeySpec` i walidacja wersji/szyfru w `BackupCrypto.decrypt()`.
+- **Android Lint, zasoby i CI (Paczka 4):**
+  - Usunięto wszystkie 20+ błędów Android Lint (`StateFlowValueCalledInComposition` w `EcgScreen`, `ImportExport`, `Profiles`, `SettingsScreen`, `ScreenshotTest`; `ProduceStateDoesNotAssignValue` w `MainActivity.TimerBanner`), ujednolicono `collectAsStateWithLifecycle` w `MedsScreen` i `EncryptionUi`, usunięto zbędne gałęzie `SDK_INT >= 26` w `Reminders.kt`.
+  - Przeniesiono teksty widżetu z `widget_bp.xml` do `strings.xml`, dodano monochromatyczną ikonę adaptacyjną (`ic_launcher_monochrome.xml`) dla Androida 13+ oraz włączono `:app:lintDebug` jako bramkę jakości w `.github/workflows/apk.yml`.
+  - Odświeżono zrzuty modułu Cykl (`docs/zrzuty/cykl-dzis-puste-jasny.png` i `ciemny.png`) w spójnej palecie **Kobalt i Łupek**.
+- **Testy:** 434 testy w `:core:test` (wszystkie zielone, zaktualizowane fixtures `ParityTest`), 122 testy w `cykl/`, **0 błędów Android Lint**, pozytywna kontrola inwariantów i braku uprawnienia `INTERNET` w APK (`debug`, `release`, `obok`).
+
 ## 0.18.0-preview
 
 Integracja ciśnieniomierza Bluetooth **Braun ExactFit 5 Connect (BUA6350)** (całkowicie offline, bez kasowania pamięci urządzenia) oraz odświeżenie palety kolorów i czytelności interfejsu (**Kobalt i Łupek**, bez zieleni Sage). Format kopii zapasowej v3 pozostaje w pełni zgodny wstecz, a aplikacja nadal nie ma uprawnienia `INTERNET`.

@@ -76,6 +76,7 @@ fun BpDeviceSheet(
     store: Store,
     onClose: () -> Unit,
     onSyncNow: (address: String, name: String) -> Unit,
+    onSyncFull: ((address: String, name: String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val toast = LocalToast.current
@@ -84,6 +85,10 @@ fun BpDeviceSheet(
     val activeId by store.activeId.collectAsStateWithLifecycle()
 
     var refreshTick by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        refreshTick++
+        onPauseOrDispose {}
+    }
     val saved = remember(refreshTick) { runCatching { BpDeviceStore.load(ctx) }.getOrNull() }
     val readiness = remember(refreshTick) { runCatching { BpPermissions.checkReadiness(ctx, forScan = true) }.getOrDefault(BpPermissions.Readiness.NoBle) }
 
@@ -111,7 +116,8 @@ fun BpDeviceSheet(
             return
         }
         scanning = true
-        scanJob = scope.launch {
+        lateinit var currentJob: Job
+        currentJob = scope.launch {
             try {
                 withTimeoutOrNull(BraunBpScanner.SCAN_TIMEOUT_MS) {
                     BraunBpScanner(ctx).scan().collect { item ->
@@ -122,20 +128,27 @@ fun BpDeviceSheet(
                 if (found.isEmpty()) {
                     scanErr = "Nie znaleziono ciśnieniomierza Braun w ciągu 60 s. Włącz urządzenie i spróbuj ponownie."
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: BraunScanException) {
                 scanErr = e.message ?: "Błąd skanowania Bluetooth."
             } catch (_: Exception) {
                 scanErr = "Skanowanie zostało przerwane."
             } finally {
-                scanning = false
+                if (scanJob == currentJob) {
+                    scanning = false
+                    scanJob = null
+                }
             }
         }
+        scanJob = currentJob
     }
 
     fun stopScan() {
-        scanJob?.cancel()
+        val j = scanJob
         scanJob = null
         scanning = false
+        j?.cancel()
     }
 
     FullScreenDialog(title = "Ciśnieniomierz Braun", onClose = { stopScan(); onClose() }) {
@@ -198,15 +211,25 @@ fun BpDeviceSheet(
                         } else {
                             Hint("Jeszcze nie synchronizowano.")
                         }
+                        val canSync = readiness == BpPermissions.Readiness.Ready || BpPermissions.checkReadiness(ctx, forScan = false) == BpPermissions.Readiness.Ready
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             LekiButton(
                                 "Synchronizuj",
                                 { stopScan(); onClose(); onSyncNow(saved.address, saved.name) },
                                 Modifier.weight(1.3f),
                                 primary = true,
-                                enabled = readiness == BpPermissions.Readiness.Ready || BpPermissions.checkReadiness(ctx, forScan = false) == BpPermissions.Readiness.Ready,
+                                enabled = canSync,
                             )
                             LekiButton("Zapomnij", { confirmForget = true }, Modifier.weight(1f), danger = true)
+                        }
+                        if (onSyncFull != null) {
+                            LekiButton(
+                                "Pobierz całą pamięć",
+                                { stopScan(); onClose(); onSyncFull(saved.address, saved.name) },
+                                Modifier.fillMaxWidth(),
+                                small = true,
+                                enabled = canSync,
+                            )
                         }
                     }
                 }
@@ -293,8 +316,8 @@ fun BpDeviceSheet(
             LekiCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Wskazówki", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                    BodyText("• Najpierw wykonaj pomiar na ciśnieniomierzu, potem dotknij „Synchronizuj” — aplikacja odczytuje pamięć urządzenia i nigdy jej nie kasuje.")
-                    BodyText("• Ponowna synchronizacja pomija już zapisane pomiary (nawet jeśli poprawisz ich notatkę lub wartości).")
+                    BodyText("• Najpierw wykonaj pomiar na ciśnieniomierzu, potem dotknij „Synchronizuj” — aplikacja odczytuje pamięć urządzenia (maks. 60 pomiarów na użytkownika) i nigdy jej nie kasuje.")
+                    BodyText("• Zwykła synchronizacja czyta od najnowszych pomiarów i kończy pobieranie po napotkaniu już zapisanych wpisów. Jeśli chcesz odczytać całą pamięć jeszcze raz, użyj „Pobierz całą pamięć”.")
                     Notice("Oficjalna aplikacja Braun Healthy Heart kasuje pamięć ciśnieniomierza po synchronizacji i może zająć slot parowania. Jeśli z niej korzystasz, zsynchronizuj pomiary w Asystencie leków najpierw.")
                 }
             }
@@ -405,6 +428,9 @@ fun BpImportPreviewSheet(
         if (pid.isEmpty()) 0
         else items.indices.count { idx -> items[idx].bp != null && checkedMap["$slot:$idx"] == true }
     }
+    val newCount = preparedBySlot.values.sumOf { items -> items.count { it.bp != null && it.duplicate == BpDupKind.NONE } }
+    val dupCount = preparedBySlot.values.sumOf { items -> items.count { it.duplicate != BpDupKind.NONE } }
+    var onlyNew by remember(output) { mutableStateOf(newCount > 0 && dupCount > 0) }
 
     fun saveSelected() {
         val addedByProfile = mutableMapOf<String, MutableList<Bp>>()
@@ -480,6 +506,21 @@ fun BpImportPreviewSheet(
                 Notice(msg)
             }
 
+            if (output.incrementalStopped) {
+                Hint("Szybka synchronizacja: pobrano najnowsze pomiary i zatrzymano po napotkaniu już zapisanych wpisów. Pełny odczyt pamięci dostępny jest w arkuszu „Urządzenie”.")
+            }
+
+            if (output.measurements.isNotEmpty() && dupCount > 0) {
+                if (newCount == 0) {
+                    Notice("Wszystkie pobrane pomiary ($dupCount) są już zapisane w dzienniku.")
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToggleChip("Tylko nowe ($newCount)", onlyNew) { onlyNew = !onlyNew }
+                        if (onlyNew) Hint("Ukryto już zapisane: $dupCount", Modifier.align(Alignment.CenterVertically))
+                    }
+                }
+            }
+
             if (output.measurements.isEmpty()) {
                 EmptyBox("Pamięć ciśnieniomierza jest pusta (0 rekordów). Wykonaj pomiar na urządzeniu i spróbuj ponownie.")
             }
@@ -488,10 +529,11 @@ fun BpImportPreviewSheet(
                 val slotLabel = if (slot == 0) "Użytkownik A (slot A)" else "Użytkownik B (slot B)"
                 val items = preparedBySlot[slot].orEmpty()
                 val targetPid = slotTargets[slot].orEmpty()
+                val visibleIndexed = items.withIndex().filter { (_, it) -> !onlyNew || it.duplicate == BpDupKind.NONE }
 
                 LekiCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("$slotLabel · ${items.size}", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                        Text("$slotLabel · ${if (onlyNew) "${visibleIndexed.size} z ${items.size}" else "${items.size}"}", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
 
                         if (slot == 1 && targetPid.isEmpty()) {
                             Notice("Wykryto pomiary w pamięci użytkownika B. Wybierz osobę, do której chcesz je zapisać, albo pomiń ten slot.")
@@ -507,9 +549,8 @@ fun BpImportPreviewSheet(
                                 }
                                 profiles.forEach { p ->
                                     ToggleChip(p.name, targetPid == p.id) {
-                                        val wasEmpty = targetPid.isEmpty()
-                                        slotTargets[slot] = p.id
-                                        if (wasEmpty) {
+                                        if (targetPid != p.id) {
+                                            slotTargets[slot] = p.id
                                             val stBp = store.profileState(p.id)?.bp.orEmpty()
                                             val fresh = BpImport.prepare(stBp, slotGroups.first { it.first == slot }.second, output.deviceAddress, output.phoneNow, output.zoneId, output.deviceClockBefore)
                                             fresh.forEachIndexed { idx, it ->
@@ -524,8 +565,11 @@ fun BpImportPreviewSheet(
                             }
                         }
 
-                        items.forEachIndexed { idx, item ->
-                            if (idx > 0) Divider()
+                        if (visibleIndexed.isEmpty()) {
+                            Hint("Brak nowych pomiarów w tym slocie (wszystkie są już w dzienniku).")
+                        }
+                        visibleIndexed.forEachIndexed { visPos, (idx, item) ->
+                            if (visPos > 0) Divider()
                             val key = "$slot:$idx"
                             val bp = item.bp
                             val isDup = item.duplicate != BpDupKind.NONE
@@ -554,9 +598,14 @@ fun BpImportPreviewSheet(
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     if (bp != null) {
-                                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text("${bp.sys}/${bp.dia}", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink))
-                                            bp.pulse?.let { Text("♥ $it/min", style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2)) }
+                                            bp.pulse?.let {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    PhIcon(Ph.Heart, size = 13.dp, tint = pal.ink3)
+                                                    Text("$it/min", style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                                                }
+                                            }
                                             Text("${shortDate(bp.date)}, ${bp.time.hhmm()}", style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
                                         }
                                         if (bp.irregularHeartbeat) {

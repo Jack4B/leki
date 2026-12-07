@@ -1,13 +1,16 @@
 package pl.asystent.leki.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,8 +88,14 @@ private fun PeriodCard(label: String, summary: String, warn: Boolean, expanded: 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                Text(summary, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, color = if (warn) pal.warn else pal.ink3), modifier = Modifier.padding(top = 2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                    if (warn) androidx.compose.foundation.layout.Box(
+                        Modifier.padding(top = 1.dp).width(7.dp).height(7.dp)
+                            .background(pal.warn, androidx.compose.foundation.shape.CircleShape),
+                    )
+                }
+                Text(summary, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp))
             }
             PhIcon(Ph.CaretRight, Modifier.rotate(if (expanded) 90f else 0f))
         }

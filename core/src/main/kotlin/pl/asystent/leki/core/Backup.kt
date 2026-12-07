@@ -152,6 +152,7 @@ object Backup {
             cyklOn = st["cyklOn"].bool(false),
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
+            bpBleOn = st["bpBleOn"].bool(false),
             labsOn = st["labsOn"].bool(true),
             birthYear = intOr(st["birthYear"], 0, 0, 9999).takeIf { it == 0 || it >= BodyInfo.MIN_YEAR } ?: 0,
             weightKg = st["weightKg"].number()?.let { Math.round(it * 10) / 10.0 }?.takeIf { it in BodyInfo.WEIGHT_KG } ?: 0.0,
@@ -189,6 +190,8 @@ object Backup {
                 end = o["end"].date(), phases = phases,
                 stock = o["stock"].number()?.takeIf { it in 0.0..100000.0 }, stockDate = o["stockDate"].date(),
                 bpRelated = o["bpRelated"].bool(false),
+                prn = o["prn"].bool(false),
+                prnDose = (o["prnDose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0),
             ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
         }
 
@@ -229,7 +232,15 @@ object Backup {
                 Skipped(s["reason"].strOr("Bez podania powodu").ifEmpty { "Bez podania powodu" }, s["note"].strOr())
             }
             val results = r["results"].obj().mapValues { it.value.strOr() }
-            days[date] = DayRec(taken, times, skipped, intOr(r["water"], 0, 0, 100), r["note"].str() ?: "", results)
+            val prn = r["prn"].arr().orEmpty().mapNotNull { px ->
+                val po = px as? JsonObject ?: return@mapNotNull null
+                val pid = po["id"].str()?.takeIf { it.isNotEmpty() } ?: newId()
+                val mid = po["med"].str()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val time = po["time"].time() ?: return@mapNotNull null
+                val dose = (po["dose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0)
+                PrnDose(pid, mid, time, dose, po["note"].strOr())
+            }.sortedBy { it.time }
+            days[date] = DayRec(taken, times, skipped, intOr(r["water"], 0, 0, 100), r["note"].str() ?: "", results, prn)
         }
 
         val bp = d["bp"].arr().orEmpty().mapNotNull { x ->
@@ -242,6 +253,7 @@ object Backup {
             if (sys !in 30.0..300.0 || dia !in 20.0..200.0) return@mapNotNull null
             val sysI = Math.round(sys).toInt()
             val diaI = Math.round(dia).toInt()
+            if (sysI <= diaI) return@mapNotNull null
             val pulse = o["pulse"].number()?.takeIf { it != 0.0 && it in 20.0..300.0 }?.let { Math.round(it).toInt() }
             val source = o["source"].str()?.takeIf { it.isNotEmpty() } ?: "ręczny"
             val map = o["map"].number()
@@ -250,8 +262,8 @@ object Backup {
                 ?.takeIf { it > diaI && it < sysI }
             val unit = o["unit"].str()?.takeIf { it.isNotEmpty() } ?: "mmHg"
             val deviceId = o["deviceId"].strOr()
-            val deviceUser = o["deviceUser"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..1 }
-            val statusRaw = o["statusRaw"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 0..0xFFFF }
+            val deviceUser = o["deviceUser"].number()?.let { Math.round(it) }?.takeIf { it in 0L..1L }?.toInt()
+            val statusRaw = o["statusRaw"].number()?.let { Math.round(it) }?.takeIf { it in 0L..0xFFFFL }?.toInt()
             val clockNotSet = o["clockNotSet"].bool(false)
             val zoneId = o["zoneId"].strOr()
             val rawHex = o["rawHex"].strOr()
@@ -291,7 +303,7 @@ object Backup {
             val id = o["id"].str()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val date = o["date"].date() ?: return@mapNotNull null
             val time = o["time"].time() ?: return@mapNotNull null
-            val fs = o["fs"].number()?.let { Math.round(it).toInt() }?.takeIf { it in 50..1000 } ?: return@mapNotNull null
+            val fs = o["fs"].number()?.let { Math.round(it) }?.takeIf { it in 50L..1000L }?.toInt() ?: return@mapNotNull null
             // nowy zapis zwarty (cmvz) albo starszy, jako lista liczb (cmv)
             val vec = o["cmvp"].str(); val packed = o["cmvz"].str()
             // uszkodzony zapis jednego EKG nie może przerwać wczytywania całej kopii
@@ -324,7 +336,7 @@ object Backup {
             if (e.marker.isEmpty()) continue
             val n = parseNum(days[e.date]?.results?.get(e.id)) ?: continue
             val id = "ev:" + e.id
-            if (labs.none { it.id == id }) labs.add(Lab(id, e.date, e.marker, n, e.title))
+            if (labs.none { it.id == id || (it.marker == e.marker && it.date == e.date) }) labs.add(Lab(id, e.date, e.marker, n, e.title))
         }
 
         return AppState(
@@ -377,6 +389,7 @@ object Backup {
             if (c.cyklOn) put("cyklOn", true)
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)
+            if (c.bpBleOn) put("bpBleOn", true)
             if (!c.labsOn) put("labsOn", false)
             if (c.birthYear != 0) put("birthYear", c.birthYear)
             if (c.weightKg != 0.0) put("weightKg", numberOrInt(c.weightKg))
@@ -392,6 +405,10 @@ object Backup {
                     if (m.end != null) put("end", m.end.toString()) else put("end", JsonNull)
                     if (m.stock != null && m.stockDate != null) { put("stock", numberOrInt(m.stock)); put("stockDate", m.stockDate.toString()) }
                     if (m.bpRelated) put("bpRelated", true)
+                    if (m.prn) {
+                        put("prn", true)
+                        if (m.prnDose != 1.0) put("prnDose", numberOrInt(m.prnDose))
+                    }
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {
@@ -431,6 +448,17 @@ object Backup {
                     putJsonObject("skipped") { r.skipped.forEach { (k, v) -> putJsonObject(k) { put("reason", v.reason); put("note", v.note) } } }
                     put("water", r.water); put("note", r.note)
                     putJsonObject("results") { r.results.forEach { (k, v) -> put(k, v) } }
+                    if (r.prn.isNotEmpty()) {
+                        putJsonArray("prn") {
+                            r.prn.forEach { p ->
+                                add(buildJsonObject {
+                                    put("id", p.id); put("med", p.medId); put("time", p.time.hhmm())
+                                    if (p.dose != 1.0) put("dose", numberOrInt(p.dose))
+                                    if (p.note.isNotEmpty()) put("note", p.note)
+                                })
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -511,7 +539,12 @@ object Backup {
             val d = x.obj()["data"]
             if (d is JsonObject && d["days"] is JsonObject && (d["v"].number() ?: 3.0) == 3.0) normalize(d) else null
         }.take(MAX_PROFILES - 1)
-        return listOf(first) + more
+        var leftAll = Studies.MAX_ALL_CHARS
+        return (listOf(first) + more).map { st ->
+            val capped = Studies.capTotal(st.studies, minOf(Studies.MAX_TOTAL_CHARS, leftAll))
+            leftAll = (leftAll - Studies.imageChars(capped)).coerceAtLeast(0)
+            if (capped == st.studies) st else st.copy(studies = capped)
+        }
     }
 
     fun parseAll(text: String): List<AppState> = parseAll(parseEnvelope(text))

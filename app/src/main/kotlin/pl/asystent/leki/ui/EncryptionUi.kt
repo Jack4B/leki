@@ -12,7 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +42,7 @@ fun EncryptionSection(store: Store) {
     val ctx = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
-    val encrypted by store.encrypted.collectAsState()
+    val encrypted by store.encrypted.collectAsStateWithLifecycle()
     var enableDialog by remember { mutableStateOf(false) }
     var confirmOff by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -167,7 +167,7 @@ private fun EnableEncryptionDialog(store: Store, onDismiss: () -> Unit) {
 /** Komunikat o problemie z zaszyfrowanymi danymi (klasy z planu) z przyciskiem „Zaczynam od nowa” tam, gdzie jest sensowny. */
 @Composable
 fun StorageProblemBanner(store: Store, modifier: Modifier = Modifier) {
-    val problem by store.storageProblem.collectAsState()
+    val problem by store.storageProblem.collectAsStateWithLifecycle()
     val p = problem ?: return
     // uszkodzony plik lub błąd uwierzytelnienia treści (klasy C i E) pokazuje zwykły komunikat o odtworzeniu na ekranie Leki
     if (p == pl.asystent.leki.core.storage.StorageProblem.FILE_CORRUPT || p == pl.asystent.leki.core.storage.StorageProblem.CONTENT_AUTH_FAILED) return

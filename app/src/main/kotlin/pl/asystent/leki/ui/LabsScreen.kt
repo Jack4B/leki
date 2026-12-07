@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -173,7 +177,20 @@ fun LabsScreen(s: AppState, store: Store, onImport: () -> Unit, modifier: Modifi
                             }
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 LinkButton("Zmień nazwę lub zakres", { markerEdit = open }, Modifier.weight(1f, fill = false))
-                                LinkButton(if (open.pin) "★ Odepnij" else "☆ Przypnij", { store.update { st -> st.saveMarker(open.copy(pin = !open.pin)) }; toast(if (open.pin) "Odpięto parametr" else "Przypięto parametr na górze listy") })
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(8.dp))
+                                        .clickable(role = Role.Button) {
+                                            store.update { st -> st.saveMarker(open.copy(pin = !open.pin)) }
+                                            toast(if (open.pin) "Odpięto parametr" else "Przypięto parametr na górze listy")
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    PhIcon(if (open.pin) Ph.StarFill else Ph.Star, size = 15.dp, tint = pal.accent)
+                                    Text(if (open.pin) "Odepnij" else "Przypnij", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
+                                }
                             }
                         }
                     }
@@ -315,7 +332,7 @@ private fun MarkersDialog(s: AppState, onEdit: (Marker) -> Unit, onNew: () -> Un
                         Text(m.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                         Hint(listOf(m.unit, rangeText(m).takeIf { it.isNotEmpty() }?.let { "zakres odniesienia $it" } ?: "bez zakresu", m.grp).filter { it.isNotEmpty() }.joinToString(", "))
                     }
-                    if (m.pin) Text("★", style = TextStyle(fontSize = 15.sp, color = pal.accent))
+                    if (m.pin) Icon(Ph.StarFill, contentDescription = "Przypięty parametr", modifier = Modifier.size(16.dp), tint = pal.accent)
                     Text("Edytuj", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
                 }
             }

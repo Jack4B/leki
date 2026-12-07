@@ -24,6 +24,10 @@ data class Med(
     val stockDate: LocalDate? = null,
     /** Wyróżnia lek na ciśnienie na górze powiązań ±60 min przy pomiarach ciśnienia. */
     val bpRelated: Boolean = false,
+    /** Lek doraźny („w razie potrzeby”): nie ma stałych pór dnia ani nie liczy się jako pominięta dawka w planie. */
+    val prn: Boolean = false,
+    /** Domyślna jednorazowa dawka leku doraźnego (w [unit]). */
+    val prnDose: Double = 1.0,
 )
 
 data class Event(
@@ -51,6 +55,15 @@ data class Lab(val id: String, val date: LocalDate, val marker: String, val valu
 
 data class Skipped(val reason: String, val note: String = "")
 
+/** Jedno przyjęcie leku doraźnego („w razie potrzeby”) zapisane w danym dniu. */
+data class PrnDose(
+    val id: String,
+    val medId: String,
+    val time: LocalTime,
+    val dose: Double = 1.0,
+    val note: String = "",
+)
+
 data class DayRec(
     val taken: Set<String> = emptySet(),
     val times: Map<String, LocalTime> = emptyMap(),
@@ -58,8 +71,9 @@ data class DayRec(
     val water: Int = 0,
     val note: String = "",
     val results: Map<String, String> = emptyMap(),
+    val prn: List<PrnDose> = emptyList(),
 ) {
-    val isBlank get() = taken.isEmpty() && skipped.isEmpty() && water == 0 && note.isBlank() && results.isEmpty()
+    val isBlank get() = taken.isEmpty() && skipped.isEmpty() && water == 0 && note.isBlank() && results.isEmpty() && prn.isEmpty()
 }
 
 data class Bp(
@@ -165,6 +179,8 @@ data class Settings(
     val cyklFrom: String = "",
     /** Zakładka „Ciśnienie” jest widoczna (osoba, która nie mierzy ciśnienia, może ją ukryć; dane zostają). */
     val bpOn: Boolean = true,
+    /** Karta ciśnieniomierza Bluetooth (Braun BUA6350) na ekranie Ciśnienia: domyślnie ukryta, do włączenia w Ustawieniach. */
+    val bpBleOn: Boolean = false,
     /** Zakładka „Badania” (wyniki i EKG) jest widoczna. */
     val labsOn: Boolean = true,
     /** Rok urodzenia osoby (0 = nie podano); wiek liczy się na dzień raportu, więc nie wymaga aktualizacji. */

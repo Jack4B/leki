@@ -17,7 +17,7 @@ object StudyText {
     internal class Row(val text: String, val width: Int, val top: Int, val bottom: Int)
 
     private val SENTENCE_END = Regex("""[.!?…]["”')\]]*$""")
-    private val SIGNATURE = Regex("""(?i)^\s*(lek\.?\s*med|lekarz\b|lek\.|specjalista|dr\s|prof\.|podpis|pieczęć|pieczątka|prawo wykonywania)|(?<!\d)\d{7}(?!\d)""")
+    private val SIGNATURE = Regex("""(?iu)^\s*(lek\.?\s*med|lekarz\b|lek\.|specjalista|dr\s|prof\.|podpis|pieczęć|pieczątka|prawo wykonywania)|(?<!\d)\d{7}(?!\d)""")
     private val CONCLUSIONS = Regex("""(?i)^\s*wniosk(i|ek)\s*:?\s*""")
     private val DATE_ISO = Regex("""(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)""")
     private val DATE_PL = Regex("""(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)""")

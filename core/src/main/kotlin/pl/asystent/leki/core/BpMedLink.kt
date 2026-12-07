@@ -45,7 +45,10 @@ object BpMedLink {
                 val medId = key.substring(0, sep)
                 val slotId = key.substring(sep + 1)
                 val med = state.med(medId) ?: continue
-                val takenDt = LocalDateTime.of(d, takenTime)
+                // Dawka z pory wieczornej/nocnej (>=18:00) odhaczona po północy (<06:00) dotyczy w rzeczywistości dnia d+1 (jak w Stats.doseOffset).
+                val slot = state.slot(slotId)
+                val effectiveDate = if (slot != null && slot.time.hour >= 18 && takenTime.hour < 6) d.plusDays(1) else d
+                val takenDt = LocalDateTime.of(effectiveDate, takenTime)
                 val delta = Duration.between(bpDt, takenDt).toMinutes()
                 if (abs(delta) <= maxMin) {
                     out.add(
@@ -53,8 +56,26 @@ object BpMedLink {
                             medId = med.id,
                             medName = med.name,
                             slotId = slotId,
-                            takenDate = d,
+                            takenDate = effectiveDate,
                             takenTime = takenTime,
+                            deltaMinutes = delta,
+                            bpRelated = med.bpRelated,
+                        ),
+                    )
+                }
+            }
+            for (p in rec.prn) {
+                val med = state.med(p.medId) ?: continue
+                val takenDt = LocalDateTime.of(d, p.time)
+                val delta = Duration.between(bpDt, takenDt).toMinutes()
+                if (abs(delta) <= maxMin) {
+                    out.add(
+                        LinkedDose(
+                            medId = med.id,
+                            medName = "${med.name} (doraźnie)",
+                            slotId = "prn:${p.id}",
+                            takenDate = d,
+                            takenTime = p.time,
                             deltaMinutes = delta,
                             bpRelated = med.bpRelated,
                         ),
@@ -65,15 +86,17 @@ object BpMedLink {
         return out.sortedWith(
             compareByDescending<LinkedDose> { it.bpRelated }
                 .thenBy { abs(it.deltaMinutes) }
-                .thenBy { it.medName.lowercase() },
+                .thenBy { it.deltaMinutes }
+                .thenBy { it.medName.lowercase() }
+                .thenBy { it.slotId },
         )
     }
 
     /** Zwięzły opis listy powiązanych dawek do wyświetlenia pod pomiarem ciśnienia (np. max 3 nazwy + reszta). */
-    fun summaryText(doses: List<LinkedDose>, maxShown: Int = 3): String {
+    fun summaryText(doses: List<LinkedDose>, maxShown: Int = 3, windowMinutes: Long = WINDOW_MINUTES): String {
         if (doses.isEmpty()) return ""
         val head = doses.take(maxShown).joinToString(", ") { it.shortLabel() }
         val extra = doses.size - maxShown
-        return if (extra > 0) "Dawki ±60 min: $head i $extra więcej" else "Dawki ±60 min: $head"
+        return if (extra > 0) "Dawki ±$windowMinutes min: $head i $extra więcej" else "Dawki ±$windowMinutes min: $head"
     }
 }

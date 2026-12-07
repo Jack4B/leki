@@ -162,4 +162,60 @@ class LabScanTest {
         val c = LabScan.candidates(LabScan.parseRows(listOf("Potas (K)  4,2  mmol/l  3,5 - 5,1")), s).single()
         assertEquals("x1", c.markerId); assertNull(c.proposed)
     }
+
+    @Test fun applyReplacesEventLabIdSoSaveEventPreservesScan() {
+        val date = LocalDate.of(2030, 5, 10)
+        val ev = Event("k1", date, "Kontrola potasu", field = "Potas", marker = "potas")
+        val s = AppState(created = date.minusDays(10)).saveEvent(ev).setEventResult("k1", "4,0")
+        assertEquals(listOf("ev:k1"), s.labs.map { it.id })
+        val c = LabScan.candidates(LabScan.parseRows(listOf("Potas  4,4  mmol/l  3,6 - 5,0")), s)
+        val afterScan = LabScan.apply(s, date, c)
+        val lab = afterScan.labs.single()
+        assertFalse(lab.id.startsWith("ev:"), "wynik ze skanu dostaje własne id zamiast ev:")
+        assertEquals("ze skanu", lab.note)
+        assertEquals(3.6, lab.lo)
+        val afterSaveEvent = afterScan.saveEvent(ev.copy(title = "Kontrola potasu (zmieniona)"))
+        assertEquals(1, afterSaveEvent.labs.size)
+        assertEquals("ze skanu", afterSaveEvent.labs.single().note)
+        assertEquals(3.6, afterSaveEvent.labs.single().lo)
+    }
+
+    @Test fun parseRowHandlesNumbersInTestNames() {
+        val b12 = row("Witamina B 12  420  pg/ml  197 - 771")!!
+        assertEquals("Witamina B 12", b12.name)
+        assertEquals(420.0, b12.value)
+        assertEquals("pg/ml", b12.unit)
+        assertEquals("witb12", LabScan.knownId(b12.name))
+
+        val vitD = row("25 OH Witamina D  34,5  ng/ml  30 - 100")!!
+        assertEquals("25 OH Witamina D", vitD.name)
+        assertEquals(34.5, vitD.value)
+        assertEquals("ng/ml", vitD.unit)
+        assertEquals("witd", LabScan.knownId(vitD.name))
+
+        val vitD3 = row("Witamina D3 25 (OH)  38,2  ng/ml  30 - 100")!!
+        assertEquals(38.2, vitD3.value)
+        assertEquals("ng/ml", vitD3.unit)
+        assertEquals("witd", LabScan.knownId(vitD3.name))
+    }
+
+    @Test fun parseRowDetectsMultipleReferenceRangesAndMatchesExistingMarker() {
+        val r = row("Hemoglobina  14,5  g/dl  K: 12,0 - 16,0  M: 14,0 - 18,0")!!
+        assertEquals(2, r.ranges.size)
+        assertEquals(12.0 to 16.0, r.ranges[0])
+        assertEquals(14.0 to 18.0, r.ranges[1])
+
+        // Bez ustawionego zakresu w aplikacji: ostrzeżenie o wielu zakresach
+        val sEmpty = AppState(markers = emptyList())
+        val cNew = LabScan.candidates(listOf(r), sEmpty).single()
+        assertTrue(cNew.ambiguousRange)
+        assertTrue(LabScan.warnings(cNew, sEmpty, LocalDate.of(2030, 5, 10)).any { it.kind == WarningKind.Range })
+
+        // Z istniejącym zakresem 14–18: dobiera właściwy zakres bez niejednoznaczności
+        val sExisting = AppState(markers = listOf(Marker("hemoglobina", "Hemoglobina", "g/dl", 14.0, 18.0)))
+        val cMatched = LabScan.candidates(listOf(r), sExisting).single()
+        assertFalse(cMatched.ambiguousRange)
+        assertEquals(14.0, cMatched.lo)
+        assertEquals(18.0, cMatched.hi)
+    }
 }

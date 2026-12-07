@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -169,9 +170,17 @@ private suspend fun readPdfEcg(ctx: android.content.Context, uri: android.net.Ur
     // nagłówek wydruku (data, tętno, ocena rytmu): osobny, mały render 200 dpi, na którym OCR był sprawdzony
     val meta = runCatching {
         val small = ScanImages.renderFirstPdfPage(ctx, uri, DPI_FALLBACK)
-        val upright = if (dig.vertical) Bitmap.createBitmap(small, 0, 0, small.width, small.height, Matrix().apply { postRotate(-90f) }, true).also { small.recycle() } else small
-        OcrEngine().use { eng -> EcgMeta.parse(LabScan.rows(eng.recognize(upright))) }
-    }.getOrNull()
+        val upright = try {
+            if (dig.vertical) Bitmap.createBitmap(small, 0, 0, small.width, small.height, Matrix().apply { postRotate(-90f) }, true) else small
+        } finally {
+            if (dig.vertical && !small.isRecycled) small.recycle()
+        }
+        try {
+            OcrEngine().use { eng -> EcgMeta.parse(LabScan.rows(eng.recognize(upright))) }
+        } finally {
+            if (!upright.isRecycled) upright.recycle()
+        }
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
     val now = java.time.LocalDateTime.now()
     val ecg = Ecg(
         newId(), meta?.date ?: now.toLocalDate(), meta?.time ?: now.toLocalTime().withSecond(0).withNano(0),
@@ -490,6 +499,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
     val toast = LocalToast.current
     val undo = LocalUndo.current
     val ctx = LocalContext.current
+    val curState by store.state.collectAsStateWithLifecycle()
     var date by remember { mutableStateOf(initial.date) }
     var time by remember { mutableStateOf(initial.time) }
     var hr by remember { mutableStateOf(if (initial.watchHr > 0) initial.watchHr.toString() else "") }
@@ -527,7 +537,7 @@ fun EcgEditor(initial: Ecg, isNew: Boolean, store: Store, onClose: () -> Unit) {
         val ownBpm = result.hrMedian
         if (watchBpm > 0 && ownBpm != null && Math.abs(ownBpm - watchBpm) / watchBpm > 0.15)
             Notice("Tętno z przebiegu (${Math.round(ownBpm)}/min) wyraźnie różni się od tętna z zegarka ($watchBpm/min). Przebieg mógł zostać odczytany w złej skali albo z błędem: porównaj go z wydrukiem i nie opieraj się na analizie.")
-        if (isNew && store.state.value.ecgs.any { it.date == date && it.time == time })
+        if (isNew && curState.ecgs.any { it.date == date && it.time == time })
             Notice("Zapis EKG z tą datą i godziną już istnieje. Jeśli to ten sam wydruk, anuluj, żeby nie dublować zapisu.")
         EcgFindings(result)
         EcgMethods()
