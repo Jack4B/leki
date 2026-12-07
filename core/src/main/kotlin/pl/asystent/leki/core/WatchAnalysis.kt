@@ -182,7 +182,29 @@ object WatchAnalysis {
                 }
             }
         }
+        correlation(s, today)?.let { out.add(it) }
         return out.sortedByDescending { it.note }
+    }
+
+    /** Ile dni wstecz liczyć zależność ciśnienia i tętna spoczynkowego. */
+    const val CORR_DAYS = 30
+
+    /**
+     * Zależność średniego ciśnienia skurczowego z dnia i tętna spoczynkowego z zegarka (źródło z największą liczbą dni) z ostatnich [CORR_DAYS] dni,
+     * od [Correlation.MIN_N] dni z obiema wartościami. Opis liczb ze współczynnikiem Pearsona; korelacja nie oznacza przyczyny.
+     */
+    fun correlation(s: AppState, today: LocalDate): WatchFinding? {
+        val from = today.minusDays(CORR_DAYS - 1L)
+        val rest = s.hr.filter { it.date >= from && it.date <= today && it.resting != null }
+        val src = rest.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key ?: return null
+        val restBy = rest.filter { it.source == src }.associate { it.date to it.resting!!.toDouble() }
+        val bpBy = s.bp.filter { it.date >= from && it.date <= today }.groupBy { it.date }.mapValues { (_, l) -> l.map { it.sys }.average() }
+        val days = restBy.keys.filter { it in bpBy }.sorted()
+        val r = Correlation.pearson(days.map { bpBy.getValue(it) }, days.map { restBy.getValue(it) }) ?: return null
+        val rTxt = (if (r < 0) "−" else "") + lnum(Math.round(abs(r) * 100) / 100.0)
+        return WatchFinding("Ciśnienie skurczowe a tętno spoczynkowe · ${HeartRate.sourceLabel(src)}",
+            "Z ${days.size} dni z obiema wartościami (ostatnie $CORR_DAYS dni): r = $rTxt, ${Correlation.strength(r)} (konwencja Cohena). " +
+                "Dodatnia oznacza, że w dniach z wyższym ciśnieniem tętno spoczynkowe też bywa wyższe. Korelacja nie oznacza, że jedno wpływa na drugie, a przy kilkunastu dniach bywa przypadkowa.")
     }
 
     /** Serie do wykresów z okresu [from]..[to]: tętno spoczynkowe, średnie dzienne, saturacja, oddech i HRV (każde źródło osobno, od 2 dni). */

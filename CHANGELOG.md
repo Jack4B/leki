@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.22.0-preview
+
+**Dokładniejsze wykresy danych z zegarka z przybliżaniem.** Do tej pory wykresy miały jeden punkt na dzień (dzienne podsumowania) i nie dało się ich przybliżać.
+
+- **Zakładka „Doba”** w widoku „Dane z zegarka”: surowe odczyty tętna z Health Connect z wybranego dnia, 3 albo 7 dni, pobierane na żywo i **niezapisywane** (kopia nie rośnie), w przedziałach 5, 15 albo 60 minut (zakres min–max i średnia). Na osi czasu **pomiary ciśnienia** (bursztynowe) i **przyjęte dawki leków** z godziną przyjęcia, także doraźne (szare). Statystyki: najniżej/średnio/najwyżej, noc (0:00–5:59) i dzień, najniższa średnia z 30 minut (przybliżenie tętna w czasie snu), udział czasu powyżej 100 i poniżej 50/min; lista pomiarów ciśnienia z tętnem z ciśnieniomierza i z zegarka w tej chwili (±10 min). Przewijanie dni strzałkami, wybór zegarka.
+- **Nowy wykres z przybliżaniem** (`ZoomChart`): przybliżanie dwoma palcami i przyciskami +/−, przesuwanie, „Całość”, dotknięcie punktu albo zdarzenia pokazuje wartość i godzinę; oś pionowa dopasowuje się do widocznego fragmentu; linia urywa się w przerwach (dni bez danych, zdjęty zegarek).
+- **Zakładka „Trendy”** (dawniej „Wykresy”): dla każdego dnia zakres (min–max), średnia i tętno spoczynkowe (czerwona linia) na jednym wykresie, z pasmem typowego zakresu; saturacja, oddech i HRV z zakresem dnia; okresy 7, 30, 90 dni i rok.
+- **Zależność ciśnienia i tętna spoczynkowego** (`WatchAnalysis.correlation`, `Correlation`): współczynnik korelacji Pearsona z ostatnich 30 dni (od 7 dni z obiema wartościami), opis siły według konwencji Cohena, z zastrzeżeniem, że korelacja nie oznacza przyczyny; w przeglądzie, raporcie dla lekarza i tekście dla AI.
+- Logika w `core/.../WatchTimeline.kt` (przedziały, statystyki doby, tętno w chwili pomiaru, zdarzenia z dziennika, korelacja) z testami `WatchTimelineTest`.
+
 ## 0.21.0-preview
 
 **Analiza i wykresy danych z zegarka.** Do tej pory karta pokazywała same liczby; teraz dane są porównywane z opublikowanymi zakresami dla dorosłych i z własną średnią, z wykresami. Tylko opis liczb ze źródłami, bez rozpoznań (`core/.../WatchAnalysis.kt`, testy `WatchAnalysisTest`).
