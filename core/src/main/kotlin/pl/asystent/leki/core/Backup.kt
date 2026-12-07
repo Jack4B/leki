@@ -360,6 +360,18 @@ object Backup {
                 if (min > avg || avg > max) return@mapNotNull null
                 HrDay(date, o["src"].strOr().take(120), min, avg, max, (o["n"].number()?.toInt() ?: 0).coerceIn(0, 100_000), bpm("rest"))
             }.distinctBy { it.date to it.source }.let { HeartRate.merge(emptyList(), it) },
+            vitals = d["vitals"].arr().orEmpty().mapNotNull { x ->
+                val o = x as? JsonObject ?: return@mapNotNull null
+                val kind = VitalKind.of(o["k"].str()) ?: return@mapNotNull null
+                val date = o["d"].date() ?: return@mapNotNull null
+                fun v(k: String) = o[k].number()?.takeIf { it in kind.valid }
+                val min = v("min") ?: return@mapNotNull null
+                val avg = v("avg") ?: return@mapNotNull null
+                val max = v("max") ?: return@mapNotNull null
+                if (min > avg || avg > max) return@mapNotNull null
+                val n = (o["n"].number()?.toInt() ?: 0).coerceIn(0, 100_000)
+                VitalDay(kind, date, o["src"].strOr().take(120), min, avg, max, n, (o["low"].number()?.toInt() ?: 0).coerceIn(0, n))
+            }.distinctBy { Triple(it.kind, it.date, it.source) }.let { Vitals.merge(emptyList(), it) },
         )
     }
 
@@ -499,6 +511,15 @@ object Backup {
                 add(buildJsonObject {
                     put("d", h.date.toString()); put("src", h.source); put("min", h.min); put("avg", h.avg); put("max", h.max); put("n", h.n)
                     if (h.resting != null) put("rest", h.resting)
+                })
+            }
+        }
+        if (s.vitals.isNotEmpty()) putJsonArray("vitals") {
+            s.vitals.forEach { v ->
+                add(buildJsonObject {
+                    put("k", v.kind.id); put("d", v.date.toString()); put("src", v.source)
+                    put("min", v.min); put("avg", v.avg); put("max", v.max); put("n", v.n)
+                    if (v.low > 0) put("low", v.low)
                 })
             }
         }

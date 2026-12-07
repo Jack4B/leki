@@ -213,7 +213,7 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
         }
 
         // tętno z zegarka (Health Connect) w części o ciśnieniu; puste, gdy w okresie nie ma danych
-        if (P.bp) h.append(HeartRate.reportHtml(s, per))
+        if (P.bp) { h.append(HeartRate.reportHtml(s, per)); h.append(Vitals.reportHtml(s, per)) }
 
         if (P.labs) h.append(labsHtml(s, per, P.labsPeriod))
 

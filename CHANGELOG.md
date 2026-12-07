@@ -10,7 +10,8 @@
 - **Kopia zapasowa:** nowe pola `hr` (lista podsumowań) i `settings.hrOn`, zapisywane tylko przy wartościach niedomyślnych; uszkodzone wpisy są odrzucane, stare kopie wczytują się bez zmian.
 - **Prywatność i Health Connect:** uprawnienia `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_HEALTH_DATA_HISTORY`, zapytanie o pakiet Health Connect (Android 13 i starsze) i ekran wyjaśnień `HealthPrivacyActivity` (wymagany do okna zgody). Przycisk „Usuń pobrane tętno” z „Cofnij”.
 - **Zależność:** `androidx.health.connect:connect-client` 1.1.0-beta01 (Google, Apache 2.0, bez sieci): ostatnia wersja zgodna z `compileSdk 35` i AGP 8.7 (1.1.0-beta02 i nowsze wymagają `compileSdk 36` i AGP 8.9.1). Ciągnie Guavę i protobuf (R8 je przycina).
-- Testy `core`: `HeartRateTest` (podsumowania, łączenie, zakres pobierania, nazwy źródeł, kopia, raporty) na zmyślonych danych.
+- **Saturacja, HRV i częstość oddechu** (na prośbę: OHealth zapisuje je do Health Connect): dzienne podsumowania (`core/.../Vitals.kt`, `VitalKind`, pole kopii `vitals`), dla saturacji liczba odczytów poniżej 90%. Karta pokazuje 7 dni, raporty sekcję „Inne parametry z zegarka” z adnotacją, że zegarek nie jest urządzeniem do rozpoznawania bezdechu (bez oceny); tekst dla AI ma tabelę saturacji. Uprawnienia `READ_OXYGEN_SATURATION`, `READ_HEART_RATE_VARIABILITY`, `READ_RESPIRATORY_RATE`. Informacji o bezdechu Health Connect nie udostępnia.
+- Testy `core`: `HeartRateTest` i `VitalsTest` (podsumowania, łączenie, zakres pobierania, nazwy źródeł, kopia, raporty) na zmyślonych danych.
 
 ## 0.19.0-preview
 

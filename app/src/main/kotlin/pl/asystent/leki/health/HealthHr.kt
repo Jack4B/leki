@@ -7,11 +7,18 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import pl.asystent.leki.core.HeartRate
 import pl.asystent.leki.core.HrDay
+import pl.asystent.leki.core.VitalDay
+import pl.asystent.leki.core.VitalKind
+import pl.asystent.leki.core.Vitals
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -25,6 +32,9 @@ object HealthHr {
     private const val PROVIDER = "com.google.android.apps.healthdata"
     val READ_HR: String = HealthPermission.getReadPermission(HeartRateRecord::class)
     val READ_RESTING: String = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+    val READ_SPO2: String = HealthPermission.getReadPermission(OxygenSaturationRecord::class)
+    val READ_HRV: String = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
+    val READ_RESP: String = HealthPermission.getReadPermission(RespiratoryRateRecord::class)
     /** Bez zgody na historię Health Connect udostępnia dane z 30 dni przed pierwszą zgodą; z nią pobieramy do roku wstecz. */
     const val DAYS_DEFAULT = 30
     const val DAYS_HISTORY = 365
@@ -44,7 +54,7 @@ object HealthHr {
         val history = runCatching {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         }.getOrDefault(false)
-        return setOf(READ_HR, READ_RESTING) + (if (history) setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY) else emptySet())
+        return setOf(READ_HR, READ_RESTING, READ_SPO2, READ_HRV, READ_RESP) + (if (history) setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY) else emptySet())
     }
 
     suspend fun granted(client: HealthConnectClient): Set<String> = client.permissionController.getGrantedPermissions()
@@ -76,6 +86,32 @@ object HealthHr {
                 pages++
             } while (!token.isNullOrEmpty() && pages < 100)
         }
+        return acc.days()
+    }
+
+    /** Czytanie wszystkich stron rekordów danego typu z zakresu (limit stron chroni przed zapętleniem). */
+    private suspend fun <T : Record> readAll(client: HealthConnectClient, type: kotlin.reflect.KClass<T>, range: TimeRangeFilter, maxPages: Int, each: (T) -> Unit) {
+        var token: String? = null
+        var pages = 0
+        do {
+            val resp = client.readRecords(ReadRecordsRequest(type, range, pageSize = 1000, pageToken = token))
+            resp.records.forEach(each)
+            token = resp.pageToken
+            pages++
+        } while (!token.isNullOrEmpty() && pages < maxPages)
+    }
+
+    /**
+     * Saturacja, HRV (RMSSD) i częstość oddechu od początku dnia [from], tylko te, na które jest zgoda; dzienne podsumowania. Informacji o bezdechu
+     * Health Connect nie udostępnia (nie ma takiego typu danych), więc zostaje ona w aplikacji zegarka.
+     */
+    suspend fun readVitals(client: HealthConnectClient, from: LocalDate, granted: Set<String>, zone: ZoneId = ZoneId.systemDefault()): List<VitalDay> {
+        val range = TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), Instant.now())
+        val acc = Vitals.Accumulator()
+        fun t(i: Instant) = LocalDateTime.ofInstant(i, zone)
+        if (READ_SPO2 in granted) readAll(client, OxygenSaturationRecord::class, range, 200) { r -> acc.add(VitalKind.Spo2, t(r.time), r.percentage.value, r.metadata.dataOrigin.packageName) }
+        if (READ_HRV in granted) readAll(client, HeartRateVariabilityRmssdRecord::class, range, 200) { r -> acc.add(VitalKind.Hrv, t(r.time), r.heartRateVariabilityMillis, r.metadata.dataOrigin.packageName) }
+        if (READ_RESP in granted) readAll(client, RespiratoryRateRecord::class, range, 200) { r -> acc.add(VitalKind.Resp, t(r.time), r.rate, r.metadata.dataOrigin.packageName) }
         return acc.days()
     }
 

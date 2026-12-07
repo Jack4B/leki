@@ -26,7 +26,9 @@ import kotlinx.coroutines.launch
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.HeartRate
+import pl.asystent.leki.core.Vitals
 import pl.asystent.leki.core.mergeHr
+import pl.asystent.leki.core.mergeVitals
 import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.health.HealthHr
@@ -54,16 +56,22 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
                 val client = HealthHr.client(ctx)
                 val granted = HealthHr.granted(client)
                 if (HealthHr.READ_HR !in granted) { error = "Brak zgody na odczyt tętna. Dotknij „Pobierz” jeszcze raz albo nadaj ją w Health Connect."; return@launch }
-                val from = HeartRate.fetchFrom(s.hr, today, HealthHr.maxDays(granted))
+                val maxDays = HealthHr.maxDays(granted)
+                val from = HeartRate.fetchFrom(s.hr, today, maxDays)
                 val days = HealthHr.read(client, from, granted)
-                if (days.isEmpty()) {
-                    toast("Brak tętna w Health Connect od ${shortDate(from)}. Sprawdź, czy aplikacja zegarka ma zgodę na zapis tętna.")
+                // saturacja, HRV i oddech: od dnia przed ostatnim zapisanym, jak tętno
+                val floor = today.minusDays(maxDays - 1L)
+                val vFrom = s.vitals.maxOfOrNull { it.date }?.let { maxOf(floor, minOf(today, it.minusDays(1))) } ?: floor
+                val vitals = HealthHr.readVitals(client, vFrom, granted)
+                if (days.isEmpty() && vitals.isEmpty()) {
+                    toast("Brak danych w Health Connect od ${shortDate(minOf(from, vFrom))}. Sprawdź, czy aplikacja zegarka ma zgodę na zapis tętna.")
                 } else {
-                    val before = s.hr
-                    store.update { it.mergeHr(days) }
-                    val sources = days.map { HeartRate.sourceLabel(it.source) }.distinct().joinToString(", ")
-                    val n = days.map { it.date }.distinct().size
-                    undo("Pobrano tętno z $n ${plN(n, "dnia", "dni", "dni")} ($sources)") { store.update { it.copy(hr = before) } }
+                    val beforeHr = s.hr; val beforeVitals = s.vitals
+                    store.update { it.mergeHr(days).mergeVitals(vitals) }
+                    val sources = (days.map { it.source } + vitals.map { it.source }).map { HeartRate.sourceLabel(it) }.distinct().joinToString(", ")
+                    val n = (days.map { it.date } + vitals.map { it.date }).distinct().size
+                    val what = if (vitals.isEmpty()) "tętno" else "tętno i inne parametry"
+                    undo("Pobrano $what z $n ${plN(n, "dnia", "dni", "dni")} ($sources)") { store.update { it.copy(hr = beforeHr, vitals = beforeVitals) } }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -106,10 +114,10 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
                 }
                 HealthHr.Availability.Available -> {
                     val week = s.hr.filter { it.date > today.minusDays(7) }
-                    if (s.hr.isEmpty()) {
-                        Hint("Pobiera dzienne podsumowania tętna, które aplikacje zegarków (np. OHealth, Garmin Connect) zapisują w Health Connect. Wszystko zostaje na telefonie.")
+                    if (s.hr.isEmpty() && s.vitals.isEmpty()) {
+                        Hint("Pobiera dzienne podsumowania tętna (oraz saturacji, HRV i częstości oddechu, jeśli zegarek je zapisuje), które aplikacje zegarków (np. OHealth, Garmin Connect) zapisują w Health Connect. Wszystko zostaje na telefonie.")
                     } else {
-                        if (week.isEmpty()) Hint("Brak danych z ostatnich 7 dni. Ostatni dzień w danych: ${shortDate(s.hr.maxOf { it.date })}.")
+                        if (week.isEmpty() && s.hr.isNotEmpty()) Hint("Brak tętna z ostatnich 7 dni. Ostatni dzień w danych: ${shortDate(s.hr.maxOf { it.date })}.")
                         HeartRate.summary(week).forEach { x ->
                             val trend = s.hr.filter { it.source == x.source }.takeLast(14).map { it.avg.toDouble() }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -123,18 +131,25 @@ fun HeartRateCard(s: AppState, store: Store, today: LocalDate, modifier: Modifie
                                 if (trend.size >= 2) Sparkline(trend, out = false)
                             }
                         }
-                        Hint("Tętno z nadgarstka jest orientacyjne. Trafia do raportu dla lekarza i tekstu dla AI razem z ciśnieniem.")
+                        val vWeek = s.vitals.filter { it.date > today.minusDays(7) }
+                        Vitals.summary(vWeek).forEach { x ->
+                            Column {
+                                Text("${x.kind.label} · ${HeartRate.sourceLabel(x.source)}", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                                Text("7 dni: " + Vitals.line(x), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+                            }
+                        }
+                        Hint("Dane z zegarka są orientacyjne (to nie urządzenie medyczne ani ocena bezdechu). Trafiają do raportu dla lekarza i tekstu dla AI razem z ciśnieniem. Informacji o bezdechu Health Connect nie udostępnia: zostaje w aplikacji zegarka.")
                     }
                     if (error.isNotEmpty()) Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        LekiButton(if (busy) "Pobieram…" else "Pobierz tętno z zegarka", { start() }, Modifier.weight(1f), primary = s.hr.isEmpty(), tonal = s.hr.isNotEmpty(), enabled = !busy, icon = Ph.Heartbeat)
+                        LekiButton(if (busy) "Pobieram…" else "Pobierz dane z zegarka", { start() }, Modifier.weight(1f), primary = s.hr.isEmpty(), tonal = s.hr.isNotEmpty(), enabled = !busy, icon = Ph.Heartbeat)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         LinkButton("Health Connect ›", { if (!HealthHr.openSettings(ctx)) toast("Nie udało się otworzyć Health Connect.") })
-                        if (s.hr.isNotEmpty()) LinkButton("Usuń pobrane tętno", {
-                            val before = s.hr
-                            store.update { it.copy(hr = emptyList()) }
-                            undo("Usunięto pobrane tętno z zegarka") { store.update { it.copy(hr = before) } }
+                        if (s.hr.isNotEmpty() || s.vitals.isNotEmpty()) LinkButton("Usuń pobrane dane", {
+                            val beforeHr = s.hr; val beforeVitals = s.vitals
+                            store.update { it.copy(hr = emptyList(), vitals = emptyList()) }
+                            undo("Usunięto pobrane dane z zegarka") { store.update { it.copy(hr = beforeHr, vitals = beforeVitals) } }
                         }, danger = true)
                     }
                 }

@@ -223,6 +223,8 @@ data class AppState(
     val cykl: CyklData = CyklData(),
     /** Dzienne podsumowania tętna z zegarka (Health Connect); patrz [HrDay]. */
     val hr: List<HrDay> = emptyList(),
+    /** Dzienne podsumowania innych parametrów z zegarka (saturacja, HRV, częstość oddechu); patrz [VitalDay]. */
+    val vitals: List<VitalDay> = emptyList(),
 ) {
     fun day(d: LocalDate): DayRec = days[d] ?: DayRec()
     fun med(id: String): Med? = meds.firstOrNull { it.id == id }

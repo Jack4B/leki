@@ -17,6 +17,9 @@
     <!-- Tętno z zegarka przez Health Connect (tylko odczyt, na telefonie; dane zapisują aplikacje zegarków, np. OHealth, Garmin Connect) -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <!-- Health Connect jako osobna aplikacja (Android 13 i starsze) -->
