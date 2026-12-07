@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const assets = path.join(root, 'node_modules/@phosphor-icons/core/assets');
 /* nazwa w kodzie -> [waga, nazwa pliku Phosphor] */
 const icons = {
-  Pill: ['regular', 'pill'], Heartbeat: ['regular', 'heartbeat'], Flask: ['regular', 'flask'], FileText: ['regular', 'file-text'],
+  Pill: ['regular', 'pill'], Heart: ['regular', 'heart'], Heartbeat: ['regular', 'heartbeat'], Flask: ['regular', 'flask'], FileText: ['regular', 'file-text'],
   GearSix: ['regular', 'gear-six'], Notebook: ['regular', 'notebook'], CalendarCheck: ['regular', 'calendar-check'], CaretRight: ['regular', 'caret-right'],
   CaretLeft: ['regular', 'caret-left'], Copy: ['regular', 'copy'], DownloadSimple: ['regular', 'download-simple'], UploadSimple: ['regular', 'upload-simple'],
   LockKey: ['regular', 'lock-key'], Printer: ['regular', 'printer'], Plus: ['bold', 'plus'], Check: ['bold', 'check'], CheckCircle: ['fill', 'check-circle'],
@@ -17,6 +17,7 @@ const icons = {
   X: ['regular', 'x'], Bell: ['regular', 'bell'], Clock: ['regular', 'clock'], Info: ['regular', 'info'], FloppyDisk: ['regular', 'floppy-disk'],
   User: ['regular', 'user'], Sliders: ['regular', 'sliders-horizontal'], CalendarBlank: ['regular', 'calendar-blank'], Scan: ['regular', 'scan'],
   ArrowLeft: ['regular', 'arrow-left'], ListChecks: ['regular', 'list-checks'], Stethoscope: ['regular', 'stethoscope'], Table: ['regular', 'table'], Sparkle: ['regular', 'sparkle'], ShareNetwork: ['regular', 'share-network'], Pencil: ['regular', 'pencil-simple'],
+  Star: ['regular', 'star'], StarFill: ['fill', 'star'], ArrowsOut: ['regular', 'arrows-out'],
 };
 let out = `package pl.asystent.leki.ui
 

@@ -657,13 +657,13 @@ private fun BpZoomChart(s: AppState, list: List<Bp>, from: LocalDate, today: Loc
         series, BpChart.x(fromT), BpChart.x(toT), ::label, ::axis,
         "Wykres ciśnienia skurczowego i rozkurczowego z progami $hiSys/$hiDia i przyjętymi dawkami leków",
         refs = listOf(hiSys.toDouble(), hiDia.toDouble()), markers = markers, height = 260.dp, minSpan = 360.0,
-        bars = bars, onBars = onBars, pair = true, legend = false,
+        bars = bars, onBars = onBars, pair = true, legend = false, title = "Ciśnienie: skurczowe i rozkurczowe",
     )
     Hint(
         "Dotknij punktu, żeby zobaczyć pomiar; przybliżaj dwoma palcami albo podwójnym dotknięciem, przesuwaj palcem w poziomie albo suwakiem. " +
             "Po oddaleniu linia pokazuje średnie dnia, tygodnia albo 30 dni. " +
             (if (markers.isEmpty()) "" else if (onlyBp) "Kropki nad wykresem: przyjęte dawki leków na ciśnienie. " else "Kropki nad wykresem: przyjęte dawki leków (oznacz lek „Lek na ciśnienie”, aby pokazywać tylko takie). ") +
-            "Przerwy od ${Trend.GAP_DAYS} dni bez pomiaru przerywają linię.",
+            "Przerwy od ${Trend.GAP_DAYS} dni bez pomiaru przerywają linię. Przycisk ze strzałkami otwiera wykres na całym ekranie (najlepiej po obróceniu telefonu).",
         Modifier.padding(top = 6.dp),
     )
 }

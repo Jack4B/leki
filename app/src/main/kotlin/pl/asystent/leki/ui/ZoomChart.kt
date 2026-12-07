@@ -12,6 +12,28 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -105,8 +127,8 @@ private val LANE = 22.dp
  * - Pasmo typowego zakresu [band], linie progów [refs] (przerywane, z wartością) i zdarzenia [markers] w pasku nad wykresem (bliskie łączą
  *   się w znacznik z liczbą). Oś pionowa dopasowuje się do widocznego fragmentu, podziałka osi czasu do szerokości okna. Początkowe okno
  *   obejmuje [fitTo] (miejsca z danymi).
+ * - Przycisk ze strzałkami w rzędzie nad wykresem otwiera go na całym ekranie ([ChartFullScreen], nagłówek [title]) z tym samym oknem widoku.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZoomChart(
     series: List<ZSeries>,
@@ -126,13 +148,47 @@ fun ZoomChart(
     onBars: ((Boolean) -> Unit)? = null,
     pair: Boolean = false,
     legend: Boolean = series.size > 1,
+    title: String = description.substringBefore(':'),
 ) {
     if (series.isEmpty() || series[0].levels.isEmpty()) return
+    val start = remember(xMin, xMax, fitTo) { fitTo?.let { ChartMath.fit(it, xMin, xMax, minSpan) } ?: (xMin to xMax) }
+    // widoczne okno wspólne dla wykresu na ekranie i na pełnym ekranie: po zamknięciu zostaje to, co było oglądane
+    val win = remember(start) { mutableStateOf(start) }
+    var big by rememberSaveable { mutableStateOf(false) }
+    ZoomChartBody(series, xMin, xMax, xLabel, axisLabel, description, modifier, band, refs, markers, height, minSpan, steps, bars, onBars, pair, legend, win, fill = false, onFull = { big = true })
+    if (big) ChartFullScreen(title, onClose = { big = false }) { m ->
+        ZoomChartBody(series, xMin, xMax, xLabel, axisLabel, description, m, band, refs, markers, height, minSpan, steps, bars, onBars, pair, legend, win, fill = true, onFull = null)
+    }
+}
+
+/** Wykres z [ZoomChart]: [fill] = na pełnym ekranie (wysokość z dostępnego miejsca, przy szerokim ekranie suwak i przyciski w jednym rzędzie). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ZoomChartBody(
+    series: List<ZSeries>,
+    xMin: Double, xMax: Double,
+    xLabel: (Double) -> String,
+    axisLabel: (x: Double, step: Double) -> String,
+    description: String,
+    modifier: Modifier,
+    band: Pair<Double, Double>?,
+    refs: List<Double>,
+    markers: List<ZMarker>,
+    height: Dp,
+    minSpan: Double,
+    steps: List<Double>,
+    bars: Boolean,
+    onBars: ((Boolean) -> Unit)?,
+    pair: Boolean,
+    legend: Boolean,
+    winState: MutableState<Pair<Double, Double>>,
+    fill: Boolean,
+    onFull: (() -> Unit)?,
+) {
     val ink = pal.ink; val ink3 = pal.ink3; val line = pal.line; val accent = pal.accent; val soft = pal.accentSoft
     val warn = pal.warn; val danger = pal.danger; val surface = pal.surface
     val full = max(1.0, xMax - xMin)
-    val start = remember(xMin, xMax, fitTo) { fitTo?.let { ChartMath.fit(it, xMin, xMax, minSpan) } ?: (xMin to xMax) }
-    var win by remember(start) { mutableStateOf(start) }
+    var win by winState
     val v0 = win.first; val v1 = win.second
     var sel by remember(series) { mutableStateOf<ZPoint?>(null) }
     var selMarkers by remember(markers) { mutableStateOf<List<ZMarker>>(emptyList()) }
@@ -147,21 +203,26 @@ fun ZoomChart(
     val cur: List<ZLevel> = series.map { s -> s.levels.firstOrNull { it.step == lvl.step } ?: s.levels[li.coerceAtMost(s.levels.lastIndex)] }
     val allPts = cur.flatMap { it.points }
     val laneH = if (markers.isEmpty()) 0.dp else LANE
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
 
     fun show(w: Pair<Double, Double>) { win = w }
 
     Column(modifier) {
-        if (onBars != null || legend) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // na pełnym ekranie legenda jest zawsze, bo nie ma obok opisu z ekranu, z którego wykres otwarto
+        val showLegend = legend || (fill && series.size > 1)
+        if (onBars != null || showLegend || onFull != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (legend) series.forEach { s -> LegendSwatch(s.name, s.color) }
+                if (showLegend) series.forEach { s -> LegendSwatch(s.name, s.color) }
             }
             if (onBars != null) {
                 StyleChip("Krzywa", !bars) { onBars(false) }
                 StyleChip("Słupki", bars) { onBars(true) }
             }
+            // pełny ekran: przy obróconym telefonie wykres zajmuje prawie cały ekran
+            if (onFull != null) IconAction(Ph.ArrowsOut, "Wykres na pełnym ekranie", onFull, tonal = false)
         }
         Canvas(
-            Modifier.fillMaxWidth().height(height + laneH)
+            (if (fill) Modifier.weight(1f).heightIn(min = 120.dp) else Modifier.height(height + laneH)).fillMaxWidth()
                 .semantics { contentDescription = "$description. Widoczny fragment: ${xLabel(v0)} – ${xLabel(v1)}." }
                 // dotknięcie: wartość albo zdarzenie; podwójne: przybliżenie ×2 w tym miejscu (detektor zewnętrzny widzi, że przesuwanie zużyło zdarzenia)
                 .pointerInput(allPts, markers, laneH, xMin, xMax, minSpan) {
@@ -364,11 +425,10 @@ fun ZoomChart(
             }
         }
         // podgląd całego okresu: zaznaczone okno; przeciąganie przesuwa, dotknięcie przenosi okno w to miejsce
-        if (full > minSpan * 1.5) {
+        val slider: @Composable (Modifier) -> Unit = { m ->
             val overview = primary.levels.last()
             Canvas(
-                Modifier.fillMaxWidth().padding(top = 6.dp).height(30.dp)
-                    .semantics { contentDescription = "Suwak: przesuwa widoczny fragment wykresu" }
+                m.semantics { contentDescription = "Suwak: przesuwa widoczny fragment wykresu" }
                     .pointerInput(xMin, xMax, minSpan) {
                         detectTapGestures { o ->
                             val w = size.width - PAD_L.toPx() - PAD_R.toPx()
@@ -398,13 +458,26 @@ fun ZoomChart(
                 drawRoundRect(accent, Offset(a, 0f), Size(b - a, h), CornerRadius(6.dp.toPx()), style = Stroke(2.dp.toPx()))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val hasSlider = full > minSpan * 1.5
+        val buttons: @Composable RowScope.(Modifier) -> Unit = { allMod ->
             val b = Modifier.widthIn(min = 46.dp)
             LekiButton("−", { show(ChartMath.zoom(v0, v1, (v0 + v1) / 2, 1 / 1.8, xMin, xMax, minSpan)) }, b.semantics { contentDescription = "Oddal" }, small = true, enabled = v1 - v0 < full - 1e-6)
             LekiButton("+", { show(ChartMath.zoom(v0, v1, (v0 + v1) / 2, 1.8, xMin, xMax, minSpan)) }, b.semantics { contentDescription = "Przybliż" }, small = true, enabled = v1 - v0 > minSpan + 1e-6)
             LekiButton("‹", { show(ChartMath.pan(v0, v1, -(v1 - v0) * 0.5, xMin, xMax, minSpan)) }, b.semantics { contentDescription = "Przesuń wcześniej" }, small = true, enabled = v0 > xMin + 1e-6)
             LekiButton("›", { show(ChartMath.pan(v0, v1, (v1 - v0) * 0.5, xMin, xMax, minSpan)) }, b.semantics { contentDescription = "Przesuń później" }, small = true, enabled = v1 < xMax - 1e-6)
-            LekiButton("Całość", { show(xMin to xMax); sel = null; selMarkers = emptyList() }, Modifier.weight(1f), small = true, tonal = true)
+            LekiButton("Całość", { show(xMin to xMax); sel = null; selMarkers = emptyList() }, allMod, small = true, tonal = true)
+        }
+        if (fill && wide) {
+            // pełny ekran w poziomie: suwak i przyciski w jednym rzędzie, żeby wykres dostał jak najwięcej wysokości
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (hasSlider) slider(Modifier.weight(1f).height(36.dp)) else Spacer(Modifier.weight(1f))
+                buttons(Modifier.widthIn(min = 80.dp))
+            }
+        } else {
+            if (hasSlider) slider(Modifier.fillMaxWidth().padding(top = 6.dp).height(30.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                buttons(Modifier.weight(1f))
+            }
         }
         Text(
             listOfNotNull(
@@ -415,6 +488,49 @@ fun ZoomChart(
             ).joinToString(" · "),
             style = TextStyle(fontSize = 11.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 6.dp),
         )
+    }
+}
+
+/**
+ * Wykres na całym ekranie (przycisk ze strzałkami pod wykresem), najwygodniejszy po obróceniu telefonu. Rysowany w głównym oknie, tak jak
+ * pełnoekranowe edytory ([OverlayHost]); paski systemowe chowają się na ten czas (wracają po przesunięciu palcem od krawędzi i po zamknięciu).
+ */
+@Composable
+private fun ChartFullScreen(title: String, onClose: () -> Unit, content: @Composable (Modifier) -> Unit) {
+    val host = LocalOverlayHost.current
+    if (host == null) {
+        // bez hosta (np. testy renderowania): zwykłe okno dialogu
+        Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            ChartFullBody(title, onClose, content)
+        }
+        return
+    }
+    val key = remember { Any() }
+    SideEffect { host.put(key) { ChartFullBody(title, onClose, content) } }
+    DisposableEffect(key) { onDispose { host.remove(key) } }
+}
+
+@Composable
+private fun ChartFullBody(title: String, onClose: () -> Unit, content: @Composable (Modifier) -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val w = (view.context as? android.app.Activity)?.window
+        val c = w?.let { WindowCompat.getInsetsController(it, view) }
+        c?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { c?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    Surface(Modifier.fillMaxSize().pointerInput(Unit) {}, color = pal.bg) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Zamknij pełny ekran" }, contentAlignment = Alignment.Center) {
+                    PhIcon(Ph.X, size = 22.dp, tint = pal.ink)
+                }
+                Text(title, Modifier.padding(start = 6.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            }
+            content(Modifier.weight(1f).fillMaxWidth())
+        }
     }
 }
 
