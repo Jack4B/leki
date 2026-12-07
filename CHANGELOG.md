@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.23.1-preview
+
+**Zmiana pory leku nie dubluje dawek i nie zmienia wstecz zapasu.** Po dodaniu nowej pory (np. „przed jedzeniem”) i przeniesieniu do niej leku, który był już dziś odhaczony w starej porze, wykres ciśnienia pokazywał tę samą dawkę dwa razy (stara i nowa pora).
+
+- **Przyczyna:** zmiana pory tworzy w leku nową zmianę dawkowania od wybranej daty, a odhaczenia ze starej pory zostawały w zapisie dnia. Plan dnia, zgodność z planem, raporty i zapas brały je pod uwagę tylko według planu, ale pasek dawek na wykresie (`WatchTimeline.events`, `BpChart.doses`) i powiązanie pomiaru ciśnienia z dawkami ±60 min (`BpMedLink`: lista pomiarów, raport, CSV, tekst dla AI) liczyły każde odhaczenie.
+- **Odczyt:** wykres i powiązania z ciśnieniem liczą tylko odhaczenia zgodne z planem leku w danym dniu (`isPlannedDose`, `plannedTaken` w `Schedule.kt`), tak jak zapas (`takenUnits`). Dzięki temu dane zapisane przed tą wersją (z podwójnym odhaczeniem) też pokazują jedną dawkę.
+- **Zapis:** zapisanie leku ze zmianą pór przenosi odhaczenia, godziny przyjęcia i pominięcia z dni od daty „od” do dziś ze starej pory do nowej (`moveMarksToNewSlots`, pory parowane w kolejności dnia). Jeśli nowa pora jest już odhaczona, stary wpis jest usuwany. Gdy datę „od” ustawi się wstecz, historia, zgodność z planem i zapas się nie zmieniają (wcześniej dni od tej daty wyglądały na nieodhaczone w nowej porze, a zapas rósł o dawki ze starej). Komunikat po zapisie podaje liczbę dni z przeniesionymi odhaczeniami.
+- **Usunięcie pory dnia** nie usuwa już jej dawek ze starych zmian dawkowania: pora znika z planu, przypomnień i prognozy, ale wcześniejsze odhaczenia nadal zmniejszają zapas i są widoczne na wykresach (wcześniej zapas rósł wstecz o wszystkie dawki tej pory).
+- Testy `SlotChangeTest` (dane zmyślone): podwójne odhaczenie z wcześniejszych wersji, przeniesienie dzisiejszego odhaczenia z godziną, nowa pora już odhaczona, zmiana od daty wstecz z pominięciem, sama zmiana dawki, pora usunięta z planu bez zastępstwa, usunięcie pory a zapas i wykres, nowy lek.
+
 ## 0.23.0-preview
 
 **Jeden wykres z przybliżaniem dla ciśnienia i danych z zegarka: gładka krzywa albo słupki, z przyjętymi lekami na osi.** Linia łamana z kropkami przy każdym przedziale wyglądała na poszarpaną, a wykres ciśnienia dało się tylko przewijać.

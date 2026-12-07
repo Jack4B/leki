@@ -105,7 +105,8 @@ class ActionsTest {
         val s = base()
         val d = s.deleteSlot("dinner")!!
         assertEquals(3, d.slots.size)
-        assertNull(d.med("a")!!.phases[0].doses["dinner"])
+        assertEquals(1.0, d.med("a")!!.phases[0].doses["dinner"], "historia planu zostaje (zapas, wykresy)")
+        assertTrue(d.scheduleFor(today).none { it.slot.id == "dinner" })
         assertNull(AppState(slots = listOf(Slot("x", "X", LocalTime.NOON))).deleteSlot("x"))
     }
 

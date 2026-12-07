@@ -33,6 +33,25 @@ fun AppState.scheduleFor(d: LocalDate): List<Item> {
     return out
 }
 
+/**
+ * Czy odhaczenie [key] („lek|pora”) z dnia [d] jest dawką z planu leku obowiązującego tego dnia (jak w [takenUnits]).
+ * Odhaczenia spoza planu zostają w zapisie dnia (np. stara pora po przeniesieniu leku do innej), ale nie są liczone
+ * jako przyjęta dawka: inaczej ta sama dawka pojawiałaby się dwa razy. Pora usunięta z listy pór nadal się liczy
+ * w dniach, w których była w planie (historia).
+ */
+fun AppState.isPlannedDose(d: LocalDate, key: String): Boolean {
+    val sep = key.indexOf('|')
+    if (sep <= 0) return false
+    val m = med(key.substring(0, sep)) ?: return false
+    val slotId = key.substring(sep + 1)
+    if (m.prn || !m.isActive(d)) return false
+    val p = m.phaseAt(d) ?: return false
+    return d.jsDow in p.dow && (p.doses[slotId] ?: 0.0) > 0
+}
+
+/** Odhaczone dawki dnia [d], które są w planie tego dnia (bez pozostałości po zmianie pory, zob. [isPlannedDose]). */
+fun AppState.plannedTaken(d: LocalDate): List<String> = days[d]?.taken.orEmpty().filter { isPlannedDose(d, it) }
+
 data class DayStats(val items: List<Item>, val n: Int, val skipped: Int, val mmolTaken: Double, val mmolPlan: Double, val hasMmol: Boolean) {
     val tot get() = items.size
     val complete get() = tot > 0 && n == tot
