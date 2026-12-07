@@ -110,4 +110,20 @@ class WatchAnalysisTest {
         assertTrue(r.unignoreWatchSource(braun).mergeHr(hr(braun, null, 70, null, 70, days = 1)).hr.any { it.source == braun })
         assertFalse("watchIgnored" in Backup.export(base))
     }
+
+    @Test fun aiTextGetsADailyTableRulesAndAHeading() {
+        val s = base.copy(
+            hr = hr(G, 46, 54, 49, 56, days = 3) + hr(O, 53, 67, 55, 66, days = 2),
+            bp = listOf(Bp("b1", today, java.time.LocalTime.of(8, 0), 130, 82, 60), Bp("b2", today, java.time.LocalTime.of(20, 0), 126, 78, 58)),
+            vitals = listOf(VitalDay(VitalKind.Spo2, today, O, 87.0, 94.5, 99.0, 50, 4)),
+        )
+        val per = Period(today.minusDays(6), today)
+        val ai = AiReport.build(s, per, today, today.atTime(20, 0), "test")
+        assertTrue("### Dzień po dniu: ciśnienie i dane z zegarka" in ai)
+        assertTrue("Źródła: tętno – Garmin Connect; Saturacja – OHealth (OnePlus/OPPO)." in ai, "główne źródło: najwięcej dni")
+        assertTrue("| ${plDate(today)} | 128/80 (2) | 46 | 54 (44–104) | 94,5 / 87 (4 z 50 poniżej 90%) |  |  |" in ai, ai)
+        assertTrue("5a. **Dane z zegarka:**" in ai && "- `## Dane z zegarka`" in ai && "Holter EKG, badanie snu" in ai)
+        val none = AiReport.build(base, per, today, today.atTime(20, 0), "test")
+        assertFalse("Dane z zegarka" in none || "Dzień po dniu" in none, "bez danych z zegarka polecenie jak dotąd")
+    }
 }

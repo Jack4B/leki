@@ -60,6 +60,6 @@ class VitalsTest {
         assertTrue("Inne parametry z zegarka" in html && "Saturacja (SpO₂)" in html && "nie jest urządzeniem do rozpoznawania bezdechu" in html)
         assertFalse("Inne parametry z zegarka" in DoctorReport.html(base, per, d2, at(d2, 21)))
         val ai = AiReport.build(s, per, d2, at(d2, 21), "test")
-        assertTrue("### Inne parametry z zegarka" in ai && "| ${plDate(d1)} | 88 | 92,3 | 1 z 3 |" in ai)
+        assertTrue("### Inne parametry z zegarka" in ai && "| ${plDate(d1)} |  |  |  | 92,3 / 88 (1 z 3 poniżej 90%) | 14,5 | 44,5 |" in ai, ai)
     }
 }

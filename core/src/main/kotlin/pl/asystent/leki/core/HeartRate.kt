@@ -139,12 +139,6 @@ object HeartRate {
                 (x.restingAvg?.let { ", spoczynkowe średnio $it/min" } ?: "") + ".")
         }
         out.add("- Uwaga: $NOTE")
-        out.add("")
-        val shown = days.takeLast(TABLE_DAYS)
-        out.add("| Data | Najniższe | Średnie | Najwyższe | Spoczynkowe | Źródło |")
-        out.add("|---|---|---|---|---|---|")
-        shown.forEach { d -> out.add("| ${plDate(d.date)} | ${d.min} | ${d.avg} | ${d.max} | ${d.resting ?: ""} | ${sourceLabel(d.source)} |") }
-        if (days.size > shown.size) out.add("Pokazano ${shown.size} ostatnich z ${days.size} dni.")
         return out
     }
 }

@@ -242,4 +242,39 @@ object WatchAnalysis {
             found.map { f -> "- ${if (f.note) "**ODCHYLENIE** " else ""}${f.title}: ${f.text}" + (if (f.causes.isNotEmpty()) " Możliwe przyczyny (${f.causesSource}): ${f.causes.joinToString("; ")}." else "") } +
             listOf("- Uwaga: $NOTE")
     }
+
+    /**
+     * Tabela „dzień po dniu” dla AI: ciśnienie z dziennika obok danych z zegarka (tętno spoczynkowe i średnie, saturacja, oddech, HRV), do
+     * [HeartRate.TABLE_DAYS] ostatnich dni. Gdy jest kilka zegarków, dla każdego parametru brane jest źródło z największą liczbą dni (wypisane nad tabelą).
+     */
+    fun aiDailyTable(s: AppState, per: Period): List<String>? {
+        val hr = HeartRate.inPeriod(s, per)
+        val vit = Vitals.inPeriod(s, per)
+        if (hr.isEmpty() && vit.isEmpty()) return null
+        val mainHr = hr.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key
+        fun mainOf(k: VitalKind) = vit.filter { it.kind == k }.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key
+        val main = VitalKind.values().associateWith { mainOf(it) }
+        val bpBy = s.bp.filter { it.date >= per.from && it.date <= per.to }.groupBy { it.date }
+        val dates = (hr.map { it.date } + vit.map { it.date }).distinct().sorted().takeLast(HeartRate.TABLE_DAYS)
+        val src = listOfNotNull(
+            mainHr?.let { "tętno – ${HeartRate.sourceLabel(it)}" },
+            *VitalKind.values().mapNotNull { k -> main[k]?.let { "${k.label.substringBefore(" (")} – ${HeartRate.sourceLabel(it)}" } }.toTypedArray(),
+        )
+        val out = arrayListOf("### Dzień po dniu: ciśnienie i dane z zegarka", "", "Źródła: ${src.joinToString("; ")}.", "")
+        out.add("| Data | Ciśnienie (średnia dnia, pomiary) | Tętno spocz. | Tętno śr. (min–max) | SpO₂ śr. / najniżej | Oddech | HRV, ms |")
+        out.add("|---|---|---|---|---|---|---|")
+        dates.forEach { d ->
+            val bp = bpBy[d]?.let { l -> "${l.map { it.sys }.average().roundToInt()}/${l.map { it.dia }.average().roundToInt()} (${l.size})" }.orEmpty()
+            val h = hr.firstOrNull { it.date == d && it.source == mainHr }
+            fun v(k: VitalKind) = vit.firstOrNull { it.date == d && it.kind == k && it.source == main[k] }
+            val sp = v(VitalKind.Spo2)?.let { x -> "${lnum(x.avg)} / ${lnum(x.min)}" + if (x.low > 0) " (${x.low} z ${x.n} poniżej ${n0(WatchRefs.SPO2_LOW)}%)" else "" }.orEmpty()
+            out.add("| ${plDate(d)} | $bp | ${h?.resting ?: ""} | ${h?.let { "${it.avg} (${it.min}–${it.max})" }.orEmpty()} | $sp | ${v(VitalKind.Resp)?.let { lnum(it.avg) }.orEmpty()} | ${v(VitalKind.Hrv)?.let { lnum(it.avg) }.orEmpty()} |")
+        }
+        val all = (hr.map { it.date } + vit.map { it.date }).distinct().size
+        if (all > dates.size) out.add("Pokazano ${dates.size} ostatnich z $all dni z danymi z zegarka.")
+        return out
+    }
+
+    /** Czy w okresie są dane z zegarka (do zasad i nagłówków w tekście dla AI). */
+    fun hasData(s: AppState, per: Period): Boolean = HeartRate.inPeriod(s, per).isNotEmpty() || Vitals.inPeriod(s, per).isNotEmpty()
 }
