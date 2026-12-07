@@ -91,16 +91,12 @@ object Vitals {
         val out = arrayListOf("### Inne parametry z zegarka (podsumowania dzienne z Health Connect)", "")
         summary(days).forEach { x -> out.add("- ${x.kind.label}, ${HeartRate.sourceLabel(x.source)}: ${line(x)}.") }
         out.add("- Uwaga: $NOTE")
-        val spo2 = days.filter { it.kind == VitalKind.Spo2 }.takeLast(HeartRate.TABLE_DAYS)
-        if (spo2.isNotEmpty()) {
-            out.add("")
-            out.add("| Data | SpO₂ najniżej | SpO₂ średnio | Odczyty < 90% | Źródło |")
-            out.add("|---|---|---|---|---|")
-            spo2.forEach { d -> out.add("| ${plDate(d.date)} | ${fmt(d.min)} | ${fmt(d.avg)} | ${d.low} z ${d.n} | ${HeartRate.sourceLabel(d.source)} |") }
-        }
         return out
     }
 }
 
 /** Dołącza dzienne podsumowania innych parametrów z zegarka (patrz [Vitals.merge]). */
-fun AppState.mergeVitals(fresh: List<VitalDay>): AppState = if (fresh.isEmpty()) this else copy(vitals = Vitals.merge(vitals, fresh))
+fun AppState.mergeVitals(fresh: List<VitalDay>): AppState {
+    val f = fresh.filter { it.source !in watchIgnored }
+    return if (f.isEmpty()) this else copy(vitals = Vitals.merge(vitals, f))
+}

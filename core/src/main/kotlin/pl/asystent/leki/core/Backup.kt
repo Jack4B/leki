@@ -372,6 +372,7 @@ object Backup {
                 val n = (o["n"].number()?.toInt() ?: 0).coerceIn(0, 100_000)
                 VitalDay(kind, date, o["src"].strOr().take(120), min, avg, max, n, (o["low"].number()?.toInt() ?: 0).coerceIn(0, n))
             }.distinctBy { Triple(it.kind, it.date, it.source) }.let { Vitals.merge(emptyList(), it) },
+            watchIgnored = d["watchIgnored"].arr().orEmpty().mapNotNull { it.str()?.take(120)?.takeIf { s -> s.isNotEmpty() } }.distinct().take(50),
         )
     }
 
@@ -514,6 +515,7 @@ object Backup {
                 })
             }
         }
+        if (s.watchIgnored.isNotEmpty()) putJsonArray("watchIgnored") { s.watchIgnored.forEach { add(JsonPrimitive(it)) } }
         if (s.vitals.isNotEmpty()) putJsonArray("vitals") {
             s.vitals.forEach { v ->
                 add(buildJsonObject {

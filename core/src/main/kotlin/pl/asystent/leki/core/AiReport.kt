@@ -29,6 +29,7 @@ object AiReport {
         val A = c.effectiveAi()
         val ecgs = if (A.ecg) EcgSelection.forReport(s, per, c.rp.ecgIds, EcgSelection.AUTO_AI).chosen.reversed() else emptyList()
         val studies = if (A.studies) StudySelection.forReport(s, per, c.rp.studyIds).chosen.reversed() else emptyList()
+        val watch = A.bp && WatchAnalysis.hasData(s, per)
         val L = ArrayList<String>()
         fun p(x: String = "") { L.add(x) }
         p("# Raport o lekach do analizy przez AI")
@@ -45,6 +46,7 @@ object AiReport {
         p("4. **Duplikaty i dawki:** powtarzające się substancje czynne (także pod różnymi nazwami handlowymi), dawki poza typowym zakresem, leki wymagające ostrożności w kontekście podanych badań i choroby.")
         p(if (ecgs.isEmpty()) "5. **Powiązania z wynikami badań i ciśnieniem:** czy wyniki lub pomiary mogą wynikać z leków albo wymagają zmiany ich przyjmowania."
         else "5. **Powiązania z wynikami badań, ciśnieniem i EKG z zegarka:** czy wyniki, pomiary lub rytm serca mogą wynikać z leków (np. wydłużających odstęp QT, wpływających na rytm albo na stężenie potasu i magnezu) albo wymagają zmiany ich przyjmowania.")
+        if (watch) p("5a. **Dane z zegarka:** czy tętno spoczynkowe, saturacja, oddech i HRV (dzienne podsumowania i spostrzeżenia z możliwymi przyczynami) układają się w zależności z ciśnieniem, lekami, porami dnia i zmianami w czasie, i jakie badania warto rozważyć z lekarzem.")
         p("6. **Systematyczność:** co wynika z pominiętych, spóźnionych i nieodhaczonych dawek i jakie mogą być tego skutki.")
         p("7. **Pytania do lekarza lub farmaceuty** do zadania przy najbliższej wizycie.")
         p()
@@ -56,6 +58,7 @@ object AiReport {
         p("- Jeśli wytyczne lub normy mogły się zmienić albo nie masz pewności, co jest aktualne, napisz to wprost i wskaż, co sprawdzić. Gdy zakres odniesienia podany przy wyniku różni się od zalecanego dla wieku pacjenta, zaznacz to.")
         p("- Jeśli brakuje danych potrzebnych do oceny (wiek, waga, funkcja nerek, leki bez recepty, suplementy, godziny posiłków), wypisz, o co zapytać pacjenta. Wiek, masę ciała, wzrost i BMI (gdy podane w sekcji Pacjent) uwzględniaj przy ocenie dawek, funkcji nerek (np. szacowany klirens kreatyniny, gdy jest kreatynina) i norm.")
         if (studies.isNotEmpty()) p("- Opisy badań opisowych i obrazowych (USG, tomografia, rezonans i inne) to tekst z wyniku, wpisany lub wczytany przez pacjenta; obrazów nie widzisz i nie oceniaj ich. Uwzględnij opis i wnioski przy ocenie leków, dawek, wyników badań i funkcji narządów (np. wątroby, nerek), wskaż, co wymaga konsultacji, i nie stawiaj rozpoznań na podstawie samego opisu.")
+        if (watch) p("- Dane z zegarka (tętno, tętno spoczynkowe, saturacja, częstość oddechu, HRV) to dzienne podsumowania z czujnika optycznego na nadgarstku, z aplikacji zegarka przez Health Connect: są orientacyjne, a różne zegarki mogą się różnić. Odchylenia i możliwe przyczyny wypisała aplikacja według podanych źródeł; potraktuj je jako punkt wyjścia, nie rozstrzygnięcie. Szukaj zależności (np. niskie tętno spoczynkowe przy lekach zwalniających rytm, nocne spadki saturacji przy nadciśnieniu, zmiany po zmianie leków), oceń ich prawdopodobieństwo i wskaż, jakie badania warto rozważyć z lekarzem (np. Holter EKG, badanie snu, TSH, elektrolity), bez stawiania rozpoznań.")
         if (ecgs.isNotEmpty()) p("- EKG z zegarka to jedno odprowadzenie opracowane prostą heurystyką, a nie diagnoza. Nie oceniaj odstępu QT, odcinka ST ani niedokrwienia. Wskaż, kiedy potrzebne jest pełne EKG, zwłaszcza przy lekach wydłużających QT i zaburzeniach elektrolitów, i jakie badania laboratoryjne warto zlecić.")
         p()
         p("## Format odpowiedzi (ważne: aplikacja ostyluje Twoją odpowiedź w raporcie, więc trzymaj się tych reguł)")
@@ -70,6 +73,7 @@ object AiReport {
         p("- `## Duplikaty i dawki`")
         p(if (ecgs.isEmpty()) "- `## Powiązania z wynikami`" else "- `## Powiązania z wynikami i EKG`")
         if (studies.isNotEmpty()) p("- `## Badania opisowe i obrazowe`")
+        if (watch) p("- `## Dane z zegarka`")
         p("- `## Systematyczność`")
         p("- `## Pytania do lekarza`")
         p()
@@ -198,6 +202,8 @@ object AiReport {
             } else p("Brak pomiarów w tym okresie.")
             HeartRate.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
             Vitals.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
+            WatchAnalysis.aiDailyTable(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
+            WatchAnalysis.aiLines(s, per)?.let { lines -> p(); lines.forEach { p(it) } }
         }
         if (ecgs.isNotEmpty()) {
             p(); p("## EKG z zegarka (jedno odprowadzenie)"); p()

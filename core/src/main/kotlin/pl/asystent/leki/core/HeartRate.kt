@@ -27,6 +27,7 @@ object HeartRate {
         val p = pkg.lowercase()
         return when {
             "garmin" in p -> "Garmin Connect"
+            "kaz.bpm" in p || "bpmandroid" in p -> "Braun Healthy Heart (ciśnieniomierz)"
             "heytap" in p || "oplus" in p || "oneplus" in p || "ohealth" in p -> "OHealth (OnePlus/OPPO)"
             "shealth" in p || "samsung" in p -> "Samsung Health"
             "fitbit" in p -> "Fitbit"
@@ -138,15 +139,22 @@ object HeartRate {
                 (x.restingAvg?.let { ", spoczynkowe średnio $it/min" } ?: "") + ".")
         }
         out.add("- Uwaga: $NOTE")
-        out.add("")
-        val shown = days.takeLast(TABLE_DAYS)
-        out.add("| Data | Najniższe | Średnie | Najwyższe | Spoczynkowe | Źródło |")
-        out.add("|---|---|---|---|---|---|")
-        shown.forEach { d -> out.add("| ${plDate(d.date)} | ${d.min} | ${d.avg} | ${d.max} | ${d.resting ?: ""} | ${sourceLabel(d.source)} |") }
-        if (days.size > shown.size) out.add("Pokazano ${shown.size} ostatnich z ${days.size} dni.")
         return out
     }
 }
 
-/** Dołącza dzienne podsumowania tętna z zegarka (patrz [HeartRate.merge]). */
-fun AppState.mergeHr(fresh: List<HrDay>): AppState = if (fresh.isEmpty()) this else copy(hr = HeartRate.merge(hr, fresh))
+/** Dołącza dzienne podsumowania tętna z zegarka (patrz [HeartRate.merge]); źródła z [AppState.watchIgnored] są pomijane. */
+fun AppState.mergeHr(fresh: List<HrDay>): AppState {
+    val f = fresh.filter { it.source !in watchIgnored }
+    return if (f.isEmpty()) this else copy(hr = HeartRate.merge(hr, f))
+}
+
+/** Źródła danych z zegarka w stanie osoby (tętno i inne parametry), od najczęstszego. */
+fun AppState.watchSources(): List<String> = (hr.map { it.source } + vitals.map { it.source }).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+
+/** Usuwa dane z jednego źródła (tętno i inne parametry) i pomija je przy kolejnych pobraniach. */
+fun AppState.removeWatchSource(source: String): AppState =
+    copy(hr = hr.filter { it.source != source }, vitals = vitals.filter { it.source != source }, watchIgnored = (watchIgnored + source).distinct())
+
+/** Znów pobiera dane z pominiętego źródła (już usunięte dane wracają przy następnym pobraniu). */
+fun AppState.unignoreWatchSource(source: String): AppState = copy(watchIgnored = watchIgnored - source)

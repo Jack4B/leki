@@ -38,7 +38,7 @@ class HealthPrivacyActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text("Tętno z zegarka: po co aplikacja o nie prosi", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                    BodyText("Asystent leków odczytuje z Health Connect tylko tętno, tętno spoczynkowe, saturację (SpO₂), zmienność rytmu serca (HRV) i częstość oddechu, które zapisują tam aplikacje zegarków (np. OHealth, Garmin Connect). Robi to wyłącznie po dotknięciu „Pobierz dane z zegarka” na ekranie Ciśnienia.")
+                    BodyText("Asystent leków odczytuje z Health Connect tylko tętno, tętno spoczynkowe, saturację (SpO₂), zmienność rytmu serca (HRV) i częstość oddechu, które zapisują tam aplikacje zegarków (np. OHealth, Garmin Connect). Robi to tylko w widoku „Dane z zegarka” (kafelek na ekranie Ciśnienia): po dotknięciu „Pobierz” albo przy otwarciu widoku, gdy zgoda już jest.")
                     BodyText("Z odczytów powstają dzienne podsumowania (najniższa, średnia i najwyższa wartość, tętno spoczynkowe, liczba odczytów saturacji poniżej 90%), widoczne w aplikacji, w raporcie dla lekarza i w tekście dla AI, jeśli je przygotujesz. Aplikacja nic nie zapisuje do Health Connect i nie ocenia danych.")
                     BodyText("Dane zostają na tym telefonie i w kopiach zapasowych, które robisz sam. Aplikacja nie ma dostępu do internetu, nie ma kont ani analityki.")
                     BodyText("Dostęp cofniesz w każdej chwili: Ustawienia telefonu → Health Connect → Uprawnienia aplikacji → Asystent leków. Pobrane podsumowania zostają w aplikacji, dopóki ich nie usuniesz.")
