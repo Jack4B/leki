@@ -242,13 +242,14 @@ private fun dayLabel(x: Double): String = LocalDate.ofEpochDay(floor(x / DAY_MIN
  * Poziomy trendów: dni, tygodnie i okresy 30-dniowe liczone od początku zakresu ([ChartMath.bin]: najniższa, średnia z dziennych średnich,
  * najwyższa). Przy roku na ekranie mieszczą się tygodnie albo miesiące, po przybliżeniu pojedyncze dni.
  */
-private fun trendLevels(pts: List<ZPoint>, origin: Double, fmt: (ChartMath.Bin) -> String, extra: List<ZPoint> = emptyList(), extraFmt: (ChartMath.Bin) -> String = { "" }): List<ZLevel> {
-    fun binned(l: List<ZPoint>, k: Int, f: (ChartMath.Bin) -> String): List<ZPoint> = if (k == 1) l else
-        ChartMath.bin(l.map { ChartMath.Value(it.x, it.lo, it.mid, it.hi) }, origin, k * DAY_MIN).map { b ->
-            ZPoint(b.x, b.lo, b.mid, b.hi, "${dayLabel(b.start)}–${dayLabel(b.start + k * DAY_MIN - 1)}: ${f(b)}")
+private fun trendLevels(pts: List<ZPoint>, origin: Double, fmt: (ChartMath.Bin) -> String): List<ZLevel> {
+    val sorted = pts.sortedBy { it.x }
+    fun binned(k: Int): List<ZPoint> = if (k == 1) sorted else
+        ChartMath.bin(sorted.map { ChartMath.Value(it.x, it.lo, it.mid, it.hi) }, origin, k * DAY_MIN).map { b ->
+            ZPoint(b.x, b.lo, b.mid, b.hi, "${dayLabel(b.start)}–${dayLabel(b.start + k * DAY_MIN - 1)}: ${fmt(b)}")
         }
-    return listOf(1 to "dnia", 7 to "z tygodnia", 30 to "z 30 dni").map { (k, name) ->
-        ZLevel((k * DAY_MIN).toInt(), binned(pts, k, fmt), DAY_MIN * k * 1.5, name, binned(extra, k, extraFmt))
+    return listOf(1 to "średnia dnia", 7 to "średnia z tygodnia", 30 to "średnia z 30 dni").map { (k, name) ->
+        ZLevel((k * DAY_MIN).toInt(), binned(k), DAY_MIN * k * 1.5, name)
     }
 }
 
@@ -270,11 +271,13 @@ private fun WatchTrends(s: AppState, today: LocalDate, days: Int, bars: Boolean,
         val pts = l.map { d -> ZPoint(dayX(d.date), d.min.toDouble(), d.avg.toDouble(), d.max.toDouble(), "${dayLabel(dayX(d.date))}: średnio ${d.avg}, ${d.min}–${d.max}/min" + (d.resting?.let { ", spocz. $it" } ?: "")) }
         val rest = l.mapNotNull { d -> d.resting?.let { r -> ZPoint(dayX(d.date), r.toDouble(), r.toDouble(), r.toDouble(), "${dayLabel(dayX(d.date))}: spoczynkowe $r/min") } }
         TrendCard("Tętno · ${HeartRate.sourceLabel(src)}", if (rest.isNotEmpty()) "Pasmo: ${WatchRefs.RESTING_HR.text} (${WatchRefs.RESTING_HR.source}); dotyczy czerwonej linii (spoczynkowe)." else null) {
-            val levels = trendLevels(pts, x0, { b -> "średnio ${b.mid.roundToInt()}, ${b.lo.roundToInt()}–${b.hi.roundToInt()}/min (${b.n} ${plN(b.n, "dzień", "dni", "dni")})" },
-                rest, { b -> "spoczynkowe średnio ${b.mid.roundToInt()}/min" })
-            ZoomChart(pts, x0, x1, ::dayLabel, ::dayAxis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ostatnie $days dni: średnia, zakres dnia i tętno spoczynkowe",
-                levels = levels, band = if (rest.isNotEmpty()) WatchRefs.RESTING_HR.lo to WatchRefs.RESTING_HR.hi else null, extra = rest, extraName = "spoczynkowe",
-                gapX = DAY_MIN * 1.5, unit = " dnia", height = 220.dp, minSpan = TREND_MIN_SPAN, bars = bars, onBars = onBars)
+            val series = listOfNotNull(
+                ZSeries("średnie", pal.accent, trendLevels(pts, x0) { b -> "średnio ${b.mid.roundToInt()}, ${b.lo.roundToInt()}–${b.hi.roundToInt()}/min (${b.n} ${plN(b.n, "dzień", "dni", "dni")})" }),
+                if (rest.isEmpty()) null else ZSeries("spoczynkowe", pal.danger, trendLevels(rest, x0) { b -> "spoczynkowe średnio ${b.mid.roundToInt()}/min" }, width = 2.dp),
+            )
+            ZoomChart(series, x0, x1, ::dayLabel, ::dayAxis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ostatnie $days dni: średnia, zakres dnia i tętno spoczynkowe",
+                band = if (rest.isNotEmpty()) WatchRefs.RESTING_HR.lo to WatchRefs.RESTING_HR.hi else null,
+                height = 220.dp, minSpan = TREND_MIN_SPAN, bars = bars, onBars = onBars)
         }
     }
     vit.toSortedMap(compareBy<Pair<VitalKind, String>>({ it.first.ordinal }, { HeartRate.sourceLabel(it.second) })).forEach { (k, l) ->
@@ -282,9 +285,9 @@ private fun WatchTrends(s: AppState, today: LocalDate, days: Int, bars: Boolean,
         val ref = when (kind) { VitalKind.Spo2 -> WatchRefs.SPO2; VitalKind.Resp -> WatchRefs.RESP; VitalKind.Hrv -> null }
         val pts = l.map { d -> ZPoint(dayX(d.date), d.min, d.avg, d.max, "${dayLabel(dayX(d.date))}: średnio ${lnum(d.avg)}${kind.unit}, ${lnum(d.min)}–${lnum(d.max)}" + (if (d.low > 0) ", ${d.low} poniżej 90%" else "")) }
         TrendCard("${kind.label} · ${HeartRate.sourceLabel(src)}", ref?.let { "Pasmo: ${it.text} (${it.source})." } ?: "Bez jednej normy: porównuj z własnymi wcześniejszymi wartościami.") {
-            val levels = trendLevels(pts, x0, { b -> "średnio ${lnum(Vitals.r1(b.mid))}${kind.unit}, ${lnum(b.lo)}–${lnum(b.hi)} (${b.n} ${plN(b.n, "dzień", "dni", "dni")})" })
-            ZoomChart(pts, x0, x1, ::dayLabel, ::dayAxis, "${kind.label}, ${HeartRate.sourceLabel(src)}, ostatnie $days dni", levels = levels, band = ref?.let { it.lo to it.hi },
-                gapX = DAY_MIN * 1.5, unit = " dnia", height = 200.dp, minSpan = TREND_MIN_SPAN, bars = bars, onBars = onBars)
+            val series = listOf(ZSeries(kind.label, pal.accent, trendLevels(pts, x0) { b -> "średnio ${lnum(Vitals.r1(b.mid))}${kind.unit}, ${lnum(b.lo)}–${lnum(b.hi)} (${b.n} ${plN(b.n, "dzień", "dni", "dni")})" }))
+            ZoomChart(series, x0, x1, ::dayLabel, ::dayAxis, "${kind.label}, ${HeartRate.sourceLabel(src)}, ostatnie $days dni", band = ref?.let { it.lo to it.hi },
+                height = 200.dp, minSpan = TREND_MIN_SPAN, bars = bars, onBars = onBars)
         }
     }
     Hint("Przybliżaj dwoma palcami, podwójnym dotknięciem albo przyciskiem +; przesuwaj palcem w poziomie albo suwakiem pod wykresem. Dotknięcie pokazuje wartości z dnia. Szczegóły z całej doby są w zakładce Doba.")
@@ -384,8 +387,8 @@ private fun WatchDay(s: AppState, today: LocalDate, bars: Boolean, onBars: (Bool
                     "żeby zobaczyć szczegóły. Przybliżaj dwoma palcami albo podwójnym dotknięciem: im bliżej, tym drobniejsze przedziały (do 1 minuty). Krzywa pokazuje średnie, słupki cały zakres.",
                 style = TextStyle(fontSize = 11.5.sp, color = pal.ink3),
             )
-            ZoomChart(emptyList(), 0.0, xOf(to), ::tLabel, ::axis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ${if (span == 1) plDate(end) else "$span dni"}, z pomiarami ciśnienia i dawkami leków",
-                Modifier.padding(top = 6.dp), levels = levels, markers = markers, height = 280.dp, minSpan = 20.0, fitTo = fit, bars = bars, onBars = onBars)
+            ZoomChart(listOf(ZSeries("tętno", pal.accent, levels)), 0.0, xOf(to), ::tLabel, ::axis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ${if (span == 1) plDate(end) else "$span dni"}, z pomiarami ciśnienia i dawkami leków",
+                Modifier.padding(top = 6.dp), markers = markers, height = 280.dp, minSpan = 20.0, fitTo = fit, bars = bars, onBars = onBars)
         }
     }
     WatchTimeline.stats(mine)?.let { st ->

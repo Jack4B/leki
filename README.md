@@ -75,7 +75,7 @@ Pliki generuje test `SampleDataTest` (zmiana generatora wymaga odtworzenia plik�
 - **Eksport CSV** do arkusza (Ustawienia → Kopie zapasowe i dane): ciśnienie (z kolumnami **Źródło**, **Status urządzenia** i czytelną kolumną **Nieregularny rytm (urządzenie)**), wyniki badań, dawki z ostatnich 90 dni, podsumowanie EKG. Format polski: separator średnik, przecinek dziesiętny, UTF-8 z BOM; tekst zaczynający się od `=`, `+`, `-`, `@`, `\t` lub `|` (także po wiodących spacjach) dostaje apostrof (ochrona przed wykonaniem jako formuły).
 - **Szybsza obsługa:** przyciski **„Wzięte” i „Odłóż o 15 min” w powiadomieniu** o dawkach, **„Cofnij”** po usunięciu pojedynczej pozycji (pomiar, EKG, wynik, analiza, kontrola) oraz po imporcie pomiarów z ciśnieniomierza, **„Przygotuj na wizytę”** w raporcie, **udostępnianie odpowiedzi AI do aplikacji** („Udostępnij → Asystent leków”, „Otwórz w” dla .md) oraz **automatyczna kopia do wybranego folderu** (opcjonalnie szyfrowana hasłem).
 - **Szybkie dodanie pomiaru ciśnienia:** skrót na ikonie aplikacji (przytrzymaj ikonę) oraz widżet na ekran główny; oba otwierają ekran dodawania pomiaru. Widżet pokazuje tylko, kiedy był ostatni pomiar (bez wartości, bo ekran główny widzą też inni).
-- **Trend tętna z zapisów EKG** nad listą zapisów (od dwóch zapisów; zakres 30 dni, 90 dni, rok lub wszystko, przewijany w bok jak wykres ciśnienia) i **czerwone punkty na wykresie ciśnienia** dla pomiarów na progu podwyższonego ciśnienia lub powyżej.
+- **Trend tętna z zapisów EKG** nad listą zapisów (od dwóch zapisów; zakres 30 dni, 90 dni, rok lub wszystko, przewijany w bok) i **czerwone punkty na wykresie ciśnienia** dla pomiarów na progu podwyższonego ciśnienia lub powyżej.
 - **Kopie zapasowe:** plik JSON albo plik zaszyfrowany hasłem (AES-256-GCM, PBKDF2), zapis do pliku lub przez systemowe „Udostępnij”.
 
 Aplikacja tylko zapisuje i porządkuje dane wpisane przez użytkownika. Nie ocenia wyników i nie zastępuje lekarza. Dawkowanie zmieniaj zgodnie z jego zaleceniami.
@@ -159,12 +159,13 @@ Badania mają cztery widoki: **Przegląd | Mapa | Daty | EKG**. Zostały zaproje
 
 ## Wykres ciśnienia w czasie
 
-Wykres ma stałą skalę czasu, więc przy długim okresie nie zlewa się w kreskę, tylko robi się szerszy i przewija się palcem w bok (oś ciśnienia zostaje po lewej, a wykres otwiera się na najnowszych dniach). Zakres wybierasz przyciskami **7 dni, 30 dni, 90 dni, Rok, Wszystko**.
+W aplikacji (od 0.23) wykres ciśnienia jest tym samym wykresem z przybliżaniem co dane z zegarka (`ui/ZoomChart.kt`, dane w `core/.../BpChart.kt`, testy `BpChartTest`). Zakres wybierasz przyciskami **7 dni, 30 dni, 90 dni, Rok, Wszystko**, a w nim przybliżasz dwoma palcami, podwójnym dotknięciem albo przyciskami −/+, przesuwasz palcem w poziomie, przyciskami ‹ › albo suwakiem z podglądem całego okresu pod wykresem. Dotknięcie punktu pokazuje pomiar (data, godzina, ciśnienie, tętno) albo średnią z okresu.
 
-- **Do 45 dni:** każdy pomiar jest punktem, z podpisem dni. Pole między skurczowym a rozkurczowym jest lekko zacienione.
-- **Powyżej 45 dni:** linia średnich dziennych, a w dniach z kilkoma pomiarami jasna kreska od najniższego do najwyższego. Podpisy to tygodnie (do ok. 4 miesięcy) albo początki miesięcy (rok i dłużej); siatka pionowa co tydzień (co dzień tylko w krótkim okresie).
-- **Progi i oznaczenia:** przerywane linie to progi podwyższonego ciśnienia z Ustawień, a ich wartości (np. 135 i 85) są wyróżnione na osi. Czerwony jest **pomiar na progu lub powyżej**, osobno dla skurczowego (pełny punkt) i rozkurczowego (czerwona obwódka), więc widać, która wartość przekroczyła próg. Legenda nad wykresem ma te same znaczniki.
-- **Przerwy w pomiarach:** od 3 dni bez pomiaru (`Trend.GAP_DAYS`) linia się urywa, a przerwa jest szarym polem „brak pomiarów” (także na początku i końcu okresu), żeby wykres nie sugerował równego przebiegu w dniach bez danych. Krótsze przerwy (np. weekend) są łączone.
+- **Szczegółowość dobiera się sama:** gdy pomiarów w widoku jest mało, każdy pomiar jest punktem; po oddaleniu linia pokazuje średnie dnia, tygodnia albo 30 dni (w podpisie także zakres skurczowego i liczba pomiarów). Pod wykresem widać, co aktualnie pokazuje linia.
+- **Krzywa albo słupki** (przełącznik nad wykresem): gładkie linie skurczowego i rozkurczowego z zacienionym polem między nimi albo słupek od rozkurczowego do skurczowego dla każdego pomiaru lub okresu.
+- **Progi i oznaczenia:** przerywane linie to progi podwyższonego ciśnienia z Ustawień, z wartością przy osi. Czerwony jest **pomiar na progu lub powyżej**, osobno dla skurczowego (pełny punkt) i rozkurczowego (czerwona obwódka); przy średnich: średnia na progu lub powyżej. W słupkach czerwony jest cały słupek.
+- **Przyjęte leki:** pasek nad wykresem pokazuje przyjęte dawki z godziną przyjęcia (także doraźne); bliskie dawki łączą się w znacznik z liczbą, a dotknięcie pokazuje listę z godzinami i linie przez wykres. Jeśli któryś lek ma zaznaczone „Lek na ciśnienie”, pokazywane są tylko takie leki.
+- **Przerwy w pomiarach:** od 3 dni bez pomiaru (`Trend.GAP_DAYS`) linia się urywa, żeby wykres nie sugerował równego przebiegu w dniach bez danych.
 - **W raporcie do druku** wykres jest cięty na segmenty o szerokości strony (ok. 58, 100 lub 156 dni zależnie od długości okresu), a pod nim jest zestawienie tygodniowe (powyżej ok. 6 miesięcy: miesięczne) ze średnimi, zakresami, tętnem i liczbą pomiarów podwyższonych i niskich. Pełna lista każdego pomiaru jest tylko w raportach do 45 dni, żeby roczny wydruk miał kilka stron, a nie kilkadziesiąt.
 
 ## Ciśnieniomierz Braun ExactFit 5 Connect (Bluetooth)
@@ -353,7 +354,7 @@ Dziś dystrybucja jest prywatna: GitHub Releases i Obtainium (opis wyżej). Do p
 
 ```
 core/          logika bez zależności od Androida (Kotlin/JVM): model danych, harmonogram, statystyki,
-               raporty (lekarz, AI), kopie zapasowe i szyfrowanie, analiza EKG (odtworzenie przebiegu z obrazu, wykrywanie uderzeń, odstępy RR), geometria wykresów (w tym przewijany wykres ciśnienia), parser i import BLE Braun BUA6350 z WriteBlocklist (BpBle, BpImport, BpMedLink), czyszczenie Markdown i LaTeX z odpowiedzi AI, przypomnienia,
+               raporty (lekarz, AI), kopie zapasowe i szyfrowanie, analiza EKG (odtworzenie przebiegu z obrazu, wykrywanie uderzeń, odstępy RR), geometria wykresów (wykres ciśnienia w raporcie, dane wykresów z przybliżaniem: ChartMath, BpChart), parser i import BLE Braun BUA6350 z WriteBlocklist (BpBle, BpImport, BpMedLink), czyszczenie Markdown i LaTeX z odpowiedzi AI, przypomnienia,
                odczyt wyników z tekstu OCR (LabScan)
 przyklady/     zmyślone dane przykładowe do wczytania w aplikacji (generuje je test SampleDataTest)
 docs/zrzuty/   zrzuty modułu Cykl (pusty ekran) do README
@@ -418,7 +419,7 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 - [ ] **Dodawanie leku ze zdjęcia opakowania** na kilku różnych opakowaniach (nazwa, moc, substancja, jednostka, liczba sztuk).
 - [ ] **Import EKG** z PDF w poziomie A4 (czy tętno z przebiegu zgadza się z zegarkiem), usuwanie EKG z listy, trend tętna, eksport PDF z numerowanymi zdarzeniami.
 - [ ] **Eksport CSV** (otwarcie w arkuszu: polskie znaki, przecinki dziesiętne).
-- [ ] **Wykres ciśnienia:** czerwone punkty powyżej progu; trend EKG po przewijaniu.
+- [ ] **Wykres ciśnienia (0.23):** czerwone punkty powyżej progu, przybliżanie i przesuwanie bez blokowania przewijania ekranu, znaczniki leków nad wykresem, przełącznik krzywa/słupki; trend EKG po przewijaniu.
 - [ ] **Wąski ekran i duża czcionka** (Ustawienia systemu → Wyświetlanie → rozmiar czcionki): czy etykiety przełączników i przycisków nie są ucięte ani łamane w środku słowa.
 - [ ] **Badania (przebudowa 0.9.9):** Przegląd (poprzedni wynik, zmiana, tendencja po 3 wynikach, filtry, przypinanie), Mapa (przewijanie w bok, kolory, dotknięcie otwiera parametr), skróty porównania, „Nałóż rok temu” i okno Rok | 3 lata | Wszystko po roku danych, własny zakres w edycji wyniku, widok Lata na listach.
 - [ ] **Badania → Parametry:** wybór dnia („Wyniki z dnia”, „Tylko wyniki z tego dnia”), tabela „Porównaj dni” (2–4 dni, wąski ekran), przełącznik Grupami | A–Z | Najnowsze, alfabetyczna kolejność w grupach (polskie znaki), strzałki w szczegółach parametru.

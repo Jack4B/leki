@@ -58,6 +58,22 @@ object ChartMath {
         return levels.firstOrNull { span / it <= max(1, maxPoints) } ?: levels.last()
     }
 
+    /** Liczba wartości z [xs] (rosnąco) w oknie [a]..[b], wyszukiwaniem binarnym. */
+    fun countIn(xs: DoubleArray, a: Double, b: Double): Int {
+        fun lower(v: Double): Int { var lo = 0; var hi = xs.size; while (lo < hi) { val m = (lo + hi) ushr 1; if (xs[m] < v) lo = m + 1 else hi = m }; return lo }
+        fun upper(v: Double): Int { var lo = 0; var hi = xs.size; while (lo < hi) { val m = (lo + hi) ushr 1; if (xs[m] <= v) lo = m + 1 else hi = m }; return lo }
+        return if (b < a) 0 else upper(b) - lower(a)
+    }
+
+    /**
+     * Indeks najdrobniejszego poziomu (poziomy od najdrobniejszego), którego widocznych punktów ([counts]) jest najwyżej [maxPoints];
+     * inaczej ostatni. Liczenie faktycznych punktów (a nie szerokości okna) sprawdza się też przy rzadkich pomiarach, np. ciśnienia.
+     */
+    fun pickByCount(counts: List<Int>, maxPoints: Int): Int {
+        require(counts.isNotEmpty())
+        return counts.indexOfFirst { it <= max(1, maxPoints) }.takeIf { it >= 0 } ?: counts.lastIndex
+    }
+
     /** Krok podziałki osi czasu: najmniejszy z [steps], przy którym w oknie [span] jest najwyżej [maxTicks] podpisów. */
     fun timeStep(span: Double, maxTicks: Int, steps: List<Double> = TIME_STEPS): Double =
         steps.firstOrNull { span / it <= max(1, maxTicks) } ?: steps.last()

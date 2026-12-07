@@ -49,6 +49,7 @@ import pl.asystent.leki.bp.BpSyncService
 import pl.asystent.leki.bp.GattException
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Bp
+import pl.asystent.leki.core.BpChart
 import pl.asystent.leki.core.BpImport
 import pl.asystent.leki.core.addBp
 import pl.asystent.leki.core.Trend
@@ -211,6 +212,7 @@ fun BpScreen(
     }
 
     val latest = remember(s.bp) { s.bp.maxWithOrNull(compareBy({ it.date }, { it.time })) }
+    var bpBars by rememberSaveable { mutableStateOf(false) }
     val list = s.bp.sortedWith(bpOrder).let { all -> if (range == 0) all else all.filter { it.date >= today.minusDays((range - 1).toLong()) } }
     val st = bpStats(list)
     val all = s.bp.sortedWith(bpOrder).reversed()
@@ -451,23 +453,7 @@ fun BpScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text("Przebieg w czasie", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                     BpLegend(s.settings.hiSys, s.settings.hiDia, Modifier.padding(top = 8.dp, bottom = 8.dp))
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val plotW = maxWidth.value - 34f
-                        val geo = remember(list, from, today, plotW, s.settings.hiSys, s.settings.hiDia) { Trend.build(list, from, today, plotW, s.settings.hiSys, s.settings.hiDia) }
-                        if (geo != null) {
-                            Column {
-                                BpTrendView(geo, "Wykres ciśnienia skurczowego i rozkurczowego w czasie, przewijany w poziomie")
-                                val long = geo.width > plotW + 1f
-                                Hint(
-                                    (if (long) "Przesuń wykres palcem w bok, aby zobaczyć wcześniejsze dni. " else "") +
-                                        (if (geo.detailed) "Każdy punkt to jeden pomiar. " else "Linia to średnia dnia, jasna kreska to zakres dnia (min–max). ") +
-                                        "Wartości progów są wyróżnione na osi." +
-                                        (if (geo.gaps.isNotEmpty()) " Szare pola to przerwy od ${Trend.GAP_DAYS} dni bez pomiaru." else ""),
-                                    Modifier.padding(top = 6.dp),
-                                )
-                            }
-                        }
-                    }
+                    BpZoomChart(s, list, from, today, bpBars) { bpBars = it }
                 }
             }
         }
@@ -645,3 +631,39 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
     }
 }
 
+/**
+ * Przebieg ciśnienia na wspólnym wykresie z przybliżaniem ([ZoomChart]): skurczowe i rozkurczowe (pojedyncze pomiary, po oddaleniu średnie
+ * dnia, tygodnia albo 30 dni), progi z Ustawień, wartości na progu lub powyżej na czerwono i przyjęte dawki leków w pasku nad wykresem
+ * (tylko leki na ciśnienie, jeśli któryś jest tak oznaczony). Wykres w raporcie dla lekarza rysuje dalej [pl.asystent.leki.core.Trend].
+ */
+@Composable
+private fun BpZoomChart(s: AppState, list: List<Bp>, from: LocalDate, today: LocalDate, bars: Boolean, onBars: (Boolean) -> Unit) {
+    val hiSys = s.settings.hiSys; val hiDia = s.settings.hiDia
+    val accent = pal.accent; val ink3 = pal.ink3
+    val series = remember(list, from, hiSys, hiDia, accent, ink3) {
+        val lv = BpChart.levels(list, from, hiSys, hiDia)
+        listOf(
+            ZSeries("skurczowe", accent, lv.map { ZLevel(it.step, it.sys.map { p -> p.toZ() }, it.gapX, it.name) }),
+            ZSeries("rozkurczowe", ink3, lv.map { ZLevel(it.step, it.dia.map { p -> p.toZ() }, it.gapX, it.name) }, width = 2.dp, hollow = true),
+        )
+    }
+    val fromT = from.atStartOfDay(); val toT = today.plusDays(1).atStartOfDay()
+    val (doses, onlyBp) = remember(s.days, s.meds, from, today) { BpChart.doses(s, fromT, toT) }
+    val markers = remember(doses) { doses.map { ZMarker(BpChart.x(it.at), it.label, 1) } }
+    fun at(x: Double): java.time.LocalDateTime = java.time.LocalDateTime.of(LocalDate.ofEpochDay(Math.floorDiv(x.toLong(), 1440L)), java.time.LocalTime.MIDNIGHT).plusMinutes(Math.floorMod(x.toLong(), 1440L))
+    fun label(x: Double): String = at(x).let { "%02d.%02d %02d:%02d".format(it.dayOfMonth, it.monthValue, it.hour, it.minute) }
+    fun axis(x: Double, step: Double): String = at(x).let { if (step >= 1440 || (it.hour == 0 && it.minute == 0)) "%02d.%02d".format(it.dayOfMonth, it.monthValue) else "%02d:%02d".format(it.hour, it.minute) }
+    ZoomChart(
+        series, BpChart.x(fromT), BpChart.x(toT), ::label, ::axis,
+        "Wykres ciśnienia skurczowego i rozkurczowego z progami $hiSys/$hiDia i przyjętymi dawkami leków",
+        refs = listOf(hiSys.toDouble(), hiDia.toDouble()), markers = markers, height = 260.dp, minSpan = 360.0,
+        bars = bars, onBars = onBars, pair = true, legend = false,
+    )
+    Hint(
+        "Dotknij punktu, żeby zobaczyć pomiar; przybliżaj dwoma palcami albo podwójnym dotknięciem, przesuwaj palcem w poziomie albo suwakiem. " +
+            "Po oddaleniu linia pokazuje średnie dnia, tygodnia albo 30 dni. " +
+            (if (markers.isEmpty()) "" else if (onlyBp) "Kropki nad wykresem: przyjęte dawki leków na ciśnienie. " else "Kropki nad wykresem: przyjęte dawki leków (oznacz lek „Lek na ciśnienie”, aby pokazywać tylko takie). ") +
+            "Przerwy od ${Trend.GAP_DAYS} dni bez pomiaru przerywają linię.",
+        Modifier.padding(top = 6.dp),
+    )
+}

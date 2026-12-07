@@ -1,8 +1,12 @@
 # Zmiany
 
-## 0.22.2-preview
+## 0.23.0-preview
 
-**Wygląd wykresów z zegarka: gładka krzywa albo słupki.** Linia łamana z kropkami przy każdym przedziale wyglądała na poszarpaną, zwłaszcza po przybliżeniu.
+**Jeden wykres z przybliżaniem dla ciśnienia i danych z zegarka: gładka krzywa albo słupki, z przyjętymi lekami na osi.** Linia łamana z kropkami przy każdym przedziale wyglądała na poszarpaną, a wykres ciśnienia dało się tylko przewijać.
+
+- **Ciśnienie na wspólnym wykresie** (`ZoomChart`, dane w `core/.../BpChart.kt`, testy `BpChartTest`): skurczowe i rozkurczowe z zacienionym polem między nimi (albo słupek od rozkurczowego do skurczowego), progi z Ustawień jako przerywane linie z wartością, wartości na progu lub powyżej na czerwono, przybliżanie, przesuwanie, suwak i podpis po dotknięciu (data, godzina, ciśnienie, tętno). Szczegółowość dobiera się do widoku: pojedyncze pomiary, a po oddaleniu średnie dnia, tygodnia albo 30 dni (z zakresem skurczowego i liczbą pomiarów).
+- **Przyjęte leki na wykresie ciśnienia:** pasek nad wykresem z dawkami przyjętymi o zapisanej godzinie (także doraźnymi), bliskie łączone w znacznik z liczbą; jeśli któryś lek ma „Lek na ciśnienie”, tylko takie leki (`BpChart.doses`).
+- Wspólny wykres obsługuje kilka serii (`ZSeries`: tętno średnie i spoczynkowe, skurczowe i rozkurczowe) z legendą, a poziom szczegółowości wybiera z liczby widocznych punktów (`ChartMath.countIn`, `pickByCount`), co działa też przy rzadkich pomiarach. Wykres ciśnienia w raporcie dla lekarza (`Trend`) się nie zmienia.
 
 - **Przełącznik „Krzywa / Słupki”** nad każdym wykresem w „Dobie” i „Trendach” (jeden wybór dla całego widoku). Krzywa: gładka linia średnich z gradientem pod spodem, bez kropek (kropki tylko przy rzadkich danych i przy wybranym punkcie). Słupki: od najniższej do najwyższej wartości w przedziale, z kreską średniej, zaokrąglone.
 - **Gładkość bez zmyślania:** krzywa monotoniczna (Fritsch–Carlson, `ChartMath.monotoneSlopes`) przechodzi dokładnie przez średnie z przedziałów i nie rysuje szczytów ani dołków, których nie ma w danych.
