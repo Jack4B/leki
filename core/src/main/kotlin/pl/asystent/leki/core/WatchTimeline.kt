@@ -91,7 +91,7 @@ object WatchTimeline {
         var d: LocalDate = from.toLocalDate()
         while (!d.isAfter(to.toLocalDate())) {
             val rec = s.day(d)
-            rec.taken.forEach { key ->
+            s.plannedTaken(d).forEach { key ->
                 val time = rec.times[key] ?: return@forEach
                 val t = LocalDateTime.of(d, time)
                 if (t < from || t >= to) return@forEach

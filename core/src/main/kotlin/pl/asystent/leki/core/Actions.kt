@@ -290,10 +290,14 @@ fun AppState.saveSlot(s: Slot): AppState =
 
 fun AppState.slotUsage(id: String): Int = meds.count { m -> m.phases.any { (it.doses[id] ?: 0.0) > 0 } }
 
-/** Usuwa porę dnia i jej dawki z planu leków; wcześniejsze odhaczenia zostają. Zwraca null, gdy to ostatnia pora. */
+/**
+ * Usuwa porę dnia: znika z planu dnia, przypomnień i prognozy zapasu. Dawki tej pory zostają w zapisanych zmianach dawkowania
+ * (jako historia), więc wcześniejsze odhaczenia nadal zmniejszają zapas i są widoczne na wykresach (zob. [isPlannedDose]).
+ * Edytor leku zapisuje tylko dawki istniejących pór. Zwraca null, gdy to ostatnia pora.
+ */
 fun AppState.deleteSlot(id: String): AppState? {
     if (slots.size <= 1) return null
-    return copy(slots = slots.filter { it.id != id }, meds = meds.map { m -> m.copy(phases = m.phases.map { p -> p.copy(doses = p.doses - id) }) })
+    return copy(slots = slots.filter { it.id != id })
 }
 
 // ---------- Leki ----------
@@ -340,6 +344,44 @@ sealed class MedSave {
     data class Error(val message: String) : MedSave()
 }
 
+/**
+ * Po zmianie pór dawkowania leku od [from] przenosi odhaczenia, godziny przyjęcia i pominięcia z dni [from]..[today]
+ * z pór, które wypadły z planu, do pór, które do niego doszły (w kolejności pór dnia). Bez tego dzisiejsza dawka odhaczona
+ * w starej porze zostaje w zapisie obok tej samej dawki odhaczonej w nowej porze. Gdy nowa pora jest już odhaczona
+ * albo pominięta, stary wpis jest usuwany (to ta sama dawka). Zwraca stan i liczbę zmienionych dni.
+ */
+internal fun AppState.moveMarksToNewSlots(old: Med, new: Med, from: LocalDate, today: LocalDate): Pair<AppState, Int> {
+    if (from > today) return this to 0
+    val order = sortedSlots().map { it.id }
+    fun planned(p: Phase?) = p?.doses.orEmpty().filterValues { it > 0 }.keys
+    var out = this
+    var n = 0
+    for ((d, rec) in days) {
+        if (d < from || d > today) continue
+        val before = planned(old.phaseAt(d))
+        val after = planned(new.phaseAt(d))
+        val gone = order.filter { it in before && it !in after }
+        val added = order.filter { it in after && it !in before }
+        var r = rec
+        for ((a, b) in gone.zip(added)) {
+            val ka = Item.key(old.id, a)
+            val kb = Item.key(new.id, b)
+            if (ka !in r.taken && ka !in r.skipped) continue
+            val bFree = kb !in r.taken && kb !in r.skipped
+            var taken = r.taken - ka
+            var times = r.times - ka
+            var skipped = r.skipped - ka
+            if (bFree) {
+                if (ka in r.taken) { taken = taken + kb; r.times[ka]?.let { times = times + (kb to it) } }
+                r.skipped[ka]?.let { skipped = skipped + (kb to it) }
+            }
+            r = r.copy(taken = taken, times = times, skipped = skipped)
+        }
+        if (r != rec) { out = out.copy(days = out.days + (d to r)); n++ }
+    }
+    return out to n
+}
+
 fun AppState.saveMed(e: MedEdit): MedSave {
     val existing = e.id?.let { med(it) }
     val name = e.name.trim()
@@ -361,6 +403,8 @@ fun AppState.saveMed(e: MedEdit): MedSave {
     )
     m = m.upsertPhase(e.from, doses, if (e.prn) Defaults.allDow else e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })
+    var moved = 0
+    if (existing != null) s.moveMarksToNewSlots(existing, m, e.from, e.today).let { (next, n) -> s = next; moved = n }
     // zapas: wpisana liczba oznacza stan „teraz”; bez zmiany liczby zostaje poprzedni zapis, a puste pole wyłącza śledzenie
     val stockMed = when {
         e.stockLeft == null -> m.withoutStock()
@@ -369,6 +413,7 @@ fun AppState.saveMed(e: MedEdit): MedSave {
     }
     if (stockMed != m) { m = stockMed; s = s.copy(meds = s.meds.map { if (it.id == m.id) m else it }) }
     var note = if (existing == null) "Dodano lek $name" else "Zapisano zmiany: $name"
+    if (moved > 0) note += ". Odhaczenia przeniesione do nowej pory (dni: $moved)"
     if (e.replaces != null) {
         val old = s.med(e.replaces)
         val last = e.from.minusDays(1)

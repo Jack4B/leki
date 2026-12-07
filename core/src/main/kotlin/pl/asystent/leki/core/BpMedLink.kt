@@ -38,7 +38,7 @@ object BpMedLink {
         val candidateDays = listOf(bp.date.minusDays(1), bp.date, bp.date.plusDays(1))
         for (d in candidateDays) {
             val rec = state.days[d] ?: continue
-            for (key in rec.taken) {
+            for (key in state.plannedTaken(d)) {
                 val takenTime = rec.times[key] ?: continue
                 val sep = key.indexOf('|')
                 if (sep <= 0) continue
