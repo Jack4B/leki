@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.22.1-preview
+
+**Czytelniejsze wykresy z zegarka: większe przybliżenie, przesuwanie i drobniejsze przedziały.** W 0.22.0 pionowe linie zdarzeń zasłaniały wykres (zwłaszcza przy 7 dniach), przybliżenie powiększało tylko te same godzinne przedziały, a przesuwanie konkurowało z przewijaniem ekranu.
+
+- **Szczegółowość rośnie z przybliżeniem:** zakładka „Doba” liczy przedziały 1, 2, 5, 10, 15, 30, 60 i 120 minut, a wykres sam wybiera najdrobniejsze, które mieszczą się na ekranie (cała doba: 15 min, 3 godziny: 2 min, godzina: 1 min). Najmniejsze okno to 20 minut.
+- **Zdarzenia w osobnym pasku nad wykresem** zamiast pełnych pionowych linii: ◆ pomiar ciśnienia, ● przyjęta dawka, bliskie zdarzenia łączą się w znacznik z liczbą; dotknięcie znacznika pokazuje listę z godzinami i przerywane linie przez wykres.
+- **Przesuwanie i przybliżanie:** jeden palec w poziomie przesuwa (pionowy ruch dalej przewija ekran), dwa palce albo podwójne dotknięcie przybliża, przyciski −, +, ‹, › i „Całość”, a pod wykresem **suwak z podglądem całego okresu** (przeciąganie i dotknięcie przenosi widok). Pod wykresem widać też aktualny zakres godzin i szerokość przedziału.
+- **Doba otwiera się na godzinach z danymi** (od pierwszego do ostatniego odczytu lub zdarzenia), a nie na całych 24 godzinach z kilkoma godzinami odczytów w rogu.
+- Zakres min–max jako półprzezroczyste pasmo zamiast kresek, podziałka osi czasu dopasowana do przybliżenia (od 5 minut do 90 dni, data o północy), pionowa siatka, większy wykres, podpis wybranego punktu nie zasłania linii.
+- Logika okna, podziałki, poziomu szczegółowości i łączenia zdarzeń w `core/.../ChartMath.kt` z testami `ChartMathTest`.
+
 ## 0.22.0-preview
 
 **Dokładniejsze wykresy danych z zegarka z przybliżaniem.** Do tej pory wykresy miały jeden punkt na dzień (dzienne podsumowania) i nie dało się ich przybliżać.

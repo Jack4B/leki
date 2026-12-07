@@ -31,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
+import pl.asystent.leki.core.ChartMath
 import pl.asystent.leki.core.HeartRate
 import pl.asystent.leki.core.VitalKind
 import pl.asystent.leki.core.Vitals
@@ -234,6 +235,9 @@ private fun WatchOverview(s: AppState, today: LocalDate) {
 private const val DAY_MIN = 1440.0
 private fun dayX(d: LocalDate) = d.toEpochDay() * DAY_MIN + DAY_MIN / 2
 private fun dayLabel(x: Double): String = LocalDate.ofEpochDay(floor(x / DAY_MIN).toLong()).let { "%02d.%02d".format(it.dayOfMonth, it.monthValue) }
+@Suppress("UNUSED_PARAMETER") private fun dayAxis(x: Double, step: Double): String = dayLabel(x + 1)
+/** Najwęższy widok trendów: 3 dni. */
+private const val TREND_MIN_SPAN = 3 * DAY_MIN
 
 /**
  * Trendy z dziennych podsumowań: dla każdego zegarka i parametru wykres z zakresem dnia (min–max), średnią i (przy tętnie) tętnem spoczynkowym,
@@ -250,8 +254,9 @@ private fun WatchTrends(s: AppState, today: LocalDate, days: Int) {
         val pts = l.map { d -> ZPoint(dayX(d.date), d.min.toDouble(), d.avg.toDouble(), d.max.toDouble(), "${dayLabel(dayX(d.date))}: średnio ${d.avg}, ${d.min}–${d.max}/min" + (d.resting?.let { ", spocz. $it" } ?: "")) }
         val rest = l.mapNotNull { d -> d.resting?.let { r -> ZPoint(dayX(d.date), r.toDouble(), r.toDouble(), r.toDouble(), "${dayLabel(dayX(d.date))}: spoczynkowe $r/min") } }
         TrendCard("Tętno · ${HeartRate.sourceLabel(src)}", if (rest.isNotEmpty()) "Pasmo: ${WatchRefs.RESTING_HR.text} (${WatchRefs.RESTING_HR.source}); dotyczy czerwonej linii (spoczynkowe)." else null) {
-            ZoomChart(pts, x0, x1, ::dayLabel, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ostatnie $days dni: średnia, zakres dnia i tętno spoczynkowe",
-                band = if (rest.isNotEmpty()) WatchRefs.RESTING_HR.lo to WatchRefs.RESTING_HR.hi else null, extra = rest, extraName = "spoczynkowe", gapX = DAY_MIN * 1.5, unit = " dnia")
+            ZoomChart(pts, x0, x1, ::dayLabel, ::dayAxis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ostatnie $days dni: średnia, zakres dnia i tętno spoczynkowe",
+                band = if (rest.isNotEmpty()) WatchRefs.RESTING_HR.lo to WatchRefs.RESTING_HR.hi else null, extra = rest, extraName = "spoczynkowe",
+                gapX = DAY_MIN * 1.5, unit = " dnia", height = 220.dp, minSpan = TREND_MIN_SPAN)
         }
     }
     vit.toSortedMap(compareBy<Pair<VitalKind, String>>({ it.first.ordinal }, { HeartRate.sourceLabel(it.second) })).forEach { (k, l) ->
@@ -259,10 +264,11 @@ private fun WatchTrends(s: AppState, today: LocalDate, days: Int) {
         val ref = when (kind) { VitalKind.Spo2 -> WatchRefs.SPO2; VitalKind.Resp -> WatchRefs.RESP; VitalKind.Hrv -> null }
         val pts = l.map { d -> ZPoint(dayX(d.date), d.min, d.avg, d.max, "${dayLabel(dayX(d.date))}: średnio ${lnum(d.avg)}${kind.unit}, ${lnum(d.min)}–${lnum(d.max)}" + (if (d.low > 0) ", ${d.low} poniżej 90%" else "")) }
         TrendCard("${kind.label} · ${HeartRate.sourceLabel(src)}", ref?.let { "Pasmo: ${it.text} (${it.source})." } ?: "Bez jednej normy: porównuj z własnymi wcześniejszymi wartościami.") {
-            ZoomChart(pts, x0, x1, ::dayLabel, "${kind.label}, ${HeartRate.sourceLabel(src)}, ostatnie $days dni", band = ref?.let { it.lo to it.hi }, gapX = DAY_MIN * 1.5, unit = " dnia")
+            ZoomChart(pts, x0, x1, ::dayLabel, ::dayAxis, "${kind.label}, ${HeartRate.sourceLabel(src)}, ostatnie $days dni", band = ref?.let { it.lo to it.hi },
+                gapX = DAY_MIN * 1.5, unit = " dnia", height = 200.dp, minSpan = TREND_MIN_SPAN)
         }
     }
-    Hint("Przybliżaj dwoma palcami albo przyciskami +/−, przesuwaj palcem; dotknięcie pokazuje wartości z dnia. Szczegóły z całej doby są w zakładce Doba.")
+    Hint("Przybliżaj dwoma palcami, podwójnym dotknięciem albo przyciskiem +; przesuwaj palcem w poziomie albo suwakiem pod wykresem. Dotknięcie pokazuje wartości z dnia. Szczegóły z całej doby są w zakładce Doba.")
 }
 
 @Composable
@@ -329,19 +335,38 @@ private fun WatchDay(s: AppState, today: LocalDate) {
     val src = srcSel.takeIf { it in sources } ?: sources.first()
     if (sources.size > 1) SegRow(sources.map { HeartRate.sourceLabel(it) }, sources.indexOf(src), { srcSel = sources[it] })
     val mine = remember(all, src) { all.filter { it.source == src } }
-    val minutes = WatchTimeline.bucketMinutes(span * 24L)
-    val buckets = remember(mine, from, to, minutes) { WatchTimeline.buckets(mine, from, to, minutes) }
     fun xOf(t: LocalDateTime) = java.time.temporal.ChronoUnit.MINUTES.between(from, t).toDouble()
-    fun tLabel(x: Double): String { val t = from.plusMinutes(x.toLong()); return if (span == 1) "%02d:%02d".format(t.hour, t.minute) else "%02d.%02d %02d:%02d".format(t.dayOfMonth, t.monthValue, t.hour, t.minute) }
-    val pts = buckets.map { b -> ZPoint(xOf(b.start) + b.minutes / 2.0, b.min.toDouble(), b.avg, b.max.toDouble(), "${tLabel(xOf(b.start))}: średnio ${b.avg.roundToInt()}, ${b.min}–${b.max}/min") }
+    fun hm(t: LocalDateTime) = "%02d:%02d".format(t.hour, t.minute)
+    fun tLabel(x: Double): String { val t = from.plusMinutes(x.toLong()); return if (span == 1) hm(t) else "%02d.%02d %s".format(t.dayOfMonth, t.monthValue, hm(t)) }
+    // podziałka: godziny, a o północy (i przy kroku od doby) data
+    fun axis(x: Double, step: Double): String {
+        val t = from.plusMinutes(x.toLong())
+        return if (step >= 1440 || (t.hour == 0 && t.minute == 0)) "%02d.%02d".format(t.dayOfMonth, t.monthValue) else hm(t)
+    }
+    // poziomy szczegółowości od 1 minuty do 2 godzin; wykres wybiera je sam przy przybliżaniu
+    val levels = remember(mine, from, to) {
+        ChartMath.LEVEL_MINUTES.map { m ->
+            ZLevel(m, WatchTimeline.buckets(mine, from, to, m).map { b ->
+                val x = xOf(b.start)
+                val time = if (m == 1) tLabel(x) else "${tLabel(x)}–${hm(b.start.plusMinutes(m.toLong()))}"
+                val v = if (b.min == b.max) "${b.min}/min" else "średnio ${b.avg.roundToInt()}, ${b.min}–${b.max}/min"
+                ZPoint(x + m / 2.0, b.min.toDouble(), b.avg, b.max.toDouble(), "$time: $v")
+            }, gapX = maxOf(m * 3.0, 30.0))
+        }
+    }
     val events = remember(s.bp, s.days, from, to) { WatchTimeline.events(s, from, to) }
     val markers = events.map { e -> ZMarker(xOf(e.at), e.label, if (e.kind == TimelineEvent.Kind.Bp) 0 else 1) }
+    val fit = remember(mine, markers) { (listOfNotNull(mine.minOfOrNull { it.time }, mine.maxOfOrNull { it.time }).map(::xOf) + markers.map { it.x }) }
     LekiCard {
         Column(Modifier.padding(12.dp)) {
-            Text("Tętno · ${HeartRate.sourceLabel(src)} · przedziały $minutes min", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-            Text("Bursztynowe linie: pomiary ciśnienia; szare: przyjęte dawki leków. Dotknij linii lub punktu, żeby zobaczyć szczegóły.", style = TextStyle(fontSize = 11.5.sp, color = pal.ink3))
-            ZoomChart(pts, 0.0, xOf(to), ::tLabel, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ${if (span == 1) plDate(end) else "$span dni"}, z pomiarami ciśnienia i dawkami leków",
-                Modifier.padding(top = 6.dp), markers = markers, gapX = minutes * 3.0, unit = " z ${minutes} min")
+            Text("Tętno · ${HeartRate.sourceLabel(src)}", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            Text(
+                "Nad wykresem: ◆ pomiary ciśnienia, ● przyjęte dawki (liczba w znaczniku: kilka zdarzeń blisko siebie). Dotknij znacznika albo linii, " +
+                    "żeby zobaczyć szczegóły. Przybliżaj dwoma palcami albo podwójnym dotknięciem: im bliżej, tym drobniejsze przedziały (do 1 minuty).",
+                style = TextStyle(fontSize = 11.5.sp, color = pal.ink3),
+            )
+            ZoomChart(emptyList(), 0.0, xOf(to), ::tLabel, ::axis, "Tętno z zegarka ${HeartRate.sourceLabel(src)}, ${if (span == 1) plDate(end) else "$span dni"}, z pomiarami ciśnienia i dawkami leków",
+                Modifier.padding(top = 6.dp), levels = levels, markers = markers, height = 280.dp, minSpan = 20.0, fitTo = fit)
         }
     }
     WatchTimeline.stats(mine)?.let { st ->
