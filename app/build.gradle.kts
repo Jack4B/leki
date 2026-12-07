@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)
+    // odczyt tętna z zegarków przez Health Connect (lokalnie na telefonie, bez internetu)
+    implementation(libs.androidx.health.connect)
     implementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
     implementation(libs.compose.ui)

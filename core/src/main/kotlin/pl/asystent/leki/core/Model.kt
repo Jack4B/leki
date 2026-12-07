@@ -181,6 +181,8 @@ data class Settings(
     val bpOn: Boolean = true,
     /** Karta ciśnieniomierza Bluetooth (Braun BUA6350) na ekranie Ciśnienia: domyślnie ukryta, do włączenia w Ustawieniach. */
     val bpBleOn: Boolean = false,
+    /** Karta „Tętno z zegarka” (odczyt z Health Connect) na ekranie Ciśnienia: domyślnie ukryta, do włączenia w Ustawieniach. */
+    val hrOn: Boolean = false,
     /** Zakładka „Badania” (wyniki i EKG) jest widoczna. */
     val labsOn: Boolean = true,
     /** Rok urodzenia osoby (0 = nie podano); wiek liczy się na dzień raportu, więc nie wymaga aktualizacji. */
@@ -219,6 +221,8 @@ data class AppState(
     val timerNote: String = "",
     /** Baza modułu „Cykl” (dane zdrowotne, tylko na tym urządzeniu i w kopii zapasowej). */
     val cykl: CyklData = CyklData(),
+    /** Dzienne podsumowania tętna z zegarka (Health Connect); patrz [HrDay]. */
+    val hr: List<HrDay> = emptyList(),
 ) {
     fun day(d: LocalDate): DayRec = days[d] ?: DayRec()
     fun med(id: String): Med? = meds.firstOrNull { it.id == id }

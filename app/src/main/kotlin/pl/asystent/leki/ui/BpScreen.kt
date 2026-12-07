@@ -416,6 +416,8 @@ fun BpScreen(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+            // tętno z zegarka przez Health Connect (włączane w Ustawieniach → Moduły aplikacji)
+            if (s.settings.hrOn) HeartRateCard(s, store, today, Modifier.padding(top = 12.dp))
         }
 
         item {

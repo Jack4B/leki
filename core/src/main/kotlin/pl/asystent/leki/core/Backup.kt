@@ -153,6 +153,7 @@ object Backup {
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
             bpBleOn = st["bpBleOn"].bool(false),
+            hrOn = st["hrOn"].bool(false),
             labsOn = st["labsOn"].bool(true),
             birthYear = intOr(st["birthYear"], 0, 0, 9999).takeIf { it == 0 || it >= BodyInfo.MIN_YEAR } ?: 0,
             weightKg = st["weightKg"].number()?.let { Math.round(it * 10) / 10.0 }?.takeIf { it in BodyInfo.WEIGHT_KG } ?: 0.0,
@@ -349,6 +350,16 @@ object Backup {
             timerEnd = d["timerEnd"].number()?.toLong() ?: 0L,
             timerMed = d["timerMed"].strOr(), timerNote = d["timerNote"].strOr(),
             cykl = Cykl.fromJson(d["cykl"]),
+            hr = d["hr"].arr().orEmpty().mapNotNull { x ->
+                val o = x as? JsonObject ?: return@mapNotNull null
+                val date = o["d"].date() ?: return@mapNotNull null
+                fun bpm(k: String) = o[k].number()?.let { Math.round(it).toInt() }?.takeIf { it in HeartRate.VALID }
+                val min = bpm("min") ?: return@mapNotNull null
+                val avg = bpm("avg") ?: return@mapNotNull null
+                val max = bpm("max") ?: return@mapNotNull null
+                if (min > avg || avg > max) return@mapNotNull null
+                HrDay(date, o["src"].strOr().take(120), min, avg, max, (o["n"].number()?.toInt() ?: 0).coerceIn(0, 100_000), bpm("rest"))
+            }.distinctBy { it.date to it.source }.let { HeartRate.merge(emptyList(), it) },
         )
     }
 
@@ -390,6 +401,7 @@ object Backup {
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)
             if (c.bpBleOn) put("bpBleOn", true)
+            if (c.hrOn) put("hrOn", true)
             if (!c.labsOn) put("labsOn", false)
             if (c.birthYear != 0) put("birthYear", c.birthYear)
             if (c.weightKg != 0.0) put("weightKg", numberOrInt(c.weightKg))
@@ -478,6 +490,15 @@ object Backup {
                     if (b.zoneId.isNotEmpty()) put("zoneId", b.zoneId)
                     if (b.rawHex.isNotEmpty()) put("rawHex", b.rawHex)
                     if (b.originKey.isNotEmpty()) put("originKey", b.originKey)
+                })
+            }
+        }
+        // tętno z zegarka tylko, gdy jest (stare kopie i osoby bez zegarka bez zmian w pliku)
+        if (s.hr.isNotEmpty()) putJsonArray("hr") {
+            s.hr.forEach { h ->
+                add(buildJsonObject {
+                    put("d", h.date.toString()); put("src", h.source); put("min", h.min); put("avg", h.avg); put("max", h.max); put("n", h.n)
+                    if (h.resting != null) put("rest", h.resting)
                 })
             }
         }
