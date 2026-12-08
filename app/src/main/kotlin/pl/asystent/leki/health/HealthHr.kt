@@ -129,6 +129,22 @@ object HealthHr {
         return out
     }
 
+    /**
+     * Najnowszy odczyt tętna w Health Connect z ostatnich [WatchTimeline.LATEST_DAYS] dni (czas i aplikacja źródłowa), z pominięciem źródeł [ignored];
+     * null, gdy nie ma żadnego. Pokazuje, czy aplikacja zegarka przekazała już nowe dane (robi to partiami, z opóźnieniem).
+     */
+    suspend fun latestSample(client: HealthConnectClient, ignored: Collection<String>, zone: ZoneId = ZoneId.systemDefault()): Pair<LocalDateTime, String>? {
+        val now = Instant.now()
+        val range = TimeRangeFilter.between(now.minus(java.time.Duration.ofDays(pl.asystent.leki.core.WatchTimeline.LATEST_DAYS.toLong())), now)
+        // jedna strona od najnowszych rekordów (bez stronicowania: kolejność i token strony nie zawsze idą w parze); rekord obejmuje zwykle
+        // od kilku minut do godziny odczytów, więc 200 najnowszych wystarcza
+        val resp = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, ascendingOrder = false, pageSize = 200))
+        val best = resp.records.filter { it.metadata.dataOrigin.packageName !in ignored }
+            .flatMap { r -> r.samples.map { it.time to r.metadata.dataOrigin.packageName } }
+            .maxByOrNull { it.first } ?: return null
+        return LocalDateTime.ofInstant(best.first, zone) to best.second
+    }
+
     /** Otwiera Health Connect (uprawnienia i źródła danych); false, gdy się nie da. */
     fun openSettings(ctx: Context): Boolean =
         runCatching { ctx.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)

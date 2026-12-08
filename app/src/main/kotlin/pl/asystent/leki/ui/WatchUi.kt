@@ -13,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import pl.asystent.leki.Store
@@ -117,36 +121,49 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
     // wygląd wykresów (krzywa albo słupki), wspólny dla wszystkich wykresów w tym widoku
     var bars by rememberSaveable { mutableStateOf(false) }
     val availability = remember { HealthHr.availability(ctx) }
+    // najnowszy odczyt tętna w Health Connect (czas, aplikacja): pokazuje, czy zegarek przekazał już nowe dane
+    var latest by remember { mutableStateOf<Pair<LocalDateTime, String>?>(null) }
+    var latestChecked by remember { mutableStateOf(false) }
+    // zwiększany po każdym pobraniu, żeby „Doba” wczytała odczyty jeszcze raz (wcześniej zostawały te sprzed „Pobierz”)
+    var refresh by remember { mutableIntStateOf(0) }
+    var lastFetchMs by remember { mutableLongStateOf(0L) }
+    // „Pobierz” w trakcie cichego pobierania (po otwarciu lub powrocie do aplikacji) nie przepada: wynik zostanie pokazany
+    var loud by remember { mutableStateOf(false) }
 
     fun fetch(quiet: Boolean) {
+        if (!quiet) loud = true
         if (busy) return
         busy = true; error = ""
         scope.launch {
             try {
                 val client = HealthHr.client(ctx)
                 val granted = HealthHr.granted(client)
-                if (HealthHr.READ_HR !in granted) { if (!quiet) error = "Brak zgody na odczyt tętna. Dotknij „Pobierz” jeszcze raz albo nadaj ją w Health Connect."; return@launch }
+                if (HealthHr.READ_HR !in granted) { if (loud) error = "Brak zgody na odczyt tętna. Dotknij „Pobierz” jeszcze raz albo nadaj ją w Health Connect."; return@launch }
                 val maxDays = HealthHr.maxDays(granted)
                 val from = HeartRate.fetchFrom(s.hr, today, maxDays)
                 val days = HealthHr.read(client, from, granted)
                 val floor = today.minusDays(maxDays - 1L)
                 val vFrom = s.vitals.maxOfOrNull { it.date }?.let { maxOf(floor, minOf(today, it.minusDays(1))) } ?: floor
                 val vitals = HealthHr.readVitals(client, vFrom, granted)
+                // najnowszy odczyt to tylko informacja: jego błąd nie może zatrzymać zapisu pobranych dni
+                try { latest = HealthHr.latestSample(client, s.watchIgnored); latestChecked = true } catch (e: CancellationException) { throw e } catch (ignored: Exception) { }
+                val newestTxt = latest?.let { " (najnowszy odczyt tętna: ${WatchTimeline.stamp(it.first, LocalDateTime.now())})" } ?: ""
                 val fresh = days.filter { it.source !in s.watchIgnored }.size + vitals.filter { it.source !in s.watchIgnored }.size
                 if (fresh == 0) {
-                    if (!quiet) toast("Brak nowych danych w Health Connect od ${shortDate(minOf(from, vFrom))}.")
+                    if (loud) toast("Brak nowych danych w Health Connect od ${shortDate(minOf(from, vFrom))}.")
                 } else {
                     val beforeHr = s.hr; val beforeVitals = s.vitals
                     store.update { it.mergeHr(days).mergeVitals(vitals) }
-                    if (!quiet) undo("Pobrano dane z zegarka") { store.update { it.copy(hr = beforeHr, vitals = beforeVitals) } }
+                    if (loud) undo("Pobrano dane z zegarka$newestTxt") { store.update { it.copy(hr = beforeHr, vitals = beforeVitals) } }
                 }
+                refresh++
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // bez treści wyjątku (może zawierać dane): tylko nazwa klasy
                 error = "Nie udało się odczytać danych z Health Connect (${e.javaClass.simpleName}). Spróbuj ponownie."
             } finally {
-                busy = false
+                busy = false; loud = false; lastFetchMs = System.currentTimeMillis()
             }
         }
     }
@@ -170,10 +187,17 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
         }
     }
 
-    // po otwarciu widoku dociągamy nowe dni po cichu, jeśli zgoda już jest (bez okna zgody)
-    LaunchedEffect(Unit) {
-        if (availability == HealthHr.Availability.Available) runCatching {
-            if (HealthHr.READ_HR in HealthHr.granted(HealthHr.client(ctx))) fetch(quiet = true)
+    // po otwarciu widoku i po każdym powrocie do aplikacji (np. z aplikacji zegarka po synchronizacji) dociągamy nowe dane po cichu,
+    // jeśli zgoda już jest (bez okna zgody); nie częściej niż co 30 s, żeby nie wyczerpać limitu odczytów Health Connect
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (availability == HealthHr.Availability.Available && System.currentTimeMillis() - lastFetchMs > 30_000) scope.launch {
+            try {
+                if (HealthHr.READ_HR in HealthHr.granted(HealthHr.client(ctx))) fetch(quiet = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                // ciche pobieranie: błąd pokaże dopiero „Pobierz”
+            }
         }
     }
 
@@ -188,16 +212,19 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
                 val last = (s.hr.map { it.date } + s.vitals.map { it.date }).maxOrNull()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        if (busy) "Pobieram z Health Connect…" else if (last == null) "Brak pobranych danych" else "Dane do ${shortDate(last)}",
+                        if (busy) "Pobieram z Health Connect…" else if (last == null) "Brak pobranych danych"
+                        else "Dane do ${shortDate(last)}" + (latest?.let { ", najnowszy odczyt ${WatchTimeline.stamp(it.first, LocalDateTime.now())}" } ?: ""),
                         style = TextStyle(fontSize = 13.sp, color = if (busy) pal.accent else pal.ink3), modifier = Modifier.weight(1f),
                     )
                     LekiButton("Pobierz", { start() }, small = true, tonal = true, enabled = !busy, icon = Ph.Heartbeat)
                 }
                 if (error.isNotEmpty()) Text(error, style = TextStyle(fontSize = 13.sp, color = pal.warn))
+                // zegarek przekazuje odczyty do Health Connect z opóźnieniem: mówimy o tym, zamiast udawać, że pobieranie nie działa
+                if (latestChecked && !busy) WatchTimeline.freshness(latest?.first, LocalDateTime.now(), latest?.second?.let { HeartRate.sourceLabel(it) })?.let { Hint(it) }
                 SegRow(listOf("Przegląd", "Doba", "Trendy", "Źródła"), tab, { tab = it })
                 when (tab) {
                     0 -> WatchOverview(s, today)
-                    1 -> WatchDay(s, today, bars) { bars = it }
+                    1 -> WatchDay(s, today, refresh, bars) { bars = it }
                     2 -> {
                         SegRow(listOf("7 dni", "30 dni", "90 dni", "Rok"), listOf(7, 30, 90, 365).indexOf(range).coerceAtLeast(0), { range = listOf(7, 30, 90, 365)[it] })
                         WatchTrends(s, today, range, bars) { bars = it }
@@ -318,7 +345,7 @@ private fun TrendCard(title: String, sub: String?, content: @Composable () -> Un
  * oraz tętno z zegarka w chwili pomiaru ciśnienia. Odczyty nie są zapisywane w danych osoby.
  */
 @Composable
-private fun WatchDay(s: AppState, today: LocalDate, bars: Boolean, onBars: (Boolean) -> Unit) {
+private fun WatchDay(s: AppState, today: LocalDate, refresh: Int, bars: Boolean, onBars: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     var span by rememberSaveable { mutableStateOf(1) }
     var endStr by rememberSaveable { mutableStateOf(today.toString()) }
@@ -328,16 +355,22 @@ private fun WatchDay(s: AppState, today: LocalDate, bars: Boolean, onBars: (Bool
     var loadErr by remember { mutableStateOf("") }
     val from = end.minusDays(span - 1L).atStartOfDay()
     val to = end.plusDays(1).atStartOfDay()
-    LaunchedEffect(span, endStr) {
-        samples = null; loadErr = ""
+    // okres, którego odczyty są na ekranie: po „Pobierz” (refresh) ten sam okres wczytuje się jeszcze raz bez znikania wykresu
+    var shownKey by remember { mutableStateOf("") }
+    LaunchedEffect(span, endStr, refresh) {
+        val key = "$span|$endStr"
+        if (key != shownKey) samples = null
+        loadErr = ""
         try {
             val client = HealthHr.client(ctx)
             if (HealthHr.READ_HR !in HealthHr.granted(client)) { loadErr = "Brak zgody na odczyt tętna: dotknij „Pobierz” u góry."; samples = emptyList(); return@LaunchedEffect }
             samples = HealthHr.readSamples(client, from, to).filter { it.source !in s.watchIgnored }
+            shownKey = key
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loadErr = "Nie udało się odczytać odczytów z Health Connect (${e.javaClass.simpleName})."; samples = emptyList()
+            loadErr = "Nie udało się odczytać odczytów z Health Connect (${e.javaClass.simpleName})."
+            if (samples == null) samples = emptyList()
         }
     }
     SegRow(listOf("1 dzień", "3 dni", "7 dni"), listOf(1, 3, 7).indexOf(span).coerceAtLeast(0), { span = listOf(1, 3, 7)[it] })
