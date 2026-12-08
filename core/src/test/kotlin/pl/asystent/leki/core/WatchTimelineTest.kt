@@ -17,6 +17,22 @@ class WatchTimelineTest {
     private fun s(h: Int, m: Int, bpm: Int) = HrSample(at(h, m), bpm, src)
     private val base = AppState(patient = "Jan Testowy", created = LocalDate.of(2030, 1, 1))
 
+    @Test fun freshnessHintOnlyWhenHealthConnectLags() {
+        val now = at(7, 31)
+        assertNull(WatchTimeline.freshness(at(7, 28), now), "świeże dane: bez wskazówki")
+        assertNull(WatchTimeline.freshness(at(6, 47), now), "44 min: jeszcze bez wskazówki")
+        assertNull(WatchTimeline.freshness(at(7, 40), now), "zegar zegarka przed telefonem: bez wskazówki")
+        val late = assertNotNull(WatchTimeline.freshness(at(6, 41), now, "OHealth (OnePlus/OPPO)"))
+        assertTrue("z 06:41 (50 min temu)" in late, late)
+        assertTrue("Otwórz aplikację OHealth (OnePlus/OPPO)" in late, late)
+        val old = assertNotNull(WatchTimeline.freshness(at(22, 10).minusDays(1), now))
+        assertTrue("z 14.06 22:10 (9 godz. temu)" in old, old)
+        assertTrue("aplikację zegarka" in old, old)
+        assertTrue("(3 dni temu)" in assertNotNull(WatchTimeline.freshness(at(7, 0).minusDays(3), now)))
+        assertTrue("nie ma odczytów tętna" in assertNotNull(WatchTimeline.freshness(null, now)))
+        assertEquals("07:28", WatchTimeline.stamp(at(7, 28), now))
+    }
+
     @Test fun bucketsKeepGapsAndRanges() {
         val l = listOf(s(8, 0, 60), s(8, 2, 70), s(8, 4, 65), s(8, 31, 90), s(9, 0, 300)) // 300: błąd czujnika
         val b = WatchTimeline.buckets(l, at(0), at(0).plusDays(1), 5)

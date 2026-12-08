@@ -32,6 +32,35 @@ data class TimelineStats(
  * tętno w chwili pomiaru ciśnienia i zdarzenia z dziennika (pomiary, dawki leków). Tylko opis liczb.
  */
 object WatchTimeline {
+    /** Po ilu minutach bez nowego odczytu tętna w Health Connect pokazujemy wskazówkę o opóźnionej synchronizacji zegarka. */
+    const val STALE_MIN = 45L
+    /** Z ilu ostatnich dni szukamy najnowszego odczytu tętna w Health Connect. */
+    const val LATEST_DAYS = 3
+
+    /** Godzina odczytu, a gdy to inny dzień niż [now], także data („07.12 22:10”). */
+    fun stamp(t: LocalDateTime, now: LocalDateTime): String =
+        if (t.toLocalDate() == now.toLocalDate()) "%02d:%02d".format(t.hour, t.minute) else "%02d.%02d %02d:%02d".format(t.dayOfMonth, t.monthValue, t.hour, t.minute)
+
+    /**
+     * Wskazówka o świeżości danych w Health Connect: null, gdy najnowszy odczyt tętna [last] ma mniej niż [STALE_MIN] minut. Aplikacje zegarków
+     * przekazują odczyty do Health Connect partiami i z opóźnieniem (zwykle przy synchronizacji w swojej aplikacji), a ta aplikacja nie może tej
+     * synchronizacji wymusić, więc mówi, skąd biorą się brakujące ostatnie odczyty. [app] to nazwa aplikacji zegarka, jeśli jest znana.
+     */
+    fun freshness(last: LocalDateTime?, now: LocalDateTime, app: String? = null): String? {
+        if (last == null) return "W Health Connect nie ma odczytów tętna z ostatnich $LATEST_DAYS dni. Sprawdź w aplikacji zegarka, czy przekazuje dane " +
+            "do Health Connect, a w Health Connect, czy ta aplikacja ma zgodę na zapis tętna."
+        val min = ChronoUnit.MINUTES.between(last, now)
+        if (min < STALE_MIN) return null
+        val ago = when {
+            min < 120 -> "$min min temu"
+            min < 48 * 60 -> "${min / 60} godz. temu"
+            else -> "${min / 1440} dni temu"
+        }
+        return "Najnowszy odczyt tętna w Health Connect jest z ${stamp(last, now)} ($ago). Zegarek przekazuje dane do Health Connect z opóźnieniem, " +
+            "zwykle przy synchronizacji w swojej aplikacji. Otwórz ${app?.let { "aplikację $it" } ?: "aplikację zegarka"}, poczekaj na synchronizację " +
+            "i wróć tutaj: dane odświeżą się same."
+    }
+
     /** Szerokość przedziału zależnie od długości okresu: im krótszy okres, tym dokładniej. */
     fun bucketMinutes(spanHours: Long): Int = when {
         spanHours <= 26 -> 5

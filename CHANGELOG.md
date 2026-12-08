@@ -1,5 +1,13 @@
 # Zmiany
 
+## 0.25.1-preview
+
+**Dane z zegarka: „Doba” odświeża się po pobraniu, a aplikacja pokazuje, kiedy zegarek ostatnio przekazał tętno do Health Connect.** Pobieranie działało „raz tak, raz nie”: po „Pobierz” pojawiał się komunikat „Pobrano dane z zegarka”, a wykres doby kończył się na starszych odczytach, choć w Health Connect były już nowsze.
+
+- **Przyczyna:** „Doba” wczytywała surowe odczyty z Health Connect tylko przy otwarciu i przy zmianie dnia lub okresu. „Pobierz” odświeżało dzienne podsumowania (Przegląd, Trendy), ale nie wykres doby. Do tego aplikacja zegarka (np. OHealth) przekazuje odczyty do Health Connect partiami, z opóźnieniem, więc tuż po pomiarze nowych danych może tam jeszcze nie być.
+- **Odświeżanie:** każde pobranie (przycisk „Pobierz”, otwarcie widoku i **powrót do aplikacji**, np. z aplikacji zegarka po synchronizacji, nie częściej niż co 30 s) wczytuje odczyty doby jeszcze raz, bez znikania wykresu. Dotknięcie „Pobierz” w trakcie cichego pobierania nie przepada: wynik pojawia się w komunikacie.
+- **Najnowszy odczyt:** pod „Pobierz” widać „Dane do …, najnowszy odczyt 07:28”, a komunikat po pobraniu podaje godzinę najnowszego odczytu tętna w Health Connect (`HealthHr.latestSample`). Gdy ma on ponad 45 minut, aplikacja wyjaśnia, że zegarek przekazuje dane z opóźnieniem, i podpowiada, żeby otworzyć jego aplikację, poczekać na synchronizację i wrócić. Gdy w Health Connect nie ma tętna z 3 dni, podpowiada sprawdzenie zgody na zapis (`WatchTimeline.freshness`, `stamp`, testy w `WatchTimelineTest`).
+
 ## 0.25.0-preview
 
 **Widok poziomy: menu z boku, niższy nagłówek i wykres na całym ekranie.** Po obróceniu telefonu nagłówek i dolny pasek zajmowały większość wysokości, a wykres ciśnienia był wąskim paskiem.
