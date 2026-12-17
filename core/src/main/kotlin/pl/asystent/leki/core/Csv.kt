@@ -70,11 +70,11 @@ object Csv {
     )
 
     /** Podsumowanie zapisów EKG (bez surowego przebiegu). */
-    fun ecg(s: AppState, from: LocalDate? = null, to: LocalDate? = null): String = build(
+    fun ecg(s: AppState, from: LocalDate? = null, to: LocalDate? = null): String = EcgQt.QtHistory(s.ecgs).let { qtHist -> build(
         listOf("Data", "Godzina", "Czas trwania [s]", "Tętno wg zegarka", "Tętno z przebiegu (mediana)", "QT [ms]", "QTc Fridericia [ms]", "Pomiar QT", "Ocena zegarka", "Oznaczenia aplikacji", "Notatka"),
         s.ecgs.filter { inRange(it.date, from, to) }.sortedWith(compareBy<Ecg> { it.date }.thenBy { it.time }).map { e ->
             val r = EcgAnalysis.analyze(e)
-            val q = EcgQt.evaluate(s, e)
+            val q = EcgQt.evaluate(e, r, qtHist.previous(e))
             val m = (q as? QtOutcome.Measured)?.m
             listOf(
                 e.date.toString(), e.time.hhmm(), fmtNum(e.durationS, 0), if (e.watchHr > 0) e.watchHr.toString() else "", r.hrMedian?.let { Math.round(it).toString() } ?: "",
@@ -83,5 +83,5 @@ object Csv {
                 e.watchNote, (r.flags.filter { it.code != "none" }.map { it.title } + (q as? QtOutcome.Measured)?.flags.orEmpty().filter { it.severity == EcgSeverity.Attention }.map { it.title }).joinToString(" | "), e.note,
             )
         },
-    )
+    ) }
 }

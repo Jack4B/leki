@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Ecg
 import pl.asystent.leki.core.EcgAnalysis
@@ -48,8 +51,11 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun EcgQtCard(s: AppState, e: Ecg, onMarkers: (Int?, Int?) -> Unit) {
-    // historia zależy tylko od innych zapisów i daty tego, więc przesuwanie znaczników jej nie przelicza
-    val prev = remember(s.ecgs, e.id, e.date, e.time) { EcgQt.previousQtc(s, e) }
+    // historia zależy tylko od innych zapisów i daty tego, więc przesuwanie znaczników jej nie przelicza; liczona poza wątkiem interfejsu,
+    // bo przy wielu zapisach to analiza każdego z nich (do czasu wyniku karta pokazuje pomiar bez porównania z wcześniejszymi)
+    val prev by produceState<List<Double>>(emptyList(), s.ecgs, e.id, e.date, e.time) {
+        value = withContext(Dispatchers.Default) { EcgQt.previousQtc(s, e) }
+    }
     val outcome = remember(e, prev) { EcgQt.evaluate(e, EcgAnalysis.analyze(e), prev) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Overline("Odstęp QT (orientacyjnie)")
@@ -176,7 +182,12 @@ private fun QtBeatChart(t: QtTemplate, qOn: Double?, tEnd: Double?, onMarkers: (
                         },
                         onDragEnd = {
                             val q = curQ; val te = curT
-                            if (which != 0 && q != null && te != null) commit(q.roundToInt(), te.roundToInt())
+                            if (which != 0 && q != null && te != null) {
+                                // te same granice co przyciski i EcgQt.manualValid (QT 200–700 ms), już po zaokrągleniu
+                                val qi = q.roundToInt().coerceIn(-150, 0)
+                                val tLo = maxOf(150, qi + 200); val tHi = maxOf(tLo, minOf(t.endMs.toInt(), qi + 700))
+                                commit(qi, te.roundToInt().coerceIn(tLo, tHi))
+                            }
                             which = 0
                         },
                         onDragCancel = { which = 0 },
@@ -184,8 +195,15 @@ private fun QtBeatChart(t: QtTemplate, qOn: Double?, tEnd: Double?, onMarkers: (
                         change.consume()
                         val dMs = dx / size.width * (t.endMs - t.startMs)
                         val q = curQ; val te = curT
-                        if (which == 1 && q != null) dragQ = (q + dMs).coerceIn(-150.0, 0.0)
-                        if (which == 2 && te != null) dragT = (te + dMs).coerceIn(150.0, t.endMs)
+                        // QT (koniec T minus początek QRS) w granicach 200–700 ms, jak przy przyciskach; inaczej po puszczeniu wróciłaby propozycja aplikacji
+                        if (which == 1 && q != null && te != null) {
+                            val qLo = maxOf(-150.0, te - 700); val qHi = maxOf(qLo, minOf(0.0, te - 200))
+                            dragQ = (q + dMs).coerceIn(qLo, qHi)
+                        }
+                        if (which == 2 && q != null && te != null) {
+                            val tLo = maxOf(150.0, q + 200); val tHi = maxOf(tLo, minOf(t.endMs, q + 700))
+                            dragT = (te + dMs).coerceIn(tLo, tHi)
+                        }
                     }
                 },
         ) {

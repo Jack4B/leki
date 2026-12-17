@@ -208,6 +208,7 @@ object AiReport {
         if (ecgs.isNotEmpty()) {
             p(); p("## EKG z zegarka (jedno odprowadzenie)"); p()
             p("Metoda obliczeń: ${EcgInfo.SHORT}")
+            val qtHist = EcgQt.QtHistory(s.ecgs)
             ecgs.forEach { e ->
                 val r = EcgAnalysis.analyze(e)
                 p(); p("### ${plDate(e.date)} ${e.time.hhmm()}, ${Math.round(e.durationS)} s"); p()
@@ -221,7 +222,7 @@ object AiReport {
                 if (r.qrsWidthMs != null && r.shapeCorr != null) p("- Kształt uderzeń: szerokość QRS około ${Math.round(r.qrsWidthMs)} ms (orientacyjnie, rozdzielczość 4 ms), mediana korelacji uderzeń z szablonem ${"%.2f".format(java.util.Locale.ROOT, r.shapeCorr)}.")
                 p("- Jakość zapisu: ${r.quality}" + (if (r.artifacts.isNotEmpty()) "; zakłócenia pominięte w analizie w sekundach: " + r.artifacts.joinToString(", ") { "%.1f–%.1f".format(java.util.Locale.ROOT, it.start, it.endInclusive) } else "") + ".")
                 r.flags.forEach { p("- Wynik analizy: ${it.title}. ${it.text}") }
-                when (val q = EcgQt.evaluate(s, e)) {
+                when (val q = EcgQt.evaluate(e, r, qtHist.previous(e))) {
                     is QtOutcome.Measured -> p("- Odstęp QT (orientacyjnie, jedno odprowadzenie): ${EcgQt.summary(q.m)}; " + q.flags.joinToString("; ") { it.title } + ".")
                     is QtOutcome.NotMeasured -> p("- Odstęp QT: nie zmierzono (${q.title.replaceFirstChar { it.lowercase() }}).")
                 }
