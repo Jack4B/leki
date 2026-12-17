@@ -93,6 +93,12 @@ object EcgQt {
     /** Największa niepewność (ms), przy której wynik automatyczny jest pokazywany. */
     const val MAX_UNCERTAINTY = 30
 
+    /** Odchylenie od linii PR (mV) na końcu szukania po nachyleniu, powyżej którego uznajemy, że to dno załamka q, a nie początek QRS. */
+    private const val Q_DEFLECT_MV = 0.04
+
+    /** Odchylenie (mV) uznawane za powrót do linii PR przy cofaniu się przez załamek q. */
+    private const val Q_BASE_MV = 0.015
+
     const val SOURCES = "Progi: QTc 450 ms (mężczyźni) i 460 ms (kobiety) jako granica wydłużenia według zaleceń AHA/ACCF/HRS dotyczących standaryzacji EKG (Rautaharju i wsp., Circulation 2009;119:e241); " +
         "QTc powyżej 500 ms i wzrost o ponad 60 ms jako sygnał większego ryzyka torsade de pointes według stanowiska AHA/ACCF (Drew i wsp., Circulation 2010;121:1047). " +
         "Koniec załamka T metodą stycznej (Lepeschkin i Surawicz, Circulation 1952). Pomiar z zegarka różni się od EKG 12-odprowadzeniowego zwykle o kilkadziesiąt ms (np. Mannhart i wsp., Front Cardiovasc Med 2022)."
@@ -184,9 +190,19 @@ object EcgQt {
         var q = t.pre - 1
         val qMin = max(1, t.idx(-80.0).roundToInt())
         while (q > qMin && abs(s10[q]) > 0.1 * maxS) q--
+        // Załamek q: nachylenie spada do zera na jego dnie, choć przebieg jest jeszcze wyraźnie poza linią PR (0 po korekcie szablonu).
+        // Wtedy cofamy się dalej, aż odchylenie wróci blisko linii PR, żeby nie skracać QT o szerokość q.
+        val sm = smooth(mv, max(1, (0.01 * fs).roundToInt()) or 1)
+        val dq = abs(sm[q])
+        if (dq > Q_DEFLECT_MV) {
+            val lim = max(Q_BASE_MV, 0.15 * dq)
+            while (q > qMin && abs(sm[q]) > lim) q--
+        }
         val ts = smooth(mv, max(1, (0.02 * fs).roundToInt()) or 1)
         val g = grad(ts)
-        val w0 = t.idx(150.0).roundToInt(); val w1 = t.idx(min(480.0, t.endMs - 40)).roundToInt()
+        // Koniec okna szukania T: najwyżej 200 ms przed następnym R, bo przy tętnie ok. 90–100/min dalej leży już załamek P następnego uderzenia.
+        val w0 = t.idx(150.0).roundToInt()
+        val w1 = t.idx(minOf(480.0, t.endMs - 40, t.rrMs - 200)).roundToInt()
         if (w1 <= w0) return null
         var ti = w0
         for (i in w0..w1) if (abs(ts[i] - base) > abs(ts[ti] - base)) ti = i
@@ -257,6 +273,11 @@ object EcgQt {
             "Zapis ma za dużo zakłóceń albo za mało czytelnych uderzeń. Powtórz go: usiądź, oprzyj ręce i nie ruszaj się przez całe 30 s.")
         r.hrMedian?.let { if (it > MAX_HR) return QtOutcome.NotMeasured(null, "fast", "Tętno za szybkie do pomiaru QT",
             "Przy tętnie powyżej 100/min załamek T zbliża się do następnego uderzenia, a przeliczenie na QTc jest mało dokładne. Zmierz EKG po kilku minutach odpoczynku.") }
+        // Przy wyraźnie nieregularnym rytmie QT zmienia się z uderzenia na uderzenie, a jeden szablon i QTc z mediany RR nie mają sensu
+        // (zalecenia AHA/ACCF/HRS: Rautaharju 2009, Drew 2010 — QT przy migotaniu przedsionków ocenia się z wielu uderzeń w 12-odprowadzeniowym EKG).
+        if (r.afPattern) return QtOutcome.NotMeasured(null, "irregular", "Rytm zbyt nieregularny do pomiaru QT",
+            "Odstępy między uderzeniami w tym zapisie bardzo się różnią, więc długość QT zmienia się z uderzenia na uderzenie i aplikacja nie poda wiarygodnego QTc. " +
+                "Przy takim rytmie QT ocenia lekarz w 12-odprowadzeniowym EKG, uśredniając wiele uderzeń. Sam nieregularny rytm jest powodem, żeby pokazać zapis lekarzowi.")
         val t = template(e, r) ?: return QtOutcome.NotMeasured(null, "few", "Za mało zwykłych uderzeń do pomiaru QT",
             "Pomiar wymaga co najmniej $MIN_BEATS czystych uderzeń o zwykłym rytmie (bez przedwczesnych i bez zakłóceń). Powtórz zapis w spokoju.")
         val (a, why) = auto(t)
@@ -272,14 +293,35 @@ object EcgQt {
         return QtOutcome.Measured(t, m, a, flags)
     }
 
+    /**
+     * Historia QTc zapisów jednej osoby: wynik każdego zapisu (bez porównań) liczony najwyżej raz. Raporty, CSV i tekst dla AI oceniają wszystkie
+     * zapisy, więc bez tego każdy zapis liczyłby od nowa analizę wcześniejszych (przy wielu zapisach bez wyniku: kwadratowo wiele analiz).
+     */
+    class QtHistory(ecgs: List<Ecg>) {
+        private val sorted = ecgs.sortedWith(compareByDescending<Ecg> { it.date }.thenByDescending { it.time })
+        private val memo = HashMap<String, Double?>()
+
+        /** QTc (Fridericia) zapisu bez porównań; null, gdy zapis nie daje wyniku. */
+        fun qtc(e: Ecg): Double? {
+            if (memo.containsKey(e.id)) return memo[e.id]
+            val v = (evaluate(e) as? QtOutcome.Measured)?.m?.qtcF
+            memo[e.id] = v
+            return v
+        }
+
+        /** QTc z ostatnich 5 zapisów sprzed [e] (bez niego samego), które dały wynik. */
+        fun previous(e: Ecg): List<Double> =
+            sorted.asSequence().filter { it.id != e.id && (it.date < e.date || (it.date == e.date && it.time < e.time)) }.mapNotNull { qtc(it) }.take(5).toList()
+    }
+
     /** QTc (Fridericia) z ostatnich 5 zapisów tej osoby sprzed [e] (bez niego samego), które dały wynik. */
-    fun previousQtc(s: AppState, e: Ecg): List<Double> =
-        s.ecgs.filter { it.id != e.id && (it.date < e.date || (it.date == e.date && it.time < e.time)) }
-            .sortedWith(compareByDescending<Ecg> { it.date }.thenByDescending { it.time }).asSequence()
-            .mapNotNull { (evaluate(it) as? QtOutcome.Measured)?.m?.qtcF }.take(5).toList()
+    fun previousQtc(s: AppState, e: Ecg): List<Double> = QtHistory(s.ecgs).previous(e)
 
     /** Ocena z historią: porównanie z wcześniejszymi zapisami tej osoby ([previousQtc]). */
-    fun evaluate(s: AppState, e: Ecg): QtOutcome = evaluate(e, EcgAnalysis.analyze(e), previousQtc(s, e))
+    fun evaluate(s: AppState, e: Ecg): QtOutcome = evaluate(e, history = QtHistory(s.ecgs))
+
+    /** Ocena z historią liczoną raz dla wielu zapisów (raporty, CSV, tekst dla AI). */
+    fun evaluate(e: Ecg, history: QtHistory): QtOutcome = evaluate(e, EcgAnalysis.analyze(e), history.previous(e))
 
     private fun pl2(v: Double) = "%.2f".format(java.util.Locale.ROOT, v).replace('.', ',')
     private fun ms(v: Double) = v.roundToInt()

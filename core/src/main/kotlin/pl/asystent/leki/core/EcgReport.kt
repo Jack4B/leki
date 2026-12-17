@@ -128,9 +128,10 @@ object EcgReport {
         val h = StringBuilder()
         h.append("<h3>EKG z zegarka (jedno odprowadzenie)</h3>")
         h.append("<p class=\"muted\" style=\"margin:0 0 6px\">Zapis z zegarka lub opaski, wczytany przez pacjenta z wydruku PDF; to nie jest badanie EKG w gabinecie. Wskaźniki są liczone przez aplikację orientacyjnie (rytm, odstępy między uderzeniami i odstęp QT z uśrednionego uderzenia), bez oceny odcinka ST ani niedokrwienia. Trójkąty oznaczają wykryte uderzenia, szare tło to zakłócenia pominięte w analizie.</p>")
+        val qtHist = s?.let { EcgQt.QtHistory(it.ecgs) }
         for (e in list) {
             val r = EcgAnalysis.analyze(e)
-            h.append(entry(e, r, heading = true, trueScale = false, qt = if (s != null) EcgQt.evaluate(s, e) else EcgQt.evaluate(e, r)))
+            h.append(entry(e, r, heading = true, trueScale = false, qt = EcgQt.evaluate(e, r, qtHist?.previous(e) ?: emptyList())))
         }
         h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Metoda: ${esc(EcgInfo.SHORT)}</p>")
         return h.toString()
@@ -142,7 +143,7 @@ object EcgReport {
         val b = StringBuilder()
         b.append("<h2 class=\"rp-title\">EKG z zegarka</h2>")
         b.append("<div class=\"rp-meta\">Pacjent: <b>${esc(s.patient.ifEmpty { "bez imienia" })}</b><br>Zapis z ${plDate(e.date)} ${e.time.hhmm()}, czas trwania ${"%.0f".format(java.util.Locale.ROOT, e.durationS)} s. Przebieg w skali papieru: 25 mm/s i 10 mm/mV (wydruk A4 poziomo, 100% skali).</div>")
-        b.append(entry(e, r, heading = false, trueScale = true, qt = EcgQt.evaluate(s, e)))
+        b.append(entry(e, r, heading = false, trueScale = true, qt = EcgQt.evaluate(e, r, EcgQt.previousQtc(s, e))))
         b.append("<p class=\"muted\" style=\"margin:8px 0 0\">Metoda: ${esc(EcgInfo.SHORT)}</p>")
         b.append("<p class=\"rp-foot\">Wygenerowano ${plDate(today)} ${now.toLocalTime().hhmm()}. Przebieg odtworzony przez aplikację z wydruku PDF zegarka (przybliżenie z błędem rzędu 0,05 mV); to nie jest badanie EKG ani diagnoza.</p>")
         return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${DoctorReport.CSS}.ecg-e{break-inside:auto}@page{size:A4 landscape;margin:10mm}</style></head><body>$b</body></html>"

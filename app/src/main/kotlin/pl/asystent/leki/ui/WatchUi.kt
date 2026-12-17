@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +33,8 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
@@ -188,11 +191,19 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
     }
 
     // po otwarciu widoku i po każdym powrocie do aplikacji (np. z aplikacji zegarka po synchronizacji) dociągamy nowe dane po cichu,
-    // jeśli zgoda już jest (bez okna zgody); nie częściej niż co 30 s, żeby nie wyczerpać limitu odczytów Health Connect
+    // jeśli zgoda już jest (bez okna zgody). Odczyty nie częściej niż co 30 s (limit Health Connect), ale powrót w tym czasie nie przepada:
+    // pobieranie czeka do końca przerwy. Drugi odczyt po 30 s łapie dane, które aplikacja zegarka przekazuje do Health Connect z opóźnieniem.
+    val fetchNow by rememberUpdatedState<(Boolean) -> Unit>({ q -> fetch(q) })
+    var resumeJob by remember { mutableStateOf<Job?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (availability == HealthHr.Availability.Available && System.currentTimeMillis() - lastFetchMs > 30_000) scope.launch {
+        resumeJob?.cancel()
+        resumeJob = if (availability != HealthHr.Availability.Available) null else scope.launch {
             try {
-                if (HealthHr.READ_HR in HealthHr.granted(HealthHr.client(ctx))) fetch(quiet = true)
+                if (HealthHr.READ_HR !in HealthHr.granted(HealthHr.client(ctx))) return@launch
+                delay((30_000 - (System.currentTimeMillis() - lastFetchMs)).coerceIn(0L, 30_000L))
+                fetchNow(true)
+                delay(30_000)
+                fetchNow(true)
             } catch (e: CancellationException) {
                 throw e
             } catch (ignored: Exception) {
@@ -200,6 +211,7 @@ fun WatchScreen(s: AppState, store: Store, today: LocalDate, onClose: () -> Unit
             }
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumeJob?.cancel(); resumeJob = null }
 
     FullScreenDialog("Dane z zegarka", onClose) {
         when (availability) {

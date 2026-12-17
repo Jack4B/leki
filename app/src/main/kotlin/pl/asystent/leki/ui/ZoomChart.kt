@@ -225,7 +225,7 @@ private fun ZoomChartBody(
             (if (fill) Modifier.weight(1f).heightIn(min = 120.dp) else Modifier.height(height + laneH)).fillMaxWidth()
                 .semantics { contentDescription = "$description. Widoczny fragment: ${xLabel(v0)} – ${xLabel(v1)}." }
                 // dotknięcie: wartość albo zdarzenie; podwójne: przybliżenie ×2 w tym miejscu (detektor zewnętrzny widzi, że przesuwanie zużyło zdarzenia)
-                .pointerInput(allPts, markers, laneH, xMin, xMax, minSpan) {
+                .pointerInput(allPts, markers, laneH, xMin, xMax, minSpan, winState) {
                     fun xAt(px: Float): Double {
                         val pw = size.width - PAD_L.toPx() - PAD_R.toPx()
                         return win.first + ((px - PAD_L.toPx()) / pw).coerceIn(0f, 1f) * (win.second - win.first)
@@ -251,7 +251,7 @@ private fun ZoomChartBody(
                     )
                 }
                 // jeden palec: przesuwanie poziome (z progiem ruchu, więc pionowe przewijanie ekranu działa dalej)
-                .pointerInput(xMin, xMax, minSpan) {
+                .pointerInput(xMin, xMax, minSpan, winState) {
                     detectHorizontalDragGestures { change, dx ->
                         change.consume()
                         val pw = size.width - PAD_L.toPx() - PAD_R.toPx()
@@ -260,7 +260,7 @@ private fun ZoomChartBody(
                     }
                 }
                 // dwa palce: przybliżanie wokół środka palców (widzi zdarzenia pierwszy i je zużywa)
-                .pointerInput(xMin, xMax, minSpan) {
+                .pointerInput(xMin, xMax, minSpan, winState) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         do {
@@ -429,7 +429,7 @@ private fun ZoomChartBody(
             val overview = primary.levels.last()
             Canvas(
                 m.semantics { contentDescription = "Suwak: przesuwa widoczny fragment wykresu" }
-                    .pointerInput(xMin, xMax, minSpan) {
+                    .pointerInput(xMin, xMax, minSpan, winState) {
                         detectTapGestures { o ->
                             val w = size.width - PAD_L.toPx() - PAD_R.toPx()
                             val c = xMin + ((o.x - PAD_L.toPx()) / w).coerceIn(0f, 1f) * full
@@ -437,7 +437,7 @@ private fun ZoomChartBody(
                             show(ChartMath.clamp(c - s / 2, c + s / 2, xMin, xMax, minSpan))
                         }
                     }
-                    .pointerInput(xMin, xMax, minSpan) {
+                    .pointerInput(xMin, xMax, minSpan, winState) {
                         detectHorizontalDragGestures { change, dx ->
                             change.consume()
                             val w = size.width - PAD_L.toPx() - PAD_R.toPx()

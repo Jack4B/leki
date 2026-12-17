@@ -30,11 +30,14 @@ class EcgQtTest {
     private fun ecg(
         hr: Double = 60.0, tMu: Double = 300.0, tSd: Double = 40.0, tAmp: Double = 0.25, tJitter: Double = 0.0, noise: Double = 0.005,
         seed: Int = 1, id: String = "e", date: LocalDate = day, qtOn: Int? = null, qtEnd: Int? = null,
+        pAmp: Double = 0.08, rrJitter: Double = 0.0, qMu: Double = -22.0, qAmp: Double = -0.10,
     ): Ecg {
         val rnd = Random(seed)
+        val rrRnd = Random(seed + 100)
         val n = 30 * fs
         val rr = 60_000.0 / hr
-        val beats = generateSequence(400.0) { it + rr }.takeWhile { it < 30_000 - 200 }.toList()
+        // [rrJitter]: losowa, niezależna zmiana każdego odstępu RR (wzorzec nieregularny jak przy migotaniu przedsionków)
+        val beats = generateSequence(400.0) { it + rr * (1 + rrJitter * (rrRnd.nextDouble() * 2 - 1)) }.takeWhile { it < 30_000 - 200 }.toList()
         val amps = beats.map { tAmp * (1 + tJitter * (rnd.nextDouble() * 2 - 1)) }
         val y = DoubleArray(n) { i ->
             val ms = i * 1000.0 / fs
@@ -42,7 +45,7 @@ class EcgQtTest {
             beats.forEachIndexed { k, b ->
                 val d = ms - b
                 if (d > -400 && d < 900) {
-                    v += g(d, -160.0, 25.0, 0.08) + g(d, -22.0, 6.0, -0.10) + g(d, 0.0, 9.0, 1.2) + g(d, 24.0, 7.0, -0.25) + g(d, tMu, tSd, amps[k])
+                    v += g(d, -160.0, 25.0, pAmp) + g(d, qMu, 6.0, qAmp) + g(d, 0.0, 9.0, 1.2) + g(d, 24.0, 7.0, -0.25) + g(d, tMu, tSd, amps[k])
                 }
             }
             v + noise * (rnd.nextDouble() * 2 - 1)
@@ -62,6 +65,42 @@ class EcgQtTest {
         assertFalse(o.m.manual)
         assertEquals("qt_ok", o.flags.first().code)
         assertFalse(o.attention)
+    }
+
+    @Test fun `zalamek q nie skraca QT, poczatek QRS przed q`() {
+        // q: krzywa Gaussa w -30 ms (sd 6 ms, -0,15 mV); odchylenie od linii PR (powyżej 0,015 mV) zaczyna się ok. 43 ms przed R.
+        // Samo nachylenie zatrzymywało się na dnie q (ok. -28 ms), co skracało QT o kilkanaście ms.
+        val o = measured(ecg(qMu = -30.0, qAmp = -0.15))
+        assertTrue(o.m.qOnMs in -50.0..-38.0, "początek QRS przed dołkiem q: ${o.m.qOnMs}")
+        assertEquals(380.0 + 43.0, o.m.qtMs, 12.0, "QT od początku QRS (z q) do końca T")
+        // bez wyraźnego q (małe odchylenie) początek bez zmian
+        assertTrue(measured(ecg(qAmp = -0.02)).m.qOnMs in -40.0..-20.0)
+    }
+
+    @Test fun `przy tetnie bliskim 100 zalamek P nastepnego uderzenia nie jest brany za T`() {
+        // RR ok. 612 ms: P następnego uderzenia ok. 450 ms po R, wyższe niż niski T
+        val o = measured(ecg(hr = 98.0, tMu = 240.0, tSd = 30.0, tAmp = 0.10, pAmp = 0.16))
+        assertEquals(300.0, o.m.tEndMs, 15.0, "koniec T (mu + 2 sigma), nie następne P: ${o.m.tEndMs}")
+        assertTrue(o.flags.none { it.code == "qt_high" || it.code == "qt_border" }, "bez fałszywego alarmu: ${o.flags.map { it.code }} QTc ${o.m.qtcF}")
+    }
+
+    @Test fun `rytm wyraznie nieregularny nie daje QTc`() {
+        val e = ecg(hr = 80.0, rrJitter = 0.3)
+        val r = EcgAnalysis.analyze(e)
+        assertTrue(r.afPattern, "syntetyczny zapis ma wzorzec nieregularny")
+        val o = assertIs<QtOutcome.NotMeasured>(EcgQt.evaluate(e, r))
+        assertEquals("irregular", o.code)
+        assertTrue("12-odprowadzeniowym" in o.text && "lekarz" in o.text, o.text)
+    }
+
+    @Test fun `historia QTc liczona raz daje to samo co porownanie zapis po zapisie`() {
+        val l = (0 until 8).map { i -> ecg(tMu = 300.0 + 5 * i, id = "e$i", date = day.plusDays(i.toLong()), seed = i + 3) } + ecg(tSd = 2.0, tAmp = 0.02, id = "flat", date = day.plusDays(3))
+        val s = AppState(ecgs = l)
+        val h = EcgQt.QtHistory(s.ecgs)
+        l.forEach { e -> assertEquals(EcgQt.previousQtc(s, e), h.previous(e), e.id) }
+        assertEquals(5, h.previous(l.last { it.id == "e7" }).size, "do 5 wcześniejszych wyników, zapis bez wyniku pominięty")
+        val last = l.first { it.id == "e7" }
+        assertEquals((EcgQt.evaluate(s, last) as QtOutcome.Measured).flags.map { it.code }, (EcgQt.evaluate(last, history = h) as QtOutcome.Measured).flags.map { it.code })
     }
 
     @Test fun `przesuniecie T o 40 ms zmienia QT o 40 ms`() {

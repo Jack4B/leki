@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.25.2-preview
+
+Poprawki z przeglądu kodu (QT, wykresy, pobieranie z zegarka).
+
+- **QT, załamek q:** początek QRS szukany po nachyleniu zatrzymywał się na dnie załamka q, co skracało QT o 10–30 ms. Teraz, gdy przebieg jest tam jeszcze wyraźnie poza linią PR, początek cofa się do miejsca, w którym odchodzi od tej linii (test na sygnale z q).
+- **QT przy tętnie 90–100/min:** okno szukania szczytu T kończy się najpóźniej 200 ms przed następnym R, więc wyższy od T załamek P następnego uderzenia nie jest brany za T (wcześniej mogło to dać fałszywie długie QT i alarm).
+- **QT przy wyraźnie nieregularnym rytmie:** zapis z wzorcem jak przy migotaniu przedsionków nie dostaje QTc (jeden szablon i mediana RR nie mają wtedy sensu); opis mówi, że QT ocenia wtedy lekarz w 12-odprowadzeniowym EKG, a nieregularny rytm sam jest powodem, by pokazać zapis.
+- **QT, przeciąganie znaczników:** palcem nie da się już ustawić QT poza 200–700 ms (wcześniej po puszczeniu wracała bez słowa propozycja aplikacji); te same granice co przyciski.
+- **Historia QTc liczona raz:** raport dla lekarza, tekst dla AI i CSV liczyły dla każdego zapisu od nowa wyniki wszystkich wcześniejszych (kwadratowo wiele analiz przy wielu zapisach). Teraz `EcgQt.QtHistory` liczy każdy zapis raz; karta QT liczy historię poza wątkiem interfejsu.
+- **Wykres z przybliżaniem:** po pobraniu danych (zmiana zakresu wykresu) gesty przesuwania, przybliżania i dotknięcia działały na starym oknie i przestawały reagować; teraz uruchamiają się od nowa z aktualnym oknem.
+- **Pobieranie z zegarka po powrocie:** powrót do aplikacji w ciągu 30 s od poprzedniego odczytu był pomijany i dane nie dociągały się wcale; teraz pobieranie czeka do końca przerwy, a drugi odczyt 30 s później łapie dane przekazane do Health Connect z opóźnieniem. Wyjście z aplikacji przerywa oczekiwanie.
+
 ## 0.25.1-preview
 
 **Dane z zegarka: „Doba” odświeża się po pobraniu, a aplikacja pokazuje, kiedy zegarek ostatnio przekazał tętno do Health Connect.** Pobieranie działało „raz tak, raz nie”: po „Pobierz” pojawiał się komunikat „Pobrano dane z zegarka”, a wykres doby kończył się na starszych odczytach, choć w Health Connect były już nowsze.
