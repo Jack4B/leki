@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_bg">#0C1018</color>
-    <color name="widget_bg">#141A26</color>
+    <color name="widget_bg">#13254F</color>
     <color name="widget_ink">#E9EEF8</color>
     <color name="widget_ink2">#BAC5DA</color>
-    <color name="widget_accent">#8AB4FF</color>
+    <color name="widget_line">#8AB4FF</color>
+    <color name="widget_warn">#F5BC62</color>
+    <color name="widget_button">#8AB4FF</color>
+    <color name="widget_button_ink">#081C47</color>
 </resources>

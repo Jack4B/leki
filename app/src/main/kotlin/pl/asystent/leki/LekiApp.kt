@@ -2,6 +2,7 @@ package pl.asystent.leki
 
 import android.app.Application
 import pl.asystent.leki.reminders.Reminders
+import pl.asystent.leki.widget.WidgetHost
 
 class LekiApp : Application() {
     lateinit var store: Store
@@ -11,7 +12,7 @@ class LekiApp : Application() {
         super.onCreate()
         store = Store(filesDir) { st ->
             Reminders.reschedule(this, Reminders.people(st))
-            runCatching { BpWidget.refresh(this, st.state.value) }
+            runCatching { WidgetHost.refresh(this) }
             // automatyczna kopia do wybranego folderu (gdy włączona i należna): obejmuje wszystkie osoby; po sukcesie oznaczamy datę ostatniej kopii;
             // wstrzymana, gdy któraś osoba została odtworzona po uszkodzonym pliku (pusta osoba wyparłaby rotacją dobre kopie)
             if (!st.hasRecovery) runCatching { AutoBackup.maybeRun(this, st.exportStates()) { d -> st.markBackup(d) } }

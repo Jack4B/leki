@@ -4,6 +4,7 @@
 
     <!-- Aplikacja nie łączy się z siecią. Biblioteki (np. ML Kit) mogą dopisać INTERNET przy scalaniu manifestów, więc usuwamy je jawnie. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -107,12 +108,36 @@
 
         <receiver
             android:name=".BpWidget"
+            android:label="@string/widget_title"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/bp_widget_info" />
         </receiver>
+        <receiver
+            android:name=".widget.DosesWidgetReceiver"
+            android:label="@string/widget_doses_title"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/doses_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+        <!-- Ustawienia widżetu; exported, bo część ekranów głównych otwiera je bezpośrednio. Dane chroni ta sama blokada co w aplikacji. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <receiver
             android:name=".reminders.ReminderReceiver"
@@ -134,6 +159,29 @@
             android:name=".bp.BpSyncService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Biblioteka widżetów (Glance) dołącza WorkManager. Widżety składamy sami (WidgetHost), więc jego części usuwamy: nic nie działa w tle bez potrzeby. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:ignore="MissingClass"
+            tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
+        </provider>
+        <service android:name="androidx.work.impl.background.systemalarm.SystemAlarmService" tools:node="remove" tools:ignore="MissingClass" />
+        <service android:name="androidx.work.impl.background.systemjob.SystemJobService" tools:node="remove" tools:ignore="MissingClass" />
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.RescheduleReceiver" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver" tools:node="remove" tools:ignore="MissingClass" />
+        <service android:name="androidx.room.MultiInstanceInvalidationService" tools:node="remove" tools:ignore="MissingClass" />
+        <receiver android:name="androidx.glance.appwidget.MyPackageReplacedReceiver" tools:node="remove" tools:ignore="MissingClass" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

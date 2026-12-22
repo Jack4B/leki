@@ -12,19 +12,18 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.runBlocking
+import pl.asystent.leki.DoseActions
 import pl.asystent.leki.MainActivity
 import pl.asystent.leki.R
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.isHousekeepingReminder
-import pl.asystent.leki.core.clearTimer
-import pl.asystent.leki.core.markSlot
-import pl.asystent.leki.core.unmarkDoses
 import pl.asystent.leki.core.num
 import pl.asystent.leki.core.openDoses
 import pl.asystent.leki.core.reminders
+import pl.asystent.leki.widget.WidgetHost
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 
 object Reminders {
@@ -264,12 +263,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 Thread {
                     try {
                         val store = (context.applicationContext as pl.asystent.leki.LekiApp).store
-                        if (store.readOnly) return@Thread
-                        val keys = (store.profileState(pid) ?: return@Thread).openDoses(date, slot).map { it.key }
-                        store.updateProfile(pid) { it.markSlot(date, slot, LocalDate.now(), LocalDateTime.now()) }
-                        store.flush()   // zapis od razu: proces może zostać zabity zaraz po odebraniu komunikatu
+                        val keys = DoseActions.take(store, pid, date, slot)
                         // potwierdzenie z możliwością cofnięcia: jeden dotyk w powiadomieniu nie może po cichu psuć statystyk zgodności
                         if (keys.isNotEmpty()) Reminders.showTaken(context, id, intent.getStringExtra("title")?.removePrefix("Pora na leki: ") ?: "dawki", dateStr!!, keys, pid)
+                        runBlocking { WidgetHost.refresh(context).join() }   // widżet ma pokazać zmianę, zanim proces zostanie uśpiony
                     } catch (e: Exception) {
                         android.util.Log.e("Reminders", "Nie udało się odhaczyć dawek z powiadomienia: ${e.javaClass.simpleName}")
                     } finally {
@@ -285,14 +282,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 Thread {
                     try {
                         val store = (context.applicationContext as pl.asystent.leki.LekiApp).store
-                        if (store.readOnly) return@Thread
-                        store.updateProfile(pid) { st ->
-                            // stoper po cofniętej dawce też gasimy (tylko wtedy, gdy odlicza właśnie ten lek)
-                            val timerMeds = keys.mapNotNull { k -> st.med(k.substringBefore('|'))?.takeIf { it.timerMin > 0 }?.name }
-                            val r = st.unmarkDoses(date, keys)
-                            if (st.timerMed in timerMeds) r.clearTimer() else r
-                        }
-                        store.flush()
+                        DoseActions.undo(store, pid, date, keys)
+                        runBlocking { WidgetHost.refresh(context).join() }
                     } catch (e: Exception) {
                         android.util.Log.e("Reminders", "Nie udało się cofnąć odhaczenia z powiadomienia: ${e.javaClass.simpleName}")
                     } finally {
@@ -315,6 +306,7 @@ private fun BroadcastReceiver.refresh(context: Context) {
         try {
             val store = (context.applicationContext as? pl.asystent.leki.LekiApp)?.store
             Reminders.reschedule(context, if (store != null) Reminders.people(store) else Reminders.peopleFromDisk(context.filesDir))
+            runBlocking { WidgetHost.refresh(context).join() }
         } catch (e: Exception) {
             android.util.Log.e("Reminders", "Nie udało się odświeżyć alarmów: ${e.javaClass.simpleName}")
         } finally {

@@ -78,12 +78,14 @@ Alternatywa: biblioteka **Vico** (Apache-2.0, natywna dla Compose, bez sieci). M
 
 Osadzona strona WWW zastąpiona ekranami Compose: szklane menu na górze, krzywa szansy poczęcia z celownikiem, kalendarz z ciągłymi pasami, zapis dnia na szklanym arkuszu, wykresy i dane. Logika prognoz jest w `core`, z testem porównującym wyniki z dawnym modułem TypeScript. Bez zmian zostały format danych, progi FIGO i STRAW+10, okno płodne i zastrzeżenia.
 
-## Etap 4: widżety (Glance)
+## Etap 4: widżety (zrobiony w 0.35, wariant A „Łuk dnia”)
 
-**Najpierw makiety** w kilku rozmiarach. Widżety rysuje system, więc prawdziwego rozmycia tła nie ma; odpowiednikiem szkła jest półprzezroczyste tło.
+**Najpierw makiety** w kilku rozmiarach. Widżety rysuje system, więc prawdziwego rozmycia tła nie ma; odpowiednikiem szkła jest półprzezroczyste tło (ostatecznie kryjące, dla czytelności na każdej tapecie).
 
 - **`glance-appwidget`**: przepisanie widżetu ciśnienia na Compose (Glance) i nowy **widżet „Dzisiejsze dawki”** z odhaczaniem pory z ekranu głównego (to samo co „Wzięte” w powiadomieniu, z „Cofnij”).
 - Wygląd widżetów dopasowany do motywu (jasny, ciemny, kolory z tapety).
+
+Różnice względem makiety: teksty bez odliczania minut („spóźnione” zamiast „spóźnione o 1 h 20 min”), bo system nie odświeża widżetu na bieżąco; „Cofnij” dotyczy dawek odhaczonych z widżetu; linia ciśnienia ma dwie serie (skurczowe i jaśniejsze rozkurczowe).
 
 ## Etap 5: raporty (część zrobiona w 0.26)
 

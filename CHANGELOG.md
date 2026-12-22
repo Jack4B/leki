@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.35.0-preview
+
+Etap 4: widżety na ekran główny w wariancie A („Łuk dnia”), według zaakceptowanej makiety.
+
+- **Nowy widżet „Dzisiejsze dawki”:** łuk dnia z porami, bieżąca pora i „Wzięte” bez otwierania aplikacji. Rozmiary od paska 4×1 przez 2×2 i 4×2 po 4×4 z listą pór i odhaczaniem każdej.
+- **Bez przypadkowych odhaczeń:** przycisk pojawia się godzinę przed porą, podwójne dotknięcie nie odhacza dwóch pór, a widżet sprzed północy nie zapisze dawki z innego dnia. „Cofnij” zdejmuje tylko to, co odhaczono z widżetu.
+- **Widżet ciśnienia** w tym samym stylu; na życzenie z ostatnim wynikiem i liniami ostatnich pomiarów. Widżety dodane wcześniej zostają na miejscu.
+- **Ustawienia widżetu** z podglądem: osoba, nazwy leków, imię, odhaczanie, wynik ciśnienia. Nazwy, imię i wynik są domyślnie ukryte. Ekran ustawień pyta o odblokowanie, gdy blokada aplikacji jest włączona.
+- **Widżet otwiera dane swojej osoby**, więc pomiar albo dawka nie trafi do kogoś innego.
+- Kolory jasne, ciemne i z tapety tak jak w aplikacji. Duża czcionka powiększa tekst widżetu do 130%.
+- **W kodzie:** treść widżetów i chwile odświeżania liczy `core/.../Widgets.kt` (testy), wygląd jest w Glance (`androidx.glance:glance-appwidget` 1.2.0, Apache-2.0, bez sieci). Dołączany przez nią WorkManager i uprawnienie `WAKE_LOCK` są usunięte z manifestu. Odhaczanie z powiadomienia i z widżetu ma wspólny kod (`DoseActions`).
+
 ## 0.34.0-preview
 
 Etap 3b: sekcja Cykl napisana od nowa jako zwykłe ekrany aplikacji (Compose), według zaakceptowanej makiety, z ekranem „Dziś” w wariancie B („Fala”). Dziennik, format zapisu i reguły prognozy zostają bez zmian.

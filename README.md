@@ -43,6 +43,12 @@ Zrzuty pochodzą z automatycznych testów renderowania (wydanie [zrzuty-ekranow]
 <td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_lekiCiemny_leki-ciemny-1.png" width="190" alt="Leki, motyw ciemny"><br><sub>Leki (ciemny)</sub></td>
 <td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_ustawieniaOgolne_ustawienia-ogolne-2.png" width="190" alt="Motyw Systemowy / Jasny / Ciemny"><br><sub>Motyw Systemowy / Jasny / Ciemny</sub></td>
 </tr>
+<tr>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_widzetDawki_widzet-dawki.png" width="190" alt="Widżety (jasny)"><br><sub>Widżety (jasny)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_widzetDawkiCiemny_widzet-dawki-ciemny.png" width="190" alt="Widżety (ciemny)"><br><sub>Widżety (ciemny)</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_widzetStany_widzet-stany.png" width="190" alt="Widżet dawek: stany"><br><sub>Widżet dawek: stany</sub></td>
+<td align="center"><img src="https://github.com/Jack4B/leki/releases/download/zrzuty-ekranow/pl.asystent.leki_ScreenshotTest_widzetCisnienie_widzet-cisnienie.png" width="190" alt="Widżet ciśnienia"><br><sub>Widżet ciśnienia</sub></td>
+</tr>
 </table>
 
 ## Dane przykładowe do wczytania
@@ -78,7 +84,8 @@ Pliki generuje test `SampleDataTest` (zmiana generatora wymaga odtworzenia plik�
 - **Blokada aplikacji:** odcisk palca, twarz albo blokada ekranu telefonu (system pyta o PIN, wzór lub hasło; aplikacja ich nie widzi). Ustawienia → Blokada aplikacji: włączenie wymaga potwierdzenia, można wybrać opóźnienie (zaraz, 30 s, 5 min) i opcjonalnie ukryć aplikację w ostatnich aplikacjach oraz zablokować zrzuty ekranu. Ustawienia blokady są tylko na tym telefonie i **nie trafiają do kopii zapasowej**.
 - **Eksport CSV** do arkusza (Ustawienia → Kopie zapasowe i dane): ciśnienie (z kolumnami **Źródło**, **Status urządzenia** i czytelną kolumną **Nieregularny rytm (urządzenie)**), wyniki badań, dawki z ostatnich 90 dni, podsumowanie EKG. Format polski: separator średnik, przecinek dziesiętny, UTF-8 z BOM; tekst zaczynający się od `=`, `+`, `-`, `@`, `\t` lub `|` (także po wiodących spacjach) dostaje apostrof (ochrona przed wykonaniem jako formuły).
 - **Szybsza obsługa:** przyciski **„Wzięte” i „Odłóż o 15 min” w powiadomieniu** o dawkach, **„Cofnij”** po usunięciu pojedynczej pozycji (pomiar, EKG, wynik, analiza, kontrola) oraz po imporcie pomiarów z ciśnieniomierza, **„Przygotuj na wizytę”** w raporcie, **udostępnianie odpowiedzi AI do aplikacji** („Udostępnij → Asystent leków”, „Otwórz w” dla .md) oraz **automatyczna kopia do wybranego folderu** (opcjonalnie szyfrowana hasłem).
-- **Szybkie dodanie pomiaru ciśnienia:** skrót na ikonie aplikacji (przytrzymaj ikonę) oraz widżet na ekran główny; oba otwierają ekran dodawania pomiaru. Widżet pokazuje tylko, kiedy był ostatni pomiar (bez wartości, bo ekran główny widzą też inni).
+- **Szybkie dodanie pomiaru ciśnienia:** skrót na ikonie aplikacji (przytrzymaj ikonę) oraz widżet na ekran główny; oba otwierają ekran dodawania pomiaru.
+- **Widżety na ekran główny (0.35):** „Dzisiejsze dawki” z łukiem dnia i odhaczaniem bez otwierania aplikacji oraz „Ciśnienie”; opis w sekcji „Widżety”.
 - **Trend tętna z zapisów EKG** nad listą zapisów (od dwóch zapisów; zakres 30 dni, 90 dni, rok lub wszystko, przewijany w bok) i **bursztynowe kółka na wykresie ciśnienia** dla pomiarów na progu podwyższonego ciśnienia lub powyżej.
 - **Kopie zapasowe:** plik JSON albo plik zaszyfrowany hasłem (AES-256-GCM, PBKDF2), zapis do pliku lub przez systemowe „Udostępnij”.
 
@@ -234,7 +241,7 @@ Pod nazwą aplikacji w nagłówku jest wybór osoby (kółko z inicjałem i imi�
 - **Przypomnienia** działają dla wszystkich osób; przy więcej niż jednej osobie tytuł powiadomienia zaczyna się od imienia.
 - **Wspólny dziennik cyklu:** Ustawienia → Moduł Cykl → „Czyj dziennik”: osoby mogą współdzielić jeden dziennik (wpisy zmieniane przez jedną są widoczne u drugiej). Dane są zapisane u osoby-właściciela; raporty i „Podsumowanie cyklu” korzystają z dziennika wspólnego. Działa w jednej aplikacji na jednym telefonie; między dwoma telefonami nie ma synchronizacji (aplikacja nie ma sieci), można przenosić plik dziennika lub kopię zapasową.
 - **Przeniesienie dziennika cyklu:** Ustawienia → Osoby → „Przenieś do: …” (gdy wybrana osoba ma dziennik, a inna go nie ma).
-- **Widżet ciśnienia** pokazuje ostatni pomiar wybranej w tej chwili osoby. **Powrót do starszej wersji aplikacji** (sprzed obsługi osób) pokazuje tylko pierwszą osobę (plik `state.json`); dane pozostałych osób zostają w plikach i wracają po ponownej aktualizacji.
+- **Widżety** są przypisane do osoby wybranej przy dodawaniu (widżet ciśnienia dodany przed 0.35 pokazuje osobę wybraną w aplikacji). **Powrót do starszej wersji aplikacji** (sprzed obsługi osób) pokazuje tylko pierwszą osobę (plik `state.json`); dane pozostałych osób zostają w plikach i wracają po ponownej aktualizacji.
 - **Pamięć:** dane każdej osoby w osobnym pliku w pamięci aplikacji (`state.json` dla pierwszej, `state-p2.json`… dla kolejnych, lista w `profiles.json`); przy pierwszym uruchomieniu powstaje zapas `state.przed-osobami.json`. Uszkodzony plik osoby jest odkładany obok jako `*.uszkodzony.json`, osoba startuje pusta, a jej pustego stanu nie zapisują zmiany automatyczne; automatyczna kopia zapasowa czeka na decyzję (wczytanie kopii albo „Zaczynam od nowa” na ekranie Leki). Wczytanie kopii zapisuje najpierw nowe pliki i listę osób, a stare pliki osób kasuje dopiero na końcu (zapas `state.przed-osobami.json` zostaje do usunięcia pierwszej osoby albo „Usuń wszystkie dane”). Logika magazynu osób (odczyt z odtwarzaniem, wczytanie kopii, dopisywanie osób) jest w `core` (`Profiles`) z testami.
 - **Prywatność:** dane zdrowotne (także osób trzecich) nigdy nie trafiają do repozytorium; do GitHuba idzie tylko kod i zmyślone dane testowe. Kopie zapasowe szyfruj hasłem.
 
@@ -386,7 +393,7 @@ przyklady/     zmyślone dane przykładowe do wczytania w aplikacji (generuje je
 docs/          plany (np. plan-szyfrowanie.md, plan-wyglad.md: propozycja nowocześniejszego wyglądu i bibliotek)
 core/src/test  testy jednostkowe (w tym rozpoznawanie wyników badań, parser BLE Braun i deduplikacja) i dane wzorcowe z poprzedniej wersji (fixtures)
 app/           aplikacja na Androida (Jetpack Compose): ekrany, magazyn danych, alarmy, druk, udostępnianie,
-               bp/ (skaner BLE, sesja GATT z WriteBlocklist, BpSyncService FGS), ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), BpWidget.kt (widżet)
+               bp/ (skaner BLE, sesja GATT z WriteBlocklist, BpSyncService FGS), ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), widget/ (widżety Glance: WidgetHost.kt odświeżanie i dotknięcia, WidgetViews.kt wygląd, WidgetArt.kt łuk i linie, WidgetConfigActivity.kt ustawienia), DoseActions.kt (odhaczanie z powiadomienia i widżetu)
 app/src/test   zrzuty ekranów głównych widoków (Paparazzi 2.0.0-alpha06, render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”
 cykl/          dawny moduł Cykl w TypeScript: wzorzec obliczeń z testami; `parity.mjs` tworzy dane do `CyParityTest` (nie wchodzi do APK)
 assets/        źródłowe rysunki ikony (SVG)
@@ -414,6 +421,21 @@ Lista składników dołączonych do aplikacji, ich licencje i noty praw autorski
 Zasady dla osób i narzędzi rozwijających repozytorium są w `CLAUDE.md`. Najważniejsza: każda zmiana aktualizuje README i CHANGELOG.
 
 ## Plany
+
+### Widżety na ekran główny (od 0.35)
+
+Przytrzymaj puste miejsce na ekranie głównym → Widżety → Asystent leków.
+
+- **Dzisiejsze dawki:** łuk dnia z porami, bieżąca pora i przycisk „Wzięte”. Pasek (4×1), mały (2×2) i średni (4×2) odhaczają bieżącą porę, duży (4×4) pokazuje listę wszystkich pór z przyciskiem przy każdej, którą już można odhaczyć.
+  - Przycisk pojawia się **godzinę przed porą**, żeby nie odhaczyć przypadkiem wieczornych leków rano. Widżet mówi o ostatniej minionej porze z nieodhaczoną dawką, a gdy takiej nie ma, o następnej.
+  - **„Cofnij”** jest przez 15 minut po odhaczeniu, a na dużym widżecie do końca dnia. Dotyczy tylko dawek odhaczonych z widżetu, więc nie zaciera godzin wpisanych w aplikacji.
+  - Pominięcie z powodem i zmianę godziny robi się w aplikacji (dotknięcie widżetu otwiera plan dnia tej osoby).
+- **Ciśnienie:** data ostatniego pomiaru i plus, który otwiera dodawanie pomiaru. Po włączeniu „Pokaż wynik i wykres” także ostatni wynik i linie do 12 ostatnich pomiarów (jaśniejsza to rozkurczowe).
+- **Ustawienia widżetu** pokazują się przy dodawaniu, a później po przytrzymaniu widżetu (zależnie od telefonu): osoba, nazwy leków, imię, odhaczanie bez otwierania, wynik ciśnienia.
+- **Prywatność:** nazwy leków, imię i wynik są **domyślnie ukryte**, bo ekran główny widzą też inni. Odhaczanie działa także przy włączonej blokadzie aplikacji; można je wyłączyć w ustawieniach widżetu.
+- **Zaszyfrowane dane**, których nie da się teraz odczytać: widżet pokazuje „Otwórz aplikację”. Gdy osoba widżetu zostanie usunięta, pokazuje „Wybierz osobę”.
+- **Po wczytaniu pliku, który zastępuje wszystkie dane**, sprawdź osobę w ustawieniach widżetu: kolejność osób w pliku może być inna.
+- Teksty nie zawierają odliczania minut, bo system nie odświeża widżetów na bieżąco. Rozmycia tapety pod widżetem Android nie udostępnia, więc tło jest kryjące.
 
 ### Szyfrowanie danych na telefonie (opcjonalne, eksperymentalne)
 
@@ -444,7 +466,8 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 - [ ] **Zapas leków:** wpisanie liczby, odliczanie odhaczonych dawek, prognoza, kolory paska (niebieski, pomarańczowy, czerwony), ostrzeżenie na ekranie Leki.
 - [ ] **Test powiadomień** (Ustawienia → Przypomnienia): zgoda, powiadomienie od razu i drugie po ok. 8 s także przy zablokowanym ekranie.
 - [ ] **Powiadomienia o zapasie i o kopii zapasowej** (9:00 i 10:00 w dniu, w którym stają się aktualne) oraz zgoda na powiadomienia.
-- [ ] **Widżet i skrót** „dodaj pomiar ciśnienia” (przytrzymanie ikony aplikacji, widżet z ekranu głównego).
+- [ ] **Widżety (0.35):** widżet ciśnienia dodany wcześniej nadal jest na ekranie głównym i ma nowy wygląd; dodanie „Dzisiejszych dawek” (ekran ustawień z podglądem), zmiana rozmiaru od paska do 4×4; „Wzięte” i „Cofnij” przy zamkniętej i zablokowanej aplikacji, ta sama zmiana widoczna w aplikacji; przycisk pojawia się godzinę przed porą i po restarcie telefonu; nowy dzień po północy; przełączenie trybu ciemnego; ustawienia po przytrzymaniu widżetu; dwa widżety dwóch osób; duża czcionka; TalkBack.
+- [ ] **Skrót** „dodaj pomiar ciśnienia” (przytrzymanie ikony aplikacji).
 - [ ] **Dodawanie leku ze zdjęcia opakowania** na kilku różnych opakowaniach (nazwa, moc, substancja, jednostka, liczba sztuk).
 - [ ] **Odstęp QT (0.24):** karta w edytorze EKG: wynik na czystym zapisie w spoczynku, komunikat przy zapisie zaszumionym i przy niskim załamku T, przeciąganie znaczników palcem (bez blokowania przewijania ekranu), przyciski „wcześniej / później”, „Przywróć propozycję aplikacji”, zapis znaczników po „Zapisz”, rozwijany opis, wynik i rysunek uderzenia w raporcie dla lekarza i w eksporcie PDF zapisu, TalkBack.
 - [ ] **Import EKG** z PDF w poziomie A4 (czy tętno z przebiegu zgadza się z zegarkiem), usuwanie EKG z listy, trend tętna, eksport PDF z numerowanymi zdarzeniami.
@@ -501,6 +524,7 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 - APK jest podpisany kluczem debug i nie jest przeznaczony do Google Play.
 - Wersja bez minifikacji kodu (większy plik, mniejsze ryzyko błędów); optymalizacja później. Rozmiar APK to kilkadziesiąt MB, głównie przez model i biblioteki rozpoznawania tekstu; działa tylko na telefonach arm64 i armeabi-v7a.
 - Interfejs tylko po polsku.
+- Widżety (od 0.35) były sprawdzane zrzutami i symulowanym dotykiem, ale nie na telefonie; część producentów opóźnia odświeżanie w tle (pomaga wyłączenie oszczędzania baterii dla aplikacji).
 - Sekcja Cykl (od 0.34) była sprawdzana testami logiki, zrzutami i symulowanym dotykiem, ale nie na telefonie.
 - Odczyt leku ze zdjęcia zależy od jakości zdjęcia i wyglądu opakowania (nazwa musi być największym napisem; ozdobne czcionki, odbicia i tekst na zakrzywionej powierzchni pogarszają odczyt). Aplikacja zawsze pokazuje wynik do sprawdzenia i nie zgaduje dawkowania; gdy odczyt się pomyli, „Pokaż cały rozpoznany tekst” pozwala wskazać właściwy napis jako nazwę.
 - Zapas leków zakłada, że wpisana liczba jest aktualna i że odhaczasz każdą wziętą dawkę; dawki wzięte, ale nieodhaczone, zawyżają prognozę. Prognoza liczy według planu (zmiany dawkowania w przyszłości są uwzględnione, doraźne zmiany nie); dla leku doraźnego to szacunek z przeciętnego zużycia z 30 dni, więc nagła zmiana zużycia pojawia się w prognozie z opóźnieniem.

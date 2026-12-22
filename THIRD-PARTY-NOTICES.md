@@ -7,7 +7,7 @@ Ten plik jest zgodny z listą w aplikacji (O aplikacji → Licencje i źródła;
 | Składnik | Licencja | Do czego służy | Prawa autorskie |
 |---|---|---|---|
 | [Phosphor Icons](https://github.com/phosphor-icons/core) | MIT | ikony interfejsu (wektory w `PhIcons.kt`) | Copyright (c) 2023 Phosphor Icons |
-| Jetpack Compose, Material 3, AndroidX | Apache-2.0 | interfejs, cykl życia, odczyt orientacji zdjęć, okno odblokowania biometrycznego (AndroidX Biometric) | Copyright The Android Open Source Project |
+| Jetpack Compose, Material 3, AndroidX | Apache-2.0 | interfejs, cykl życia, odczyt orientacji zdjęć, okno odblokowania biometrycznego (AndroidX Biometric), widżety (Glance) | Copyright The Android Open Source Project |
 | [Inter](https://github.com/rsms/inter) | SIL OFL 1.1, pełny tekst w `app/src/main/assets/licenses/Inter-OFL.txt` | czcionka interfejsu (podzbiór znaków, `scripts/gen-font.py`) | Copyright 2016 The Inter Project Authors |
 | [Haze](https://github.com/chrisbanes/haze) | Apache-2.0 | efekt szkła: rozmycie treści pod paskiem nawigacji i pigułkami | Copyright Christopher Banes and the Haze project contributors |
 | Kotlin, kotlinx.serialization, kotlinx.coroutines | Apache-2.0 | język i biblioteki programu | Copyright JetBrains s.r.o. and contributors |
