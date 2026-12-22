@@ -52,6 +52,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.selection.selectable
@@ -482,8 +485,32 @@ val LocalPersonName = staticCompositionLocalOf<String?> { null }
 
 @Composable
 fun FullScreenBody(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = onClose)
-    Surface(Modifier.fillMaxSize().pointerInput(Unit) {}, color = pal.bg) {
+    // przewidywany gest Wstecz: w trakcie przeciągania okno lekko się zmniejsza i odsuwa od krawędzi (widać ekran pod spodem),
+    // po puszczeniu zamyka się, a po wycofaniu gestu wraca na miejsce
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var fromLeft by remember { mutableStateOf(true) }
+    val latestClose by rememberUpdatedState(onClose)
+    androidx.activity.compose.PredictiveBackHandler { events ->
+        try {
+            events.collect { e -> backProgress = e.progress; fromLeft = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT }
+            latestClose()
+        } finally {
+            backProgress = 0f
+        }
+    }
+    val corner = 28.dp * backProgress
+    Surface(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                val k = 1f - 0.08f * backProgress
+                scaleX = k; scaleY = k
+                translationX = (if (fromLeft) 1f else -1f) * 16.dp.toPx() * backProgress
+                shape = RoundedCornerShape(corner)
+                clip = backProgress > 0f
+            }
+            .pointerInput(Unit) {},
+        color = pal.bg,
+    ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().height(56.dp).background(pal.bg).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Zamknij" }, contentAlignment = Alignment.Center) {

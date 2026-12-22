@@ -115,4 +115,7 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    // pasek dolny albo boczny dobierany do szerokości i wysokości okna (etap 1, docs/plan-wyglad.md)
+    implementation(libs.compose.material3.navigation.suite)
+    implementation(libs.androidx.core.splashscreen)
 }

@@ -151,6 +151,7 @@ object Backup {
             backupRemindDays = intOr(rmIn["backup"], D.backupRemindDays, 0, 365),
             expiryWarnDays = intOr(rmIn["expiry"], D.expiryWarnDays, 0, 90),
             printBw = st["printBw"].bool(false),
+            dynamicColor = st["dynamicColor"].bool(false),
             cyklOn = st["cyklOn"].bool(false),
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
@@ -419,6 +420,7 @@ object Backup {
             put("theme", c.theme.id); put("reportNote", c.reportNote)
             putJsonObject("remind") { put("on", c.remindOn); put("lead", c.remindLead); put("stock", c.stockWarnDays); put("backup", c.backupRemindDays); if (c.expiryWarnDays != Settings().expiryWarnDays) put("expiry", c.expiryWarnDays) }
             if (c.printBw) put("printBw", true)
+            if (c.dynamicColor) put("dynamicColor", true)
             if (c.cyklOn) put("cyklOn", true)
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)

@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.29.0-preview
+
+Etap 1 planu wyglądu (`docs/plan-wyglad.md`): nawigacja adaptacyjna, przewidywany gest Wstecz, ekran startowy, kolory z tapety.
+
+- **Nawigacja:** `NavigationSuiteScaffold` z biblioteki `material3-adaptive-navigation-suite` zamiast ręcznego paska dolnego i bocznego. Pionowo nowy, niższy pasek dolny (Material 3 Expressive), poziomo (≥ 600 dp) pasek boczny, na tabletach wybór biblioteki; gdy zakładki z etykietami nie mieszczą się w wysokości paska bocznego (duża czcionka, niski ekran), niski pasek dolny z ikoną obok etykiety, bo pasek boczny biblioteki się nie przewija. Kropka spóźnionych dawek i kolory jak dotąd.
+- **Przewidywany gest Wstecz:** `android:enableOnBackInvokedCallback="true"` (animacja powrotu do pulpitu) i w pełnoekranowych oknach (`FullScreenBody`) podgląd w trakcie gestu: okno się zmniejsza, odsuwa od krawędzi i zaokrągla, po wycofaniu wraca, po puszczeniu zamyka się jak przyciskiem „X”.
+- **Ekran startowy** (`core-splashscreen` 1.2.0): ikona aplikacji na jej niebieskim tle zamiast białego mignięcia przy zimnym starcie (`Theme.Leki.Starting`).
+- **Kolory z tapety** (Material You, Android 12+): Ustawienia → Ogólne → „Kolory z tapety”, wspólne dla wszystkich osób jak motyw (`Settings.dynamicColor`, kopia: `dynamicColor`, zapisywane tylko gdy włączone). Akcent, tło, karty i tekst z dynamicznego schematu, kolory ostrzeżeń i błędów z palety Kobalt; raporty i wydruki zawsze w palecie Kobalt.
+- **Zrzuty:** nowe `szkielet-pionowo`, `szkielet-poziomo` i `szkielet-poziomo-duza-czcionka` (cała aplikacja z nawigacją).
+
 ## 0.28.0-preview
 
 Etap 0b planu wyglądu (`docs/plan-wyglad.md`): AGP 9 i najnowsze biblioteki Compose, bez zmian funkcji i wyglądu.

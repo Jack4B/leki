@@ -4,13 +4,18 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +58,28 @@ val Mono = FontFamily.Monospace
 /** Cyfry o równej szerokości w kroju bezszeryfowym — czytelne wartości pomiarów, dawek i godzin bez surowego wyglądu maszynowego. */
 const val TNUM = "tnum"
 
+/** Kolory z tapety (Material You) są w systemie od Androida 12 (API 31). */
+val dynamicColorAvailable: Boolean get() = android.os.Build.VERSION.SDK_INT >= 31
+
+/**
+ * Paleta z dynamicznego schematu Material You: tło, karty, tekst i akcent z tapety, a kolory ostrzeżeń i błędów zostają z palety Kobalt
+ * (muszą znaczyć to samo przy każdej tapecie). Trzeci poziom tekstu to połowa drogi między onSurfaceVariant a outline (kontrast ok. 5:1).
+ */
+fun paletteFrom(c: ColorScheme, dark: Boolean): Palette {
+    val base = if (dark) DarkPalette else LightPalette
+    return base.copy(
+        bg = c.surfaceContainerLow, surface = if (dark) c.surfaceContainer else c.surfaceContainerLowest, sunken = c.surfaceContainerHigh,
+        ink = c.onSurface, ink2 = c.onSurfaceVariant, ink3 = lerp(c.onSurfaceVariant, c.outline, 0.5f), line = c.outlineVariant,
+        accent = c.primary, accentInk = c.onPrimary, accentSoft = c.primaryContainer, ctlLine = c.outline,
+    )
+}
+
 @Composable
-fun LekiTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun LekiTheme(mode: ThemeMode, dynamic: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (mode) { ThemeMode.Auto -> isSystemInDarkTheme(); ThemeMode.Light -> false; ThemeMode.Dark -> true }
-    val p = if (dark) DarkPalette else LightPalette
+    val ctx = LocalContext.current
+    val p = if (dynamic && dynamicColorAvailable) paletteFrom(if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx), dark)
+    else if (dark) DarkPalette else LightPalette
     val scheme = if (dark) {
         darkColorScheme(
             primary = p.accent, onPrimary = p.accentInk, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,

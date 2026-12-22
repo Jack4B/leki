@@ -64,17 +64,18 @@ class ExpiryTest {
     }
 
     @Test fun `terminy przechodza przez kopie, domyslne nie sa zapisywane, stare pliki bez pol`() {
-        val s = state(med("a", "Lek A", expires = today.plusDays(10), rx = today.plusDays(25)), warn = 21).let { it.copy(settings = it.settings.copy(printBw = true)) }
+        val s = state(med("a", "Lek A", expires = today.plusDays(10), rx = today.plusDays(25)), warn = 21).let { it.copy(settings = it.settings.copy(printBw = true, dynamicColor = true)) }
         val json = Backup.serialize(s)
         val back = Backup.parseState(json)
         assertEquals(today.plusDays(10), back.meds[0].expires)
         assertEquals(today.plusDays(25), back.meds[0].rxUntil)
         assertEquals(21, back.settings.expiryWarnDays)
         assertTrue(back.settings.printBw)
+        assertTrue(back.settings.dynamicColor, "kolory z tapety (0.29)")
         val plain = Backup.serialize(state(med("a", "Lek A")).copy(settings = Settings()))
-        assertFalse("expires" in plain || "rxUntil" in plain || "\"expiry\"" in plain || "printBw" in plain, "nowe pola tylko, gdy różne od domyślnych")
+        assertFalse("expires" in plain || "rxUntil" in plain || "\"expiry\"" in plain || "printBw" in plain || "dynamicColor" in plain, "nowe pola tylko, gdy różne od domyślnych")
         val old = Backup.parseState(plain)
-        assertNull(old.meds[0].expires); assertEquals(14, old.settings.expiryWarnDays); assertFalse(old.settings.printBw)
+        assertNull(old.meds[0].expires); assertEquals(14, old.settings.expiryWarnDays); assertFalse(old.settings.printBw); assertFalse(old.settings.dynamicColor)
         // zapis z edytora
         val saved = state(med("a", "Lek A")).saveMed(MedEdit("a", "Lek A", "", "", "tabl.", 0, 0.0, null, today, mapOf("morning" to 1.0), Defaults.allDow, today = today, expires = today.plusDays(40), rxUntil = today.plusDays(9))) as MedSave.Ok
         assertEquals(today.plusDays(40), saved.state.meds[0].expires)

@@ -4,6 +4,16 @@ import android.os.Bundle
 import android.content.Intent
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItemDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -19,9 +29,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,9 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -118,6 +122,8 @@ class MainActivity : FragmentActivity() {
     private var incoming by mutableStateOf<IncomingAi?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // ekran startowy z ikoną (motyw Theme.Leki.Starting), potem zwykły motyw aplikacji
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         Platform.clearShareCache(this)
         enableEdgeToEdge()
@@ -188,7 +194,7 @@ private fun snackAction(): androidx.compose.ui.graphics.Color = if (pal.dark) an
 @Composable
 fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, onTabHandled: () -> Unit = {}, incoming: IncomingAi? = null, onIncomingHandled: () -> Unit = {}) {
     val s by store.state.collectAsStateWithLifecycle()
-    LekiTheme(s.settings.theme) {
+    LekiTheme(s.settings.theme, dynamic = s.settings.dynamicColor) {
         val view = LocalView.current
         val dark = pal.dark
         SideEffect {
@@ -257,9 +263,25 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val whoName = profiles.firstOrNull { it.id == activeId }?.name?.takeIf { profiles.size > 1 }
             val topTitles = listOf("Plan dnia", "Ciśnienie", "Badania", "Raport", "Ustawienia", "Cykl")
             val isLocked = lock?.locked == true
-            // telefon obrócony poziomo: menu z boku zamiast dolnego paska i niższy nagłówek, żeby wykresy i listy dostały wysokość ekranu
+            // telefon obrócony poziomo: niższy nagłówek, żeby wykresy i listy dostały wysokość ekranu
             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            val rail = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600
+            // poziomo (≥ 600 dp szerokości) pasek boczny, żeby wykresy i listy dostały wysokość ekranu; gdy zakładki z etykietami nie zmieszczą się
+            // w wysokości (duża czcionka, niski ekran), niski pasek dolny z ikoną obok etykiety. Pionowo i na tabletach wybór biblioteki.
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val adaptiveType = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+            val navType = if (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600) {
+                val need = 44 + visibleTabs(s.settings).size * 64 * maxOf(1f, fontScale * 0.9f) + 16
+                if (need <= cfg.screenHeightDp - 24) NavigationSuiteType.WideNavigationRailCollapsed else NavigationSuiteType.ShortNavigationBarMedium
+            } else adaptiveType
+            val rail = navType == NavigationSuiteType.WideNavigationRailCollapsed || navType == NavigationSuiteType.WideNavigationRailExpanded || navType == NavigationSuiteType.NavigationRail
+            val barItemColors = ShortNavigationBarItemDefaults.colors(
+                selectedIconColor = pal.accent, selectedTextColorTopIconPosition = pal.accent, selectedTextColorStartIconPosition = pal.accent,
+                selectedIndicatorColor = pal.accentSoft, unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
+            )
+            val railItemColors = WideNavigationRailItemDefaults.colors(
+                selectedIconColor = pal.accent, selectedTextColorTopIconPosition = pal.accent, selectedTextColorStartIconPosition = pal.accent,
+                selectedIndicatorColor = pal.accentSoft, unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
+            )
             val shortScreen = cfg.screenHeightDp < 480
             val navIcons = listOf(Ph.Pill, Ph.Heartbeat, Ph.Flask, Ph.FileText, Ph.GearSix, Ph.CalendarBlank)
             val lateDot: @Composable (Int) -> Unit = { i ->
@@ -278,38 +300,31 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            Row(if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-            if (rail) {
-                // menu z boku sięga pod wycięcie aparatu i pasek nawigacji po swojej stronie ekranu
-                NavigationRail(
-                    containerColor = pal.surface,
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
-                ) {
-                    // przy dużej czcionce zakładki mogą się nie zmieścić w wysokości ekranu, więc menu się przewija
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        visibleTabs(s.settings).forEach { i ->
-                            NavigationRailItem(
-                                selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accentSoft,
-                                    unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
-                                ),
-                            )
-                        }
+            // pasek dolny albo boczny z biblioteki nawigacji adaptacyjnej: ta sama lista zakładek, a biblioteka zużywa wcięcia systemowe po swojej stronie
+            NavigationSuiteScaffold(
+                navigationItems = {
+                    visibleTabs(s.settings).forEach { i ->
+                        NavigationSuiteItem(
+                            selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
+                            navigationSuiteType = navType, colors = if (rail) railItemColors else barItemColors,
+                        )
                     }
-                }
-                Box(Modifier.fillMaxHeight().width(1.dp).background(pal.line))
-            }
-            Scaffold(
-                modifier = Modifier.weight(1f),
+                },
+                modifier = if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize(),
+                navigationSuiteType = navType,
+                navigationSuiteColors = NavigationSuiteDefaults.colors(
+                    shortNavigationBarContainerColor = pal.surface, shortNavigationBarContentColor = pal.ink3,
+                    wideNavigationRailColors = WideNavigationRailDefaults.colors(containerColor = pal.surface, contentColor = pal.ink3),
+                ),
                 containerColor = pal.bg,
-                // z menu z boku: lewą krawędź obsługuje menu, a dół i prawą stronę (wycięcie, przyciski nawigacji) treść
-                contentWindowInsets = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End) else ScaffoldDefaults.contentWindowInsets,
+            ) {
+            Scaffold(
+                containerColor = pal.bg,
                 snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape) } },
                 topBar = {
                     Column(
                         Modifier.fillMaxWidth().background(pal.bg).statusBarsPadding()
-                            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)),
                     ) {
                         Row(
                             // niski ekran (telefon obrócony): jedna linia tytułu bez nazwy aplikacji
@@ -335,22 +350,6 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             }
                         }
                         Divider()
-                    }
-                },
-                bottomBar = {
-                    if (!rail) Column {
-                        Divider()
-                        NavigationBar(containerColor = pal.surface, tonalElevation = 0.dp) {
-                            visibleTabs(s.settings).forEach { i ->
-                                NavigationBarItem(
-                                    selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accentSoft,
-                                        unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
-                                    ),
-                                )
-                            }
-                        }
                     }
                 },
             ) { padding ->

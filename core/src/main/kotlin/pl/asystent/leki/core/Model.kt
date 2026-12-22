@@ -170,6 +170,8 @@ data class Settings(
     val loSys: Int = 90,
     val loDia: Int = 60,
     val theme: ThemeMode = ThemeMode.Auto,
+    /** Kolory interfejsu z tapety telefonu (Material You, Android 12+) zamiast palety Kobalt; raporty zostają w palecie Kobalt. */
+    val dynamicColor: Boolean = false,
     val reportNote: String = "",
     val remindOn: Boolean = false,
     val remindLead: Int = 0,
