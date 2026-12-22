@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.28.0-preview
+
+Etap 0b planu wyglądu (`docs/plan-wyglad.md`): AGP 9 i najnowsze biblioteki Compose, bez zmian funkcji i wyglądu.
+
+- **Narzędzia:** Android Gradle Plugin 8.13.2 → 9.5.3 z wbudowaną obsługą Kotlina (usunięta wtyczka `org.jetbrains.kotlin.android`), Gradle 8.14.3 → 9.9.4 (wrapper), Kotlin 2.3.21 → 2.4.21, `compileSdk` 36 → 37.1 (`targetSdk` bez zmian, 35).
+- **Biblioteki:** Compose BOM 2026.06.00 → 2026.12.00 (Compose UI 1.13, Material 3 1.5 z komponentami Expressive), core-ktx 1.20.0, lifecycle 2.11.1, fragment 1.9.2, Paparazzi 2.0.0-alpha06.
+- **CI:** jawna instalacja platformy `android-37.1` i Build-Tools 37 w obu zadaniach.
+- Sprawdzone lokalnie: testy `core` (509), lint, build release (R8) i `obok`, 70 zrzutów ekranu bez zmian wyglądu, uprawnienia APK bez zmian (brak INTERNET).
+
 ## 0.27.0-preview
 
 Etap 0a planu wyglądu (`docs/plan-wyglad.md`): nowsze narzędzia i biblioteki, bez zmian funkcji.

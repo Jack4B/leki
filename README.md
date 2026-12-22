@@ -305,7 +305,7 @@ Format kopii (wersja 3) jest taki sam we wszystkich wersjach. Starsze pliki (wer
 
 ## Budowanie lokalnie
 
-Wymagane: Java 21 i Android SDK (`ANDROID_HOME`) z platformą Android 16 (API 36). Narzędzia (od 0.27): Android Gradle Plugin 8.13, Gradle 8.14, Kotlin 2.3, Compose BOM 2026.06 (Material 3 1.4), `compileSdk 36`, `targetSdk 35`. Nowsze biblioteki (Material 3 1.5, Compose UI 1.13, core 1.19+, lifecycle 2.11+) wymagają `compileSdk 37` i AGP 9.1; to osobny krok (etap 0b w `docs/plan-wyglad.md`).
+Wymagane: Java 21 i Android SDK (`ANDROID_HOME`) z platformą API 37.1 i Build-Tools 37 (`sdkmanager "platforms;android-37.1" "build-tools;37.0.0"`). Narzędzia (od 0.28): Android Gradle Plugin 9.5 z wbudowaną obsługą Kotlina (bez osobnej wtyczki `kotlin-android`), Gradle 9.9 (wrapper), Kotlin 2.4, Compose BOM 2026.12 (Compose UI 1.13, Material 3 1.5), `compileSdk 37.1`, `targetSdk 35`.
 
 ```
 ./gradlew checkChangelog :core:test :app:assembleRelease
@@ -378,7 +378,7 @@ docs/          plany (np. plan-szyfrowanie.md, plan-wyglad.md: propozycja nowocz
 core/src/test  testy jednostkowe (w tym rozpoznawanie wyników badań, parser BLE Braun i deduplikacja) i dane wzorcowe z poprzedniej wersji (fixtures)
 app/           aplikacja na Androida (Jetpack Compose): ekrany, magazyn danych, alarmy, druk, udostępnianie,
                bp/ (skaner BLE, sesja GATT z WriteBlocklist, BpSyncService FGS), ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), BpWidget.kt (widżet)
-app/src/test   zrzuty ekranów głównych widoków (Paparazzi 2.0.0-alpha02: ostatnia wersja zgodna z AGP 8; 1.3.5 nie czyta platformy API 36; render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”
+app/src/test   zrzuty ekranów głównych widoków (Paparazzi 2.0.0-alpha06, render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”
 cykl/          moduł „Cykl” (źródła TypeScript, testy, bundler): jedna strona HTML wbudowana w aplikację (app/src/main/assets/cykl)
 assets/        źródłowe rysunki ikony (SVG)
 scripts/       generatory: ikony launchera (make-icons.js) i ikon interfejsu Phosphor (gen-icons.js), tylko dev
@@ -429,6 +429,7 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 - [ ] **Powiększony podgląd EKG:** czy dotknięcie karty nieprawidłowości zawsze ustawia wykres na zdarzeniu (przyczyny wcześniejszego przesuwania nie ustalono; wprowadzono zabezpieczenia i przycisk „Wróć do zdarzenia”).
 - [ ] **Blokada aplikacji:** włączenie, odblokowanie odciskiem i PIN-em, opóźnienia (zaraz, 30 s, 5 min), zachowanie po wyborze pliku lub zdjęcia, opcja blokady zrzutów ekranu.
 - [ ] **Zmiana pory leku:** dodanie nowej pory, przeniesienie do niej leku odhaczonego dziś w starej porze (odhaczenie przechodzi do nowej pory z tą samą godziną, na wykresie ciśnienia jedna dawka), zmiana z datą „od” wstecz.
+- [ ] **AGP 9 i Material 3 1.5 (0.28):** to samo co przy 0.27 (poniżej), zwłaszcza okna wyboru daty i godziny, pola tekstowe (w tym hasło kopii zapasowej), przełączniki, okna dialogowe i arkusze, gesty wykresów, ciśnieniomierz Bluetooth.
 - [ ] **Nowe narzędzia (0.27):** aktualizacja na wierzch 0.26 (dane zostają), start aplikacji, wszystkie zakładki w jasnym i ciemnym motywie, okna wyboru daty i godziny, pobieranie z Health Connect (zgody, „Pobierz”, „Doba”, saturacja i HRV), blokada biometryczna, OCR wyników i opakowań, ciśnieniomierz Bluetooth, druk raportu, przypomnienia z „Wzięte” i „Odłóż”, moduł Cykl.
 - [ ] **Terminy i druk (0.26):** termin ważności i recepta w edycji leku (zapis, „Usuń”, nowy lek w miejsce starego zachowuje receptę), ramka na ekranie Leki, linia przy leku w Ustawienia → Leki, powiadomienie o 9:00 w kanale „Zapas, terminy ważności i kopie zapasowe” (bez wyskakującego okna; osobne ustawienia kanału w systemie), prognoza zapasu leku doraźnego; Raport → „Druk czarno-biały” w podglądzie i na drukarce laserowej (wykres ciśnienia, wyniki badań, cykl, EKG), tekst dla AI z „Najważniejszymi liczbami”.
 - [ ] **Zapas leków:** wpisanie liczby, odliczanie odhaczonych dawek, prognoza, kolory paska (niebieski, pomarańczowy, czerwony), ostrzeżenie na ekranie Leki.
