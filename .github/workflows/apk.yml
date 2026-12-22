@@ -38,7 +38,7 @@ jobs:
         working-directory: cykl
         run: |
           npm test
-node parity.mjs
+          node parity.mjs
           git diff --exit-code -- ../core/src/test/resources/fixtures/cykl-parity.json > /dev/null || { echo "::error::cykl-parity.json nie jest wynikiem parity.mjs (uruchom: cd cykl && node parity.mjs)"; exit 1; }
       - name: Android SDK z obrazu runnera, akceptacja licencji, platforma 37.1
         run: |
