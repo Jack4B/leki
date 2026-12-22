@@ -159,8 +159,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
     val hour = now.hour
     val hero: @Composable (Modifier, Color) -> Unit = { m, below -> DayHero(arc, sel, today, night = hour >= 20 || hour < 6, onSelect = ::select, onAdd = nav.newMed, pill = pill, modifier = m, below = below) }
     // telefon poziomo: łuk w osobnej kolumnie po lewej (pod pływającym paskiem bocznym), oś czasu po prawej
-    val cfg = LocalConfiguration.current
-    val wide = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600
+    val wide = heroBeside
 
     Row(modifier.fillMaxSize()) {
     if (wide) Box(Modifier.weight(0.48f).fillMaxHeight().background(pal.hero).verticalScroll(rememberScrollState()).padding(start = LocalRailPadding.current, bottom = 8.dp)) { hero(Modifier, pal.hero) }
@@ -539,7 +538,7 @@ fun lateState(sel: LocalDate, slotTime: LocalTime, today: LocalDate, nowMinutes:
 }
 
 /** Rozciąga element listy na całą szerokość ekranu mimo poziomego marginesu listy ([margin]). */
-private fun Modifier.fullBleed(margin: Dp): Modifier = layout { m, c ->
+internal fun Modifier.fullBleed(margin: Dp): Modifier = layout { m, c ->
     val e = margin.roundToPx()
     val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
     layout(c.maxWidth, p.height) { p.place(-e, 0) }

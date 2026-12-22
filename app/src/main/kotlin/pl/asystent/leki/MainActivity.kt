@@ -288,7 +288,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            val onHero = !isLocked && when (overlays.cover) { null -> tab == 0; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
+            // Leki i Ciśnienie zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
+            val heroTab = tab == 0 || tab == 1
+            val onHero = !isLocked && when (overlays.cover) { null -> heroTab; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
             // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
             val screenHaze = rememberHazeState()
             SideEffect {
@@ -311,7 +313,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 },
                 topBar = {
                     Column(
-                        Modifier.fillMaxWidth().background(if (tab == 0) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
+                        Modifier.fillMaxWidth().background(if (heroTab) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
                             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
                     ) {
                         Row(
@@ -320,9 +322,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (tab == 0) pal.heroInk2 else pal.ink3))
+                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (heroTab) pal.heroInk2 else pal.ink3))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
-                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (tab == 0) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (heroTab) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
                             PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 150.dp))
@@ -337,7 +339,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 }
                             }
                         }
-                        if (tab != 0) Divider()
+                        if (!heroTab) Divider()
                     }
                 },
             ) { padding ->
@@ -345,8 +347,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 CompositionLocalProvider(LocalBarPadding provides barPad, LocalRailPadding provides railPad) {
                 Box(
                     Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
-                        // ekran Leki poziomo sam prowadzi łuk pod paskiem bocznym
-                        .padding(start = if (tab == 0) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
+                        // ekrany z kobaltowym polem same prowadzą je pod paskiem bocznym
+                        .padding(start = if (heroTab) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
                 ) {
                     Box(if (glass != null) Modifier.fillMaxSize().hazeSource(glass) else Modifier.fillMaxSize()) {
                     val nav = Nav(
@@ -378,7 +380,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     } }
                     }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (tab == 0) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
                 }
                 }
             }

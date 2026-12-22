@@ -1,5 +1,20 @@
 # Zmiany
 
+## 0.33.0-preview
+
+Etap 3: wykresy w wariancie A („Kobaltowa scena”), według zaakceptowanej makiety.
+
+- **Ciśnienie:** ekran zaczyna się kobaltowym polem z dużą średnią okresu, zdaniem porównującym średnie skurczowe z poprzednim okresem i wykresem. Zakres zmienia szklany przełącznik na krawędzi pola. „Całość” jest widoczna, gdy są pomiary starsze niż rok. Karta „Ostatni pomiar” zniknęła, bo wykres od razu pokazuje ostatni punkt, a szczegóły są na liście poniżej; ostrzeżenie o bardzo wysokim lub niskim ciśnieniu zostało na samej górze.
+- **Celownik:** przesuwanie palcem w bok skacze po punktach z wyczuwalnym tyknięciem, a szklany dymek pokazuje czas, wartość, tętno i dawkę wziętą w pobliżu pomiaru. Przesuwanie wykresu jest teraz pod dwoma palcami.
+- **Oznaczenia kształtem:** wartość na progu lub powyżej to puste bursztynowe kółko (wcześniej czerwona kropka), dawki leków to romby pod wykresem.
+- **Płynne przejście** między zakresami i poziomami szczegółowości (bez animacji, gdy system ma je wyłączone).
+- **Dane z zegarka** na jednej stronie zamiast czterech zakładek: tętno z doby albo z 7 dni, 30 dni, 90 dni i roku, zaznaczone przerwy bez odczytów, karty saturacji, HRV i oddechu z wykresem na pełnym ekranie, spostrzeżenia i źródła. Zniknął widok surowych odczytów z 3 i 7 dni naraz (kolejne doby są pod strzałkami).
+- **Pełny ekran** w kobaltowym stylu z przełącznikiem zakresu, podglądem całego okresu i przyciskami do przybliżania i przesuwania.
+- **TalkBack:** wykres czyta porównanie z poprzednim okresem i wybrany punkt; czynności „Następny punkt” i „Poprzedni punkt”.
+- Ostatni, niepełny tydzień lub okres 30-dniowy ma punkt i daty przycięte do dzisiaj (wcześniej punkt mógł wypaść za krawędź wykresu).
+- Średnia i wykres na ekranie Ciśnienie pomijają pomiary z datą w przyszłości (np. przy źle ustawionym zegarze ciśnieniomierza); na liście i w historii nadal je widać.
+- Raporty i wydruki bez zmian.
+
 ## 0.32.1-preview
 
 - **Moduł Cykl nie migocze i znów ma swoje menu** (Dziś, Kalendarz, Dane i pozostałe). Strona modułu (WebView) była rysowana przez warstwę rozmycia dla szklanego paska nawigacji i w części klatek traciła fragmenty albo całą zawartość, a jej górne menu znikało. Na zakładce Cykl pasek ma teraz zwykłe, kryjące tło, a strona rysuje się bezpośrednio.

@@ -126,7 +126,7 @@ fun DayHero(arc: DayArc, sel: LocalDate, today: LocalDate, night: Boolean, onSel
 }
 
 @Composable
-private fun HeroIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+internal fun HeroIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },

@@ -109,6 +109,51 @@ object ChartMath {
         return out
     }
 
+    /**
+     * Grupy zdarzeń do paska pod wykresem: kolejne zdarzenia nie dalej niż [tol] od pierwszego w grupie. W odróżnieniu od [cluster] gęsty ciąg
+     * (dawka codziennie rano i wieczorem) nie zlewa się w jedną grupę, tylko w równo rozłożone znaczniki.
+     */
+    fun thin(xs: List<Double>, tol: Double): List<List<Int>> {
+        val out = ArrayList<MutableList<Int>>()
+        var first = 0.0
+        xs.indices.sortedBy { xs[it] }.forEach { i ->
+            if (out.isEmpty() || xs[i] - first > tol) { out.add(mutableListOf(i)); first = xs[i] } else out.last().add(i)
+        }
+        return out
+    }
+
+    /** Indeks wartości z [xs] (rosnąco) najbliższej [x], tylko spośród leżących w oknie [a]..[b]; -1, gdy żadna w nim nie leży. */
+    fun nearest(xs: DoubleArray, x: Double, a: Double, b: Double): Int {
+        var best = -1
+        for (i in xs.indices) if (xs[i] in a..b && (best < 0 || abs(xs[i] - x) < abs(xs[best] - x))) best = i
+        return best
+    }
+
+    /**
+     * Wartości krzywej ([monotoneSlopes]) w [n] równych odstępach okna [v0]..[v1]; NaN przed pierwszym punktem, za ostatnim i w przerwach
+     * dłuższych niż [gap]. Służy do płynnego przejścia między poziomami szczegółowości i zakresami.
+     */
+    fun sample(xs: DoubleArray, ys: DoubleArray, gap: Double, v0: Double, v1: Double, n: Int): DoubleArray {
+        require(xs.size == ys.size && n >= 2)
+        val out = DoubleArray(n) { Double.NaN }
+        // nachylenia osobno dla każdego odcinka bez przerw, tak samo jak przy rysowaniu
+        val m = DoubleArray(xs.size)
+        var s = 0
+        for (i in 1..xs.size) if (i == xs.size || xs[i] - xs[i - 1] > gap) { monotoneSlopes(xs.copyOfRange(s, i), ys.copyOfRange(s, i)).copyInto(m, s); s = i }
+        var j = 0
+        for (k in 0 until n) {
+            val x = v0 + (v1 - v0) * k / (n - 1)
+            while (j < xs.size - 1 && xs[j + 1] <= x) j++
+            if (xs.isEmpty() || x < xs[j]) continue
+            if (x == xs[j]) { out[k] = ys[j]; continue }
+            if (j == xs.size - 1 || xs[j + 1] - xs[j] > gap) continue
+            val h = xs[j + 1] - xs[j]
+            val t = (x - xs[j]) / h; val t2 = t * t; val t3 = t2 * t
+            out[k] = (2 * t3 - 3 * t2 + 1) * ys[j] + (t3 - 2 * t2 + t) * h * m[j] + (-2 * t3 + 3 * t2) * ys[j + 1] + (t3 - t2) * h * m[j + 1]
+        }
+        return out
+    }
+
     /** Wartość wejściowa do grupowania: położenie [x] i zakres [lo]..[hi] z wartością główną [mid]. */
     data class Value(val x: Double, val lo: Double, val mid: Double, val hi: Double)
 
@@ -117,13 +162,14 @@ object ChartMath {
 
     /**
      * Grupowanie wartości w przedziały szerokości [step] liczone od [origin] (np. dni w tygodnie albo 30-dniowe okresy): najniższa z najniższych,
-     * średnia z wartości głównych, najwyższa z najwyższych; [Bin.x] to środek przedziału. Puste przedziały są pomijane.
+     * średnia z wartości głównych, najwyższa z najwyższych; [Bin.x] to środek przedziału, a w ostatnim, niepełnym środek części przed [end], żeby
+     * punkt nie wypadł za końcem osi. Puste przedziały są pomijane.
      */
-    fun bin(values: List<Value>, origin: Double, step: Double): List<Bin> {
+    fun bin(values: List<Value>, origin: Double, step: Double, end: Double = Double.POSITIVE_INFINITY): List<Bin> {
         require(step > 0)
         return values.groupBy { floor((it.x - origin) / step + 1e-9).toLong() }.toSortedMap().map { (k, l) ->
             val start = origin + k * step
-            Bin(start, start + step / 2, l.minOf { it.lo }, l.map { it.mid }.average(), l.maxOf { it.hi }, l.size)
+            Bin(start, (start + min(start + step, max(end, l.maxOf { it.x }))) / 2, l.minOf { it.lo }, l.map { it.mid }.average(), l.maxOf { it.hi }, l.size)
         }
     }
 

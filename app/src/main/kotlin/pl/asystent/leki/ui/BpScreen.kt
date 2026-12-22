@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,6 +55,10 @@ import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Bp
 import pl.asystent.leki.core.BpChart
 import pl.asystent.leki.core.BpImport
+import pl.asystent.leki.core.BpMedLink
+import pl.asystent.leki.core.BpStats
+import pl.asystent.leki.core.Pl
+import pl.asystent.leki.core.jsDow
 import pl.asystent.leki.core.addBp
 import pl.asystent.leki.core.Trend
 import pl.asystent.leki.core.BP_ALERT_HIGH
@@ -70,10 +79,11 @@ import pl.asystent.leki.core.saveBp
 import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.core.thresholdText
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
-private val RANGES = listOf(7, 30, 90, 365, 0)
-private val RANGE_LABELS = listOf("7 dni", "30 dni", "90 dni", "Rok", "Wszystko")
+/** Zakresy wykresu w dniach; 0 = wszystkie pomiary (tylko gdy są starsze niż rok). */
+private val RANGES = listOf(7 to "7 dni", 30 to "30 dni", 90 to "90 dni", 365 to "Rok", 0 to "Całość")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,6 +102,9 @@ fun BpScreen(
     val toast = LocalToast.current
     val undo = LocalUndo.current
     val scope = rememberCoroutineScope()
+    val wide = heroBeside
+    // miejsce formularza na liście: pod polem z wykresem i podsumowaniem
+    val formItem = if (wide) 1 else 2
 
     var formOpen by rememberSaveable { mutableStateOf(s.bp.isEmpty() || openFormRequest) }
     var editId by rememberSaveable { mutableStateOf("") }
@@ -124,6 +137,7 @@ fun BpScreen(
             editId = ""
             formOpen = true
             onFormRequestHandled()
+            listState.scrollToItem(formItem)
         }
     }
 
@@ -147,7 +161,7 @@ fun BpScreen(
         editCtxRaw = if (ci >= 0) "" else b.ctx
         err = ""
         formOpen = true
-        scope.launch { listState.animateScrollToItem(0) }
+        scope.launch { listState.animateScrollToItem(formItem) }
     }
 
     val ctx = LocalContext.current
@@ -212,18 +226,52 @@ fun BpScreen(
 
     val latest = remember(s.bp) { s.bp.maxWithOrNull(compareBy({ it.date }, { it.time })) }
     var bpBars by rememberSaveable { mutableStateOf(false) }
-    val list = s.bp.sortedWith(bpOrder).let { all -> if (range == 0) all else all.filter { it.date >= today.minusDays((range - 1).toLong()) } }
+    // bez pomiarów z datą w przyszłości (zły zegar ciśnieniomierza): oś kończy się na dziś, więc średnia i wykres liczą to samo
+    val list = remember(s.bp, range, today) { s.bp.sortedWith(bpOrder).filter { it.date <= today && (range == 0 || it.date >= today.minusDays((range - 1).toLong())) } }
     val st = bpStats(list)
     val all = s.bp.sortedWith(bpOrder).reversed()
-
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + LocalBarPadding.current), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        item {
-            // Stała wskazówka bezpieczeństwa po ostatnim pomiarze z dziś lub wczoraj (niezależna od zwinięcia formularza)
+    val spec = if (list.isEmpty()) null else bpSpec(s, list, range, st, today)
+    val view = spec?.let { rememberChartView(it) }
+    val hero: @Composable (Modifier, androidx.compose.ui.graphics.Color, androidx.compose.ui.unit.Dp) -> Unit = { m, below, h ->
+        val shownRanges = RANGES.filter { (d, _) -> d != 0 || range == 0 || (s.bp.minOfOrNull { it.date } ?: today) < today.minusDays(364) }
+        ChartHero(
+            value = if (list.isEmpty()) "" else "${st.s}/${st.d}",
+            caption = when (range) { 0 -> "średnia ze wszystkich, mmHg"; 365 -> "średnia z roku, mmHg"; else -> "średnia z $range dni, mmHg" },
+            spec = spec, view = view,
+            empty = if (s.bp.isEmpty()) "Wpisz pierwszy pomiar, a tu pojawi się wykres i średnie." else "Brak pomiarów w tym okresie. Ostatni: ${latest?.let { "${it.sys}/${it.dia}, ${plDate(it.date)}" }}.",
+            ranges = if (s.bp.isEmpty()) null else ChartRanges(shownRanges.map { it.second }, shownRanges.indexOfFirst { it.first == range }) { range = shownRanges[it].first },
+            bars = bpBars, onBars = { bpBars = it }, modifier = m, below = below, chartHeight = h,
+        ) {
+            // Stała wskazówka bezpieczeństwa po ostatnim pomiarze z dziś lub wczoraj, nad wszystkim innym
             latest?.takeIf { it.date >= today.minusDays(1) }?.let { last ->
-                if (bpVeryHigh(last)) Notice("Ostatni pomiar ${last.sys}/${last.dia}. $BP_ALERT_HIGH", Modifier.padding(bottom = 12.dp))
-                else if (bpVeryLow(last)) Notice("Ostatni pomiar ${last.sys}/${last.dia}. $BP_ALERT_LOW", Modifier.padding(bottom = 12.dp))
+                if (bpVeryHigh(last)) Notice("Ostatni pomiar ${last.sys}/${last.dia}. $BP_ALERT_HIGH", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                else if (bpVeryLow(last)) Notice("Ostatni pomiar ${last.sys}/${last.dia}. $BP_ALERT_LOW", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
+        }
+    }
 
+    Row(modifier.fillMaxSize()) {
+    if (wide) Box(Modifier.weight(0.56f).fillMaxHeight().background(pal.hero).verticalScroll(rememberScrollState()).padding(start = LocalRailPadding.current, bottom = 10.dp + if (LocalRailPadding.current > 0.dp) 0.dp else LocalBarPadding.current)) { hero(Modifier, pal.hero, 196.dp) }
+    LazyColumn(Modifier.weight(0.44f), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (wide) 12.dp else 0.dp, bottom = 28.dp + LocalBarPadding.current)) {
+        if (!wide) item(key = "hero") { hero(Modifier.fullBleed(16.dp), pal.bg, 272.dp) }
+        item(key = "podsumowanie") {
+            if (list.isNotEmpty()) Column(Modifier.padding(top = if (wide) 0.dp else 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    LegendRing("na progu ${s.settings.hiSys}/${s.settings.hiDia} lub powyżej", pal.warn)
+                    if (spec?.markers?.isNotEmpty() == true && view!!.win.let { it.second - it.first } <= LANE_MAX_SPAN) LegendDiamond(if (s.meds.any { it.bpRelated }) "dawka leku na ciśnienie" else "dawka leku", pal.accent)
+                    LegendText("góra: skurczowe, dół: rozkurczowe")
+                    val level = view?.level.orEmpty()
+                    LegendText(if (level.isEmpty() || level == BpChart.SINGLE) (if (bpBars) "każdy słupek to pomiar" else "każda kropka to pomiar") else "${if (bpBars) "słupek" else "kropka"}: $level")
+                }
+                NumbersCard(listOfNotNull(
+                    if (st.rano.n > 0) "${st.rano.s}/${st.rano.d}" to "rano" else null,
+                    if (st.wieczor.n > 0) "${st.wieczor.s}/${st.wieczor.d}" to "wieczorem" else null,
+                    "${BpChart.raised(list, s.settings.hiSys, s.settings.hiDia)} z ${st.n}" to "podwyższone",
+                ))
+                Hint("${st.n} ${pl.asystent.leki.core.plN(st.n, "pomiar", "pomiary", "pomiarów")}" + (st.p?.let { ", średnie tętno $it/min" } ?: "") + ". Progi oznaczeń: ${s.settings.thresholdText()}. Ocenia lekarz.")
+            } else Box(Modifier.height(14.dp))
+        }
+        item(key = "formularz") {
             if (s.bp.isEmpty() || formOpen) {
                 val effSys = run {
                     val a = sys.toIntOrNull(); val b = sys2.toIntOrNull()
@@ -341,67 +389,7 @@ fun BpScreen(
                         }
                     }
                 }
-            } else if (latest != null) {
-                val latestFlag = s.settings.bpFlagText(latest)
-                val latestDanger = bpVeryHigh(latest)
-                val latestLinked = remember(latest, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, latest) }
-                val latestHeader = "Ostatni · " + (if (latest.date == today) "dziś" else if (latest.date == today.minusDays(1)) "wczoraj" else shortDate(latest.date)) + ", " + latest.time.hhmm() +
-                    (if (latest.source == "braun") " · Braun" else "")
-                val fontScale = LocalDensity.current.fontScale
-                LekiCard {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
-                        val stack = maxWidth < 330.dp || fontScale >= 1.2f
-                        @Composable
-                        fun LatestInfo(mod: Modifier) {
-                            Column(mod, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(latestHeader, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(
-                                        "${latest.sys}/${latest.dia}",
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        style = TextStyle(
-                                            fontSize = 26.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TNUM,
-                                            color = if (latestDanger) pal.danger else pal.ink,
-                                        ),
-                                    )
-                                    latest.pulse?.let {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            PhIcon(Ph.Heart, size = 14.dp, tint = pal.ink3)
-                                            Text("$it/min", maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
-                                        }
-                                    }
-                                }
-                                if (latestFlag.isNotEmpty()) {
-                                    StatusPill(latestFlag, kind = if (latestDanger) "danger" else "warn")
-                                }
-                                if (latest.irregularHeartbeat) {
-                                    Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.warn))
-                                }
-                                if (latestLinked.isNotEmpty()) {
-                                    Text(
-                                        pl.asystent.leki.core.BpMedLink.summaryText(latestLinked),
-                                        style = TextStyle(fontSize = 12.sp, color = if (latestLinked.any { it.bpRelated }) pal.accent else pal.ink3),
-                                    )
-                                }
-                            }
-                        }
-                        if (stack) {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                LatestInfo(Modifier.fillMaxWidth())
-                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Plus)
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                LatestInfo(Modifier.weight(1f))
-                                LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, primary = true, icon = Ph.Plus)
-                            }
-                        }
-                    }
-                }
-            }
+            } else LekiButton("Dodaj pomiar", { clearForm(); formOpen = true }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Plus)
 
             if (s.settings.bpBleOn) {
                 BpBraunBar(
@@ -421,42 +409,6 @@ fun BpScreen(
             if (s.settings.hrOn) WatchTile(s, store, today, Modifier.padding(top = 12.dp))
         }
 
-        item {
-            Column(Modifier.padding(top = 16.dp)) {
-                if (s.bp.isNotEmpty()) SegRow(RANGE_LABELS, RANGES.indexOf(range).coerceAtLeast(0), { range = RANGES[it] }, Modifier.padding(bottom = 14.dp))
-                if (list.isNotEmpty()) {
-                    LekiCard {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Podsumowanie okresu", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Stat("${st.s}/${st.d}", "średnie ciśnienie", Modifier.weight(1f))
-                                Stat("${st.n}", "pomiarów", Modifier.weight(1f))
-                                Stat(st.p?.toString() ?: "brak", "średnie tętno", Modifier.weight(1f))
-                            }
-                            if (st.rano.n > 0 || st.wieczor.n > 0) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (st.rano.n > 0) StatusPill("Rano: ${st.rano.s}/${st.rano.d} (${st.rano.n})")
-                                    if (st.wieczor.n > 0) StatusPill("Wieczór: ${st.wieczor.s}/${st.wieczor.d} (${st.wieczor.n})")
-                                }
-                            }
-                            Hint("Progi oznaczeń: ${s.settings.thresholdText()}. Ocenia lekarz.")
-                        }
-                    }
-                } else if (s.bp.isNotEmpty()) Hint("Brak pomiarów w tym okresie.")
-            }
-        }
-
-        if (list.isNotEmpty()) item {
-            val from = if (range == 0) list.minOf { it.date } else today.minusDays((range - 1).toLong())
-            LekiCard(Modifier.padding(top = 14.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Przebieg w czasie", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                    BpLegend(s.settings.hiSys, s.settings.hiDia, Modifier.padding(top = 8.dp, bottom = 8.dp))
-                    BpZoomChart(s, list, from, today, bpBars) { bpBars = it }
-                }
-            }
-        }
-        if (s.bp.isEmpty()) item { EmptyBox("Brak pomiarów. Wpisz pierwszy wynik w formularzu powyżej.", Modifier.padding(top = 20.dp)) }
         if (s.bp.isNotEmpty()) historyList(
             "bp", "Zapisane pomiary", all.let { a -> if (hist.flagOnly) a.filter { s.settings.bpFlag(it) == "podwyższone" } else a },
             hist, today, { it.date }, "Tylko podwyższone", "Pokaż wszystkie", "Brak pomiarów na progu podwyższonego ciśnienia lub powyżej.",
@@ -473,6 +425,7 @@ fun BpScreen(
                 },
             )
         }
+    }
     }
 
     if (deviceSheetOpen) {
@@ -631,38 +584,32 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
 }
 
 /**
- * Przebieg ciśnienia na wspólnym wykresie z przybliżaniem ([ZoomChart]): skurczowe i rozkurczowe (pojedyncze pomiary, po oddaleniu średnie
- * dnia, tygodnia albo 30 dni), progi z Ustawień, wartości na progu lub powyżej na czerwono i przyjęte dawki leków w pasku nad wykresem
- * (tylko leki na ciśnienie, jeśli któryś jest tak oznaczony). Wykres w raporcie dla lekarza rysuje dalej [pl.asystent.leki.core.Trend].
+ * Dane wykresu ciśnienia ([ZoomChart]) z okresu [range] dni (0 = wszystkie): skurczowe i rozkurczowe (pojedyncze pomiary, a przy większej liczbie
+ * średnie dnia, tygodnia albo 30 dni), progi z Ustawień i przyjęte dawki leków (tylko leki na ciśnienie, jeśli któryś jest tak oznaczony).
+ * Wykres w raporcie dla lekarza rysuje dalej [pl.asystent.leki.core.Trend].
  */
 @Composable
-private fun BpZoomChart(s: AppState, list: List<Bp>, from: LocalDate, today: LocalDate, bars: Boolean, onBars: (Boolean) -> Unit) {
+internal fun bpSpec(s: AppState, list: List<Bp>, range: Int, st: BpStats, today: LocalDate): ChartSpec {
     val hiSys = s.settings.hiSys; val hiDia = s.settings.hiDia
-    val accent = pal.accent; val ink3 = pal.ink3
-    val series = remember(list, from, hiSys, hiDia, accent, ink3) {
-        val lv = BpChart.levels(list, from, hiSys, hiDia)
-        listOf(
-            ZSeries("skurczowe", accent, lv.map { ZLevel(it.step, it.sys.map { p -> p.toZ() }, it.gapX, it.name) }),
-            ZSeries("rozkurczowe", ink3, lv.map { ZLevel(it.step, it.dia.map { p -> p.toZ() }, it.gapX, it.name) }, width = 2.dp, hollow = true),
+    return remember(list, s.bp, s.days, s.meds, range, today, hiSys, hiDia) {
+        val from = if (range == 0) list.minOf { it.date } else today.minusDays((range - 1).toLong())
+        val onlyBp = s.meds.any { it.bpRelated }
+        val lv = BpChart.levels(list, from, hiSys, hiDia, today) { b -> BpChart.doseText(BpMedLink.find(s, b).filter { !onlyBp || it.bpRelated }) }
+        val fromT = from.atStartOfDay(); val toT = today.plusDays(1).atStartOfDay()
+        fun at(x: Double): LocalDateTime = LocalDateTime.of(LocalDate.ofEpochDay(Math.floorDiv(x.toLong(), 1440L)), LocalTime.MIDNIGHT).plusMinutes(Math.floorMod(x.toLong(), 1440L))
+        ChartSpec(
+            series = listOf(ZSeries("skurczowe", lv.map { ZLevel(it.step, it.sys, it.gapX, it.name) }), ZSeries("rozkurczowe", lv.map { ZLevel(it.step, it.dia, it.gapX, it.name) })),
+            xMin = BpChart.x(fromT), xMax = BpChart.x(toT),
+            xLabel = { x -> at(x).let { "%02d.%02d, %02d:%02d".format(it.dayOfMonth, it.monthValue, it.hour, it.minute) } },
+            // przy kilku dniach dzień tygodnia, dalej daty; w obrębie doby godziny
+            axisLabel = { x, step, span -> at(x).let { t -> if (span <= 9 * 1440 && (step >= 1440 || (t.hour == 0 && t.minute == 0))) Pl.dowShort[t.toLocalDate().jsDow].lowercase() else if (step >= 1440 || (t.hour == 0 && t.minute == 0)) "%02d.%02d".format(t.dayOfMonth, t.monthValue) else "%02d:%02d".format(t.hour, t.minute) } },
+            title = "Ciśnienie ${st.s}/${st.d}",
+            description = "Wykres ciśnienia skurczowego i rozkurczowego z progami $hiSys/$hiDia, średnia ${st.s}/${st.d}",
+            style = ChartStyle.Pair,
+            sentence = if (range == 0) "od ${plDate(from)}" else BpChart.comparison(s.bp, today, range) ?: if (range == 365) "brak pomiarów sprzed roku do porównania" else "brak pomiarów z poprzednich $range dni do porównania",
+            refs = listOf(hiSys.toDouble(), hiDia.toDouble()),
+            markers = BpChart.doses(s, fromT, toT).first.map { ZMarker(BpChart.x(it.at), it.label, 1) },
+            minSpan = 360.0,
         )
     }
-    val fromT = from.atStartOfDay(); val toT = today.plusDays(1).atStartOfDay()
-    val (doses, onlyBp) = remember(s.days, s.meds, from, today) { BpChart.doses(s, fromT, toT) }
-    val markers = remember(doses) { doses.map { ZMarker(BpChart.x(it.at), it.label, 1) } }
-    fun at(x: Double): java.time.LocalDateTime = java.time.LocalDateTime.of(LocalDate.ofEpochDay(Math.floorDiv(x.toLong(), 1440L)), java.time.LocalTime.MIDNIGHT).plusMinutes(Math.floorMod(x.toLong(), 1440L))
-    fun label(x: Double): String = at(x).let { "%02d.%02d %02d:%02d".format(it.dayOfMonth, it.monthValue, it.hour, it.minute) }
-    fun axis(x: Double, step: Double): String = at(x).let { if (step >= 1440 || (it.hour == 0 && it.minute == 0)) "%02d.%02d".format(it.dayOfMonth, it.monthValue) else "%02d:%02d".format(it.hour, it.minute) }
-    ZoomChart(
-        series, BpChart.x(fromT), BpChart.x(toT), ::label, ::axis,
-        "Wykres ciśnienia skurczowego i rozkurczowego z progami $hiSys/$hiDia i przyjętymi dawkami leków",
-        refs = listOf(hiSys.toDouble(), hiDia.toDouble()), markers = markers, height = 260.dp, minSpan = 360.0,
-        bars = bars, onBars = onBars, pair = true, legend = false, title = "Ciśnienie: skurczowe i rozkurczowe",
-    )
-    Hint(
-        "Dotknij punktu, żeby zobaczyć pomiar; przybliżaj dwoma palcami albo podwójnym dotknięciem, przesuwaj palcem w poziomie albo suwakiem. " +
-            "Po oddaleniu linia pokazuje średnie dnia, tygodnia albo 30 dni. " +
-            (if (markers.isEmpty()) "" else if (onlyBp) "Kropki nad wykresem: przyjęte dawki leków na ciśnienie. " else "Kropki nad wykresem: przyjęte dawki leków (oznacz lek „Lek na ciśnienie”, aby pokazywać tylko takie). ") +
-            "Przerwy od ${Trend.GAP_DAYS} dni bez pomiaru przerywają linię. Przycisk ze strzałkami otwiera wykres na całym ekranie (najlepiej po obróceniu telefonu).",
-        Modifier.padding(top = 6.dp),
-    )
 }

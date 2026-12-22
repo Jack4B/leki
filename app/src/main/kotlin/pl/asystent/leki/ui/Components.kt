@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -470,19 +472,19 @@ fun OverlayLayer(host: OverlayHost) {
     host.entries.toList().forEach { e -> androidx.compose.runtime.key(e.key) { e.content() } }
 }
 
-/** Edytor na całym ekranie z paskiem tytułu. */
+/** Edytor na całym ekranie z paskiem tytułu; [hero] = kobaltowy pasek, pod którym treść zaczyna się kobaltowym polem. */
 @Composable
-fun FullScreenDialog(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun FullScreenDialog(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)? = null, hero: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val host = LocalOverlayHost.current
     if (host == null) {
         // bez hosta (np. testy renderowania): zwykłe okno dialogu
         Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            FullScreenBody(title, onClose, footer, content)
+            FullScreenBody(title, onClose, footer, hero, content)
         }
         return
     }
     val key = remember { Any() }
-    SideEffect { host.put(key) { FullScreenBody(title, onClose, footer, content) } }
+    SideEffect { host.put(key, if (hero) OverlayKind.Hero else OverlayKind.Full) { FullScreenBody(title, onClose, footer, hero, content) } }
     DisposableEffect(key) { onDispose { host.remove(key) } }
 }
 
@@ -490,7 +492,7 @@ fun FullScreenDialog(title: String, onClose: () -> Unit, footer: (@Composable ()
 val LocalPersonName = staticCompositionLocalOf<String?> { null }
 
 @Composable
-fun FullScreenBody(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+fun FullScreenBody(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)?, hero: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     // przewidywany gest Wstecz: w trakcie przeciągania okno lekko się zmniejsza i odsuwa od krawędzi (widać ekran pod spodem),
     // po puszczeniu zamyka się, a po wycofaniu gestu wraca na miejsce
     var backProgress by remember { mutableFloatStateOf(0f) }
@@ -517,19 +519,20 @@ fun FullScreenBody(title: String, onClose: () -> Unit, footer: (@Composable () -
             .pointerInput(Unit) {},
         color = pal.bg,
     ) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().height(56.dp).background(pal.bg).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val ink = if (hero) pal.heroInk else pal.ink
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            Row(Modifier.fillMaxWidth().background(if (hero) pal.hero else pal.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Zamknij" }, contentAlignment = Alignment.Center) {
-                    PhIcon(Ph.X, size = 22.dp, tint = pal.ink)
+                    PhIcon(Ph.X, size = 22.dp, tint = ink)
                 }
                 // przy kilku osobach w pełnoekranowym edytorze widać, czyje dane są zmieniane
                 Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                    Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                    LocalPersonName.current?.let { Text("Osoba: $it", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, color = pal.ink3)) }
+                    Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink))
+                    LocalPersonName.current?.let { Text("Osoba: $it", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, color = if (hero) pal.heroInk2 else pal.ink3)) }
                 }
             }
-            Divider()
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+            if (!hero) Divider()
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = if (hero) 0.dp else 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
             if (footer != null) {
                 Divider()
                 Box(Modifier.fillMaxWidth().background(pal.surface).padding(horizontal = 16.dp, vertical = 12.dp)) { footer() }
