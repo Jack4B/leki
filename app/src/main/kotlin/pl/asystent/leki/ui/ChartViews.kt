@@ -52,29 +52,6 @@ private fun DrawScope.text(t: String, x: Float, y: Float, size: Float, color: Co
 
 private fun anchor(a: Anchor) = when (a) { Anchor.Start -> Paint.Align.LEFT; Anchor.End -> Paint.Align.RIGHT; Anchor.Middle -> Paint.Align.CENTER }
 
-/** Legenda wykresu ciśnienia: znaczniki narysowane tak samo jak na wykresie, zawijane na wąskim ekranie. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun BpLegend(hiSys: Int, hiDia: Int, modifier: Modifier = Modifier) {
-    val accent = pal.accent; val ink3 = pal.ink3; val danger = pal.danger; val warn = pal.warn; val surface = pal.surface
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LegendItem("skurczowe") { drawCircle(accent, 4.5.dp.toPx(), center) }
-        LegendItem("rozkurczowe") { drawCircle(surface, 4.dp.toPx(), center); drawCircle(ink3, 4.dp.toPx(), center, style = Stroke(width = 2.dp.toPx())) }
-        LegendItem("na progu lub powyżej") { drawCircle(danger, 4.5.dp.toPx(), center) }
-        LegendItem("próg $hiSys/$hiDia") { drawLine(warn, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))) }
-        Text("mmHg", style = TextStyle(fontSize = 12.5.sp, color = pal.ink3))
-    }
-}
-
-@Composable
-private fun LegendItem(label: String, draw: DrawScope.() -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.width(18.dp).height(12.dp).clearAndSetSemantics { }, onDraw = draw)
-        Text(label, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2))
-    }
-}
-
-
 @Composable
 fun LabChartView(g: LabChartGeo, description: String, modifier: Modifier = Modifier) {
     val line = pal.line; val ink3 = pal.ink3; val accent = pal.accent; val soft = pal.accentSoft; val danger = pal.danger; val ink = pal.ink; val surface = pal.surface

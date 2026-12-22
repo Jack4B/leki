@@ -105,8 +105,8 @@ class ScreenshotTest {
     }
     private fun Modifier.androidx_width(w: androidx.compose.ui.unit.Dp) = this.then(Modifier.width(w))
 
-    @Test fun waskiCisnienie() = narrow("waski-cisnienie") { BpScreen(state, store, listState = LazyListState(1, 0)) }
-    @Test fun waskiCisnienieMiesiace() = narrow("waski-cisnienie-miesiace") { BpScreen(yearState, store, listState = LazyListState(3, 0), initialRange = 365, hist = remember { HistoryState(view = 2) }) }
+    @Test fun waskiCisnienie() = narrow("waski-cisnienie") { BpScreen(bpState, store, listState = LazyListState(0, 0)) }
+    @Test fun waskiCisnienieMiesiace() = narrow("waski-cisnienie-miesiace") { BpScreen(yearState, store, listState = LazyListState(4, 0), initialRange = 365, hist = remember { HistoryState(view = 2) }) }
     @Test fun waskiLeki() = narrow("waski-leki") { MedsScreen(state, store, nav, onGoData = {}, listState = LazyListState(0, 0)) }
     @Test fun waskiBadania() = narrow("waski-badania") { LabsScreen(state, store, onImport = {}, listState = LazyListState(0, 0)) }
     @Test fun waskiRaport() = narrow("waski-raport") { ReportScreen(state, store, listState = LazyListState(0, 0), initialMode = 0) }
@@ -141,10 +141,78 @@ class ScreenshotTest {
             )
         })
     }
+    /** Zmyślone pomiary z 14 dni z dawkami „Leku A” (godziny zapisane), żeby na wykresie ciśnienia były romby i dymek z dawką. */
+    private val bpState: AppState = run {
+        val today = LocalDate.now(); val med = state.meds.first().copy(name = "Lek A", bpRelated = true)
+        val key = state.scheduleFor(today).firstOrNull { it.med.id == med.id }?.let { "${med.id}|${it.slot.id}" }
+        val days = (0L..13L).map { today.minusDays(it) }
+        state.copy(
+            meds = listOf(med) + state.meds.drop(1),
+            days = days.associateWith { d -> state.day(d).copy(taken = setOfNotNull(key), times = if (key == null) emptyMap() else mapOf(key to LocalTime.of(7, 25))) },
+            bp = days.flatMapIndexed { i, d -> listOf(
+                Bp("m$i", d, LocalTime.of(8, 0), 126 + (i * 5) % 11, 79 + (i * 3) % 7, 66, "rano"),
+                Bp("e$i", d, LocalTime.of(19, 40), 132 + (i * 7) % 12, 82 + (i * 2) % 6, 71, "wieczór"),
+            ) },
+        )
+    }
+    /** Zmyślone tętno z zegarka: rok podsumowań, tydzień innych parametrów i doba odczytów z przerwą od 13:00 do 14:15. */
+    private val watchState: AppState = LocalDate.now().let { t -> bpState.copy(
+        hr = (0L until 365L).map { i -> pl.asystent.leki.core.HrDay(t.minusDays(i), "com.heytap.health.international", 48 + (i * 3 % 9).toInt(), 66 + (i * 5 % 11).toInt(), 112 + (i * 7 % 31).toInt(), 400, 56 + (i * 2 % 6).toInt()) },
+        vitals = (0L until 60L).flatMap { i -> listOf(
+            pl.asystent.leki.core.VitalDay(pl.asystent.leki.core.VitalKind.Spo2, t.minusDays(i), "com.heytap.health.international", 91.0 + i % 3, 95.0 + i % 4, 99.0, 40),
+            pl.asystent.leki.core.VitalDay(pl.asystent.leki.core.VitalKind.Hrv, t.minusDays(i), "com.heytap.health.international", 25.0 + i % 5, 40.0 + i * 3 % 9, 70.0, 40),
+            pl.asystent.leki.core.VitalDay(pl.asystent.leki.core.VitalKind.Resp, t.minusDays(i), "com.heytap.health.international", 12.0, 15.0 + i % 3, 19.0, 40),
+        ) },
+    ) }
+    private val daySamples = (0 until 1440 step 4).filter { it !in 780..855 }.map { m ->
+        val base = if (m < 390) 56 else if (m in 1040..1080) 108 else 74
+        pl.asystent.leki.core.HrSample(LocalDate.now().atStartOfDay().plusMinutes(m.toLong()), base + (m * 7 / 4) % 17 - 8, "com.heytap.health.international")
+    }
+    private val watchRanges = pl.asystent.leki.ui.ChartRanges(listOf("Doba", "7 dni", "30 dni", "90 dni", "Rok"), 0) {}
+    @Composable private fun Watch(days: Int) = pl.asystent.leki.ui.FullScreenBody("Dane z zegarka", {}, null, hero = true) {
+        val r = pl.asystent.leki.ui.ChartRanges(watchRanges.labels, listOf(1, 7, 30, 90, 365).indexOf(days)) {}
+        if (days == 1) pl.asystent.leki.ui.WatchDayView(watchState, LocalDate.now(), LocalDate.now(), {}, daySamples, "", r) {} else pl.asystent.leki.ui.WatchTrend(watchState, LocalDate.now(), days, r) {}
+        pl.asystent.leki.ui.VitalCards(watchState, LocalDate.now())
+    }
+    @Test fun zegarekKarty() = shot("zegarek-karty") { Column(Modifier.padding(16.dp)) { pl.asystent.leki.ui.VitalCards(watchState, LocalDate.now()) } }
+    @Test fun zegarekSaturacja() = shot("zegarek-saturacja") { pl.asystent.leki.ui.VitalChart(pl.asystent.leki.core.VitalKind.Spo2, "com.heytap.health.international", watchState.vitals.filter { it.kind == pl.asystent.leki.core.VitalKind.Spo2 }, LocalDate.now()) {} }
+    @Test fun zegarekDoba() = shot("zegarek-doba") { Watch(1) }
+    @Test fun zegarekDobaCiemny() = shot("zegarek-doba-ciemny", ThemeMode.Dark) { Watch(1) }
+    @Test fun zegarekMiesiac() = shot("zegarek-miesiac") { Watch(30) }
+    @Test fun waskiZegarek() = narrow("waski-zegarek") { Watch(1) }
+
+    /** Wykres na pełnym ekranie (telefon poziomo i pionowo). */
+    private fun full(name: String, wDp: Int, hDp: Int, mode: ThemeMode = ThemeMode.Light, days: Int = 30, bars: Boolean = false, at: Double? = null) {
+        paparazzi.unsafeUpdateConfig(
+            DeviceConfig.PIXEL_5.copy(
+                screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false,
+                orientation = if (wDp > hDp) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
+            ),
+        )
+        paparazzi.snapshot(name) {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LekiTheme(mode) {
+                    val t = LocalDate.now(); val l = yearState.bp.filter { it.date > t.minusDays(days.toLong()) }
+                    val spec = pl.asystent.leki.ui.bpSpec(yearState, l, days, pl.asystent.leki.core.bpStats(l), t)
+                    val view = pl.asystent.leki.ui.rememberChartView(spec); view.at = at?.let { spec.xMin + (spec.xMax - spec.xMin) * it }
+                    pl.asystent.leki.ui.ChartFullBody(spec, view, bars, {}, {}, pl.asystent.leki.ui.ChartRanges(listOf("7 dni", "30 dni", "90 dni", "Rok"), listOf(7, 30, 90, 365).indexOf(days)) {})
+                }
+            }
+        }
+    }
+    @Test fun wykresPoziomo() = full("wykres-poziomo", 844, 390, at = 0.6)
+    @Test fun wykresPoziomoCiemny() = full("wykres-poziomo-ciemny", 844, 390, ThemeMode.Dark, days = 90, bars = true, at = 0.3)
+    @Test fun wykresPionowo() = full("wykres-pionowo", 393, 760, days = 7)
+
+    @Test fun cisnienieWykres() = slices("cisnienie-wykres", 1) { BpScreen(bpState, store, listState = it) }
+    @Test fun cisnienieWykresCiemny() = slices("cisnienie-wykres-ciemny", 1, ThemeMode.Dark) { BpScreen(bpState, store, listState = it) }
+    @Test fun cisnienieKwartal() = slices("cisnienie-kwartal", 1) { BpScreen(yearState, store, listState = it, initialRange = 90) }
+    @Test fun szkieletCisnienie() = shell("szkielet-cisnienie", 393, 760, tab = 1, st = bpState)
+    @Test fun szkieletCisnieniePoziomo() = shell("szkielet-cisnienie-poziomo", 915, 412, tab = 1, st = bpState)
     @Test fun cisnienieRok() = slices("cisnienie-rok", 2) { BpScreen(yearState, store, listState = it, initialRange = 365) }
     /** Długa historia pomiarów pogrupowana w tygodnie i w miesiące (karty ze zwiniętym podsumowaniem). */
-    @Test fun cisnienieTygodnie() = slices("cisnienie-tygodnie", 1) { BpScreen(yearState, store, listState = LazyListState(3, 0), initialRange = 365, hist = remember { HistoryState(view = 1) }) }
-    @Test fun cisnienieMiesiace() = slices("cisnienie-miesiace", 1) { BpScreen(yearState, store, listState = LazyListState(3, 0), initialRange = 365, hist = remember { HistoryState(view = 2) }) }
+    @Test fun cisnienieTygodnie() = slices("cisnienie-tygodnie", 1) { BpScreen(yearState, store, listState = LazyListState(4, 0), initialRange = 365, hist = remember { HistoryState(view = 1) }) }
+    @Test fun cisnienieMiesiace() = slices("cisnienie-miesiace", 1) { BpScreen(yearState, store, listState = LazyListState(4, 0), initialRange = 365, hist = remember { HistoryState(view = 2) }) }
 
     private val analysisState: AppState = state.copy(analyses = listOf(Analysis("a1", LocalDate.of(2026, 1, 15), "Analiza AI", "# Analiza\n\n## Podsumowanie\nPrzykładowy wniosek.\n\n## Szczegóły\nDługi opis.\n\n## Pytania do lekarza\n1. Przykładowe pytanie?", listOf("Szczegóły"))))
     @Test fun raportAnaliza() = slices("raport-analiza", 1) { ReportScreen(analysisState, store, listState = it, initialMode = 0) }
@@ -334,7 +402,7 @@ class ScreenshotTest {
 
     /** Syntetyczne pomiary z Brauna (źródło, nieregularny rytm bit 0, powiązanie z dawką leku ±60 min) w nowej palecie Kobalt. */
     private val braunState: AppState = run {
-        val d = LocalDate.of(2030, 1, 15)
+        val d = LocalDate.now()
         val med = pl.asystent.leki.core.Med(
             id = "bp-med", name = "Lek A",
             phases = listOf(pl.asystent.leki.core.Phase(d.minusDays(5), mapOf("morning" to 1.0), pl.asystent.leki.core.Defaults.allDow)),

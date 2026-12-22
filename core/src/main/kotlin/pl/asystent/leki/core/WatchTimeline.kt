@@ -105,6 +105,13 @@ object WatchTimeline {
         )
     }
 
+    /**
+     * Najdłuższa przerwa bez odczytu (od [minMinutes] minut) między pierwszym a ostatnim odczytem, np. zdjęty zegarek; null, gdy takiej nie ma.
+     */
+    fun longestGap(samples: List<HrSample>, minMinutes: Long = 45): Pair<LocalDateTime, LocalDateTime>? =
+        samples.filter { it.bpm in HeartRate.VALID }.map { it.time }.sorted().zipWithNext()
+            .maxByOrNull { (a, b) -> ChronoUnit.MINUTES.between(a, b) }?.takeIf { (a, b) -> ChronoUnit.MINUTES.between(a, b) >= minMinutes }
+
     /** Średnie tętno z zegarka w oknie ±[windowMin] minut wokół [at] (null bez odczytów). */
     fun around(samples: List<HrSample>, at: LocalDateTime, windowMin: Long = 10): Int? =
         samples.filter { it.bpm in HeartRate.VALID && abs(ChronoUnit.SECONDS.between(at, it.time)) <= windowMin * 60 }

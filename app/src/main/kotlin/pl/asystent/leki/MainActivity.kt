@@ -278,15 +278,19 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     }
                 }
             }
-            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. WebView modułu Cykl zostaje nad paskiem,
-            // więc tam pasek nie zasłania strony i nie rozmywa cudzej powierzchni
-            val glass = rememberHazeState()
+            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. Moduł Cykl to WebView, a rysowany przez
+            // warstwę rozmycia gubił fragmenty strony w kolejnych klatkach (migotanie, znikające menu), więc tam nie ma ani źródła, ani rozmycia
+            val hazeState = rememberHazeState()
+            val webTab = tab == TAB_CYKL
+            val glass = if (webTab) null else hazeState
             val inset = WindowInsets.safeDrawing.asPaddingValues()
             val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            val onHero = !isLocked && when (overlays.cover) { null -> tab == 0; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
+            // Leki i Ciśnienie zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
+            val heroTab = tab == 0 || tab == 1
+            val onHero = !isLocked && when (overlays.cover) { null -> heroTab; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
             // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
             val screenHaze = rememberHazeState()
             SideEffect {
@@ -297,7 +301,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen) Modifier.hazeSource(screenHaze) else Modifier)) {
+            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen && !webTab) Modifier.hazeSource(screenHaze) else Modifier)) {
             Scaffold(
                 containerColor = pal.bg,
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
@@ -309,7 +313,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 },
                 topBar = {
                     Column(
-                        Modifier.fillMaxWidth().background(if (tab == 0) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
+                        Modifier.fillMaxWidth().background(if (heroTab) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
                             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
                     ) {
                         Row(
@@ -318,9 +322,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (tab == 0) pal.heroInk2 else pal.ink3))
+                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (heroTab) pal.heroInk2 else pal.ink3))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
-                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (tab == 0) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (heroTab) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
                             PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 150.dp))
@@ -335,7 +339,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 }
                             }
                         }
-                        if (tab != 0) Divider()
+                        if (!heroTab) Divider()
                     }
                 },
             ) { padding ->
@@ -343,10 +347,10 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 CompositionLocalProvider(LocalBarPadding provides barPad, LocalRailPadding provides railPad) {
                 Box(
                     Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
-                        // ekran Leki poziomo sam prowadzi łuk pod paskiem bocznym
-                        .padding(start = if (tab == 0) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
+                        // ekrany z kobaltowym polem same prowadzą je pod paskiem bocznym
+                        .padding(start = if (heroTab) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize().hazeSource(glass)) {
+                    Box(if (glass != null) Modifier.fillMaxSize().hazeSource(glass) else Modifier.fillMaxSize()) {
                     val nav = Nav(
                         goSettings = { setTab(4) },
                         newMed = { setTab(4); newMed = true },
@@ -376,7 +380,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     } }
                     }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (tab == 0) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
                 }
                 }
             }
@@ -389,7 +393,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)
-            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
+            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides if (webTab) null else screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
                 Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)

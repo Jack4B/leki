@@ -58,7 +58,9 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 - **Haptyka:** krótkie potwierdzenie przy odhaczeniu dawki i przy „Cofnij”.
 - **Czcionka w APK:** zmienna czcionka Inter albo Roboto Flex (licencja OFL, w `res/font`, ok. 300–800 KB) z cyframi o stałej szerokości do tabel; dziś używamy czcionki systemowej, która na Realme/Oppo bywa inna niż na Pixelu.
 
-## Etap 3: wykresy w aplikacji
+## Etap 3: wykresy w aplikacji (zrobiony w 0.33, wariant A „Kobaltowa scena”)
+
+Zrobione: kobaltowe pole z wykresem na ekranie Ciśnienie i w danych z zegarka, celownik ze szklanym dymkiem i haptyką, puste kółka dla wartości na progu lub powyżej, romby dawek, płynne przejścia między poziomami, pełny ekran, opis z porównaniem dla TalkBack. Własny `ZoomChart` został, bez biblioteki Vico. Poniżej pierwotny opis etapu.
 
 **Najpierw makiety** (ciśnienie i zegarek, jasny i ciemny, na cały ekran). Dymek celownika jako szkło nad wykresem.
 
@@ -71,6 +73,10 @@ Proponuję **zostać przy własnym `ZoomChart`** (gesty, poziomy szczegółowoś
 - opis wykresu dla TalkBack z trendem („średnio 131/83, w ostatnim tygodniu spadek o 4 mmHg”).
 
 Alternatywa: biblioteka **Vico** (Apache-2.0, natywna dla Compose, bez sieci). Mniej własnego kodu rysowania, ale trzeba by od nowa zrobić przybliżanie, poziomy i znaczniki leków, a rozmiar APK wzrośnie o kilkaset KB. Warto tylko, gdyby doszło dużo nowych typów wykresów.
+
+## Etap 3b: sekcja Cykl (prośba właściciela z grudnia 2026)
+
+**Najpierw makiety** całej sekcji (Dziś, Kalendarz, Prognoza i wykresy, Dane, Szczegóły dnia), jasne i ciemne. Do decyzji przy makietach: przepisanie widoków z WebView na natywny Compose (spójny wygląd i szkło, brak problemów z rysowaniem WebView; logika prognoz przeniesiona do `core` z testami porównującymi wyniki z obecnym modułem TypeScript). Bez zmian zostają klucze i format danych modułu, progi FIGO i STRAW+10, okno płodne i zastrzeżenia.
 
 ## Etap 4: widżety (Glance)
 
