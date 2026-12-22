@@ -217,7 +217,7 @@ fun BpScreen(
     val st = bpStats(list)
     val all = s.bp.sortedWith(bpOrder).reversed()
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + LocalBarPadding.current), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         item {
             // Stała wskazówka bezpieczeństwa po ostatnim pomiarze z dziś lub wczoraj (niezależna od zwinięcia formularza)
             latest?.takeIf { it.date >= today.minusDays(1) }?.let { last ->

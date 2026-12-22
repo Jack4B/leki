@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.31.0-preview
+
+Etap 2b, część pierwsza (`docs/plan-wyglad.md`): ekran Leki według zaakceptowanej makiety „Łuk dnia” i pływająca nawigacja ze szkła.
+
+- **Łuk dnia** zamiast paska dni i kółka postępu: pory leków jako punkty na łuku od rana do północy, słońce (w nocy księżyc) w miejscu bieżącej godziny, liczba wziętych dawek i jedno zdanie o tym, co teraz („Obiad za 1 godz. 50 min”, „Spóźnienie: Kolacja, 1 godz. 20 min”). Dzień zmienia przesunięcie łuku w bok, strzałki albo kalendarz; z innego dnia wraca przycisk „Dziś”. Stan pory widać kształtem, nie tylko kolorem, a TalkBack czyta cały łuk (`core/.../DayArc.kt`, testy `DayArcTest`).
+- **Oś czasu:** pory pod łukiem łączy pionowa linia. Bieżąca (następna albo spóźniona) ma dużą kartę z przyciskiem „Wzięte” / „Weź obie”, zamknięta zwija się do jednej linii i rozwija po dotknięciu. Po ostatniej dawce pory pojawia się „Cofnij”. Przesuwanie dawek, „Pomiń” i zmiana godziny działają jak dotąd.
+- **„Do załatwienia”** jest szklaną pigułką na łuku z licznikiem; listę spraw rozwija „Pokaż”.
+- **Szkło** (biblioteka Haze 2.3.0, Apache-2.0, bez uprawnień): pływający pasek nawigacji, pigułka i komunikaty rozmywają treść pod spodem od Androida 12, na starszych tło jest prawie kryjące. Dawki, wyniki i ostrzeżenia zostają na pełnym tle.
+- **Nawigacja:** własny pasek (dolny, a poziomo i na szerokich tabletach boczny, przewijany przy dużej czcionce) zamiast `NavigationSuiteScaffold`, którego nie da się położyć nad treścią. Biblioteka `material3-adaptive-navigation-suite` usunięta.
+- **Poziomo** łuk jest po lewej, oś czasu po prawej. Na wąskim ekranie z dużą czcionką godzina stoi nad kartą, więc słowa nie łamią się w środku.
+
 ## 0.30.0-preview
 
 Etap 2a planu wyglądu (`docs/plan-wyglad.md`): ekran Leki; aktualizacja z poziomu aplikacji.

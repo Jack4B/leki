@@ -88,7 +88,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
     fun setRp(f: (ReportParts) -> ReportParts) = store.update { it.copy(settings = it.settings.copy(rp = f(it.settings.rp))) }
     fun setAi(f: (AiParts) -> AiParts) = store.update { it.copy(settings = it.settings.copy(ai = f(it.settings.ai))) }
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp)) {
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + LocalBarPadding.current)) {
         item {
             SegRow(listOf("Dla lekarza (PDF)", "Dla AI (tekst)"), mode, { mode = it }, Modifier.padding(bottom = 14.dp))
             if (mode == 0) {

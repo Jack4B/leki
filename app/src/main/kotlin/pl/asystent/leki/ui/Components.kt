@@ -615,9 +615,9 @@ fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier) {
 /** Okno wyboru daty uruchamiane samą ikoną kalendarza. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DatePickerButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+fun DatePickerButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier, button: @Composable (open: () -> Unit) -> Unit = { IconAction(Ph.CalendarBlank, "Wybierz datę", it, modifier) }) {
     var open by remember { mutableStateOf(false) }
-    IconAction(Ph.CalendarBlank, "Wybierz datę", { open = true }, modifier)
+    button { open = true }
     if (open) {
         val st = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
         DatePickerDialog(

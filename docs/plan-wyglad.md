@@ -45,7 +45,11 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 
 **Etap 2a zrobiony w 0.30:** karta „Do załatwienia”, przesuwanie dawek (w prawo: wzięte lub cofnięcie, w lewo: pominięcie z powodem), haptyka przy odhaczaniu, `MotionScheme.expressive()`, a dodatkowo aktualizacja z poziomu aplikacji.
 
-**Etap 2b (najpierw makiety):** oś dnia, szkło na pasku nawigacji, nagłówku i arkuszach, przejście karta leku → edytor, grupy przycisków, czcionka w APK. Czcionka wymaga najpierw wspólnego komponentu tekstu: prawie 300 miejsc tworzy własny `TextStyle` bez rodziny czcionki, a domyślnej czcionki w Compose nie da się podmienić globalnie.
+**Etap 2b-1 (zrobione, 0.31):** wariant A „Łuk dnia” wybrany z makiet: łuk, oś czasu, szkło na nawigacji, pigułce i komunikatach (Haze 2.3.0).
+
+**Etap 2b-2 (makiety zaakceptowane, wersja 0.32):** szklany arkusz pominięcia, przejście karta leku → edytor, czcionka Inter.
+
+**Pierwotny zakres etapu 2b:** oś dnia, szkło na pasku nawigacji, nagłówku i arkuszach, przejście karta leku → edytor, grupy przycisków, czcionka w APK. Czcionka wymaga najpierw wspólnego komponentu tekstu: prawie 300 miejsc tworzy własny `TextStyle` bez rodziny czcionki, a domyślnej czcionki w Compose nie da się podmienić globalnie.
 
 - **Oś dnia:** pory jako pionowa oś czasu z dużymi przyciskami „Wzięte” (cel dotyku ≥ 48 dp), przesunięcie karty w prawo = odhacz, w lewo = pomiń z powodem; licznik postępu na górze (jest `ProgressRing`).
 - **Skrzynka „Do załatwienia”:** jedna karta zbierająca zapas, terminy ważności i recepty (0.26), kopię zapasową i spóźnione dawki, z akcjami w jednym dotyku („Kupione: uzupełnij zapas”, „Nowa recepta”, „Zrób kopię”).

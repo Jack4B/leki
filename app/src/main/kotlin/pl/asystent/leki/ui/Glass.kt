@@ -1,0 +1,104 @@
+package pl.asystent.leki.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+
+/** Miejsce, które przewijana treść ma zostawić na dole, żeby ostatnia pozycja dała się wysunąć spod pływającego paska nawigacji. */
+val LocalBarPadding = compositionLocalOf { 0.dp }
+
+/** Szerokość zajęta z lewej przez pływający pasek boczny (telefon poziomo); 0 przy pasku dolnym. */
+val LocalRailPadding = compositionLocalOf { 0.dp }
+
+val GlassPill = RoundedCornerShape(50)
+
+/**
+ * Szkło (etap 2b): rozmyta treść ze źródła [state] pod półprzezroczystym kolorem. Rozmycie działa od Androida 12; na starszych telefonach
+ * (i bez [state]) tło jest prawie kryjące. Przezroczystość dobrana tak, żeby tekst na szkle miał kontrast WCAG AA także nad kobaltowym tłem.
+ * Pod dawkami, wynikami i ostrzeżeniami szkła nie używamy.
+ */
+@Composable
+fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass): Modifier {
+    val solid = tint.copy(alpha = 0.96f)
+    val base = pal.bg
+    val style = HazeBlurStyle {
+        blurRadius(24.dp)
+        backgroundColor(base)
+        colorEffects(listOf(HazeColorEffect.tint(tint)))
+        fallbackColorEffect(HazeColorEffect.tint(solid))
+        noiseFactor(0f)
+    }
+    return clip(shape)
+        .then(if (state != null) Modifier.hazeBlur(input = HazeInput.Sources(state), style = style) else Modifier.background(solid))
+        .border(1.dp, pal.glassLine, shape)
+}
+
+val BAR_HEIGHT = 66.dp
+
+/** Mało miejsca na tekst w poziomie (wąski telefon albo duża czcionka): układy przechodzą na jedną kolumnę, żeby słowa nie łamały się w środku. */
+val tightWidth: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 300
+val RAIL_WIDTH = 78.dp
+
+@Composable
+private fun GlassTab(on: Boolean, onClick: () -> Unit, label: String, modifier: Modifier, icon: @Composable () -> Unit) {
+    val fg = if (on) pal.accentInk else pal.ink2
+    Column(
+        modifier.clip(RoundedCornerShape(28.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides fg) { icon() }
+        // „Ciśnienie” przy pięciu zakładkach i czcionce 130% zmniejsza się, zamiast urwać
+        FitText(label, TextStyle(fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center, minSp = 8f, wrap = false)
+    }
+}
+
+/** Pływający pasek nawigacji: na dole (pionowo) albo z lewej ([rail], telefon poziomo). [tabs]: numer zakładki i nazwa. */
+@Composable
+fun GlassNav(state: HazeState?, tabs: List<Pair<Int, String>>, selected: Int, rail: Boolean, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, icon: @Composable (Int) -> Unit) {
+    val shape = RoundedCornerShape(36.dp)
+    if (rail) Column(
+        // przy dużej czcionce zakładki mogą się nie zmieścić w wysokości, więc pasek się przewija
+        modifier.shadow(10.dp, shape).glass(state, shape).width(RAIL_WIDTH).verticalScroll(rememberScrollState()).padding(6.dp).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) { tabs.forEach { (i, name) -> GlassTab(selected == i, { onSelect(i) }, name, Modifier.fillMaxWidth().heightIn(min = 62.dp)) { icon(i) } } }
+    else Row(
+        modifier.shadow(10.dp, shape).glass(state, shape).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = BAR_HEIGHT).padding(5.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) { tabs.forEach { (i, name) -> GlassTab(selected == i, { onSelect(i) }, name, Modifier.weight(1f).heightIn(min = BAR_HEIGHT - 10.dp)) { icon(i) } } }
+}
