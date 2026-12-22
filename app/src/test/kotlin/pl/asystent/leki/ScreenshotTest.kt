@@ -275,7 +275,7 @@ class ScreenshotTest {
     @Test fun edytorNowegoLeku() = layer("edytor-nowego-leku") { editor(id = null) }
     @Test fun edytorPrzejscie() = layer("edytor-przejscie", open = 0.45f) { editor(androidx.compose.ui.geometry.Rect(24f, 500f, 565f, 640f)) }
     @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
-    @Test fun szkieletRaport() = shell("szkielet-raport", 393, 760, tab = 3)
+    @Test fun szkieletRaport() = shell("szkielet-raport", 393, 760, st = bpState, tab = 3)
     @Test fun szkieletCiemny() = shell("szkielet-ciemny", 393, 760, st = dayState.copy(settings = dayState.settings.copy(theme = ThemeMode.Dark)))
     /** Najtrudniejszy przypadek paska: wąski telefon, czcionka 130% i pięć zakładek (włączony Cykl). */
     @Test fun szkieletWaski() = shell("szkielet-waski", 320, 640, 1.3f, dayState.copy(settings = dayState.settings.copy(cyklOn = true)))
@@ -350,7 +350,12 @@ class ScreenshotTest {
     @Test fun raportPuste() = slices("raport-puste", 1) { ReportScreen(AppState(), store, listState = it, initialMode = 0) }
     @Test fun ustawieniaPuste() = slices("ustawienia-puste", 1) { SettingsScreen(AppState(), store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it) }
     @Test fun ustawieniaModulyPuste() = slices("ustawienia-moduly-puste", 1) { SettingsScreen(AppState(), store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "Modules") }
-    @Test fun raportLekarz() = slices("raport-lekarz", 1) { ReportScreen(state, store, listState = it, initialMode = 0) }
+    @Test fun raportLekarz() = slices("raport-lekarz", 2) { ReportScreen(bpState, store, listState = it, initialMode = 0) }
+    private fun AppState.rp(summary: Boolean, compact: Boolean, bw: Boolean = false) = copy(settings = settings.copy(printBw = bw, rp = settings.rp.copy(summary = summary, compact = compact)))
+    @Test fun raportCiemny() = slices("raport-ciemny", 1, ThemeMode.Dark) { ReportScreen(bpState, store, listState = it, initialMode = 0) }
+    @Test fun raportPelny() = slices("raport-pelny", 1) { ReportScreen(bpState.rp(true, false), store, listState = it, initialMode = 0) }
+    @Test fun raportBezSkrotu() = slices("raport-bez-skrotu", 1) { ReportScreen(bpState.rp(false, true, bw = true), store, listState = it, initialMode = 0) }
+    @Test fun szkieletRaportPoziomo() = shell("szkielet-raport-poziomo", 844, 390, st = bpState, tab = 3)
     @Test fun raportAi() = slices("raport-ai", 2) { ReportScreen(state, store, listState = it, initialMode = 1) }
     @Test fun ustawienia() = slices("ustawienia", 1) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it) }
     @Test fun ustawieniaLeki() = slices("ustawienia-leki", 1) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "Meds") }

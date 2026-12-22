@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.37.0-preview
+
+Etap 5: krótszy raport dla lekarza i nowy ekran Raport, według zaakceptowanej makiety (wariant A).
+
+- **Strona „w skrócie”:** pierwsza strona A4 z najważniejszymi liczbami, faktami z okresu, wykresem ciśnienia ze zmianami dawek, lekami z porami i miejscem na notatki lekarza. Same dane, bez ocen i zaleceń.
+- **Układ oszczędny (domyślny):** zwarte tabele zamiast listy każdego pomiaru: dzień po dniu do 45 dni, dalej tygodnie albo miesiące, a wyniki badań w jednej tabeli z małym wykresem. Na danych przykładowych raport z 30 dni ma 2 strony, wcześniej 8. Dotychczasowy, pełny układ jest pod „Pełny”.
+- **Druk czarno-biały** obejmuje nowe strony: czarne linie i obramowania, a wartości poza zakresem wyróżnione pogrubieniem i znakiem.
+- **Nowy ekran Raport:** kobaltowe pole z miniaturami stron, które zmieniają się razem z ustawieniami, karty Okres, Układ i Zawartość oraz przyciski „Podgląd” i „Drukuj / PDF” zawsze pod ręką. Własny zakres dat otwiera się dotknięciem dat.
+- **Zmiany w działaniu:** ekran zaczyna od 30 dni (wcześniej 7), a „Pakiet na wizytę” (dawne „Przygotuj na wizytę”) tylko ustawia okres i zawartość, bez otwierania podglądu.
+- **W kodzie:** `ReportSummary.kt`, `ReportCompact.kt` i `DoctorReport.build` w `core`, z testami. W kopii nowe pola `rp.summary` i `rp.compact`, zapisywane tylko po wyłączeniu.
+
 ## 0.36.0-preview
 
 Nowa sekcja Ustawienia → Wygląd, według zaakceptowanej makiety (wariant A).

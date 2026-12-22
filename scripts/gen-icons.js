@@ -12,7 +12,7 @@ const icons = {
   Pill: ['regular', 'pill'], Heart: ['regular', 'heart'], Heartbeat: ['regular', 'heartbeat'], Flask: ['regular', 'flask'], FileText: ['regular', 'file-text'],
   GearSix: ['regular', 'gear-six'], Notebook: ['regular', 'notebook'], CalendarCheck: ['regular', 'calendar-check'], CaretRight: ['regular', 'caret-right'],
   CaretLeft: ['regular', 'caret-left'], Copy: ['regular', 'copy'], DownloadSimple: ['regular', 'download-simple'], UploadSimple: ['regular', 'upload-simple'],
-  LockKey: ['regular', 'lock-key'], Printer: ['regular', 'printer'], Plus: ['bold', 'plus'], Check: ['bold', 'check'], CheckCircle: ['fill', 'check-circle'],
+  LockKey: ['regular', 'lock-key'], Printer: ['regular', 'printer'], Eye: ['regular', 'eye'], Plus: ['bold', 'plus'], Check: ['bold', 'check'], CheckCircle: ['fill', 'check-circle'],
   Drop: ['fill', 'drop'], Warning: ['fill', 'warning'], SunHorizon: ['regular', 'sun-horizon'], Sun: ['regular', 'sun'], CloudMoon: ['regular', 'cloud-moon'],
   MoonStars: ['regular', 'moon-stars'], Camera: ['regular', 'camera'], Image: ['regular', 'image'], FilePdf: ['regular', 'file-pdf'], Trash: ['regular', 'trash'],
   X: ['regular', 'x'], Bell: ['regular', 'bell'], Clock: ['regular', 'clock'], Info: ['regular', 'info'], FloppyDisk: ['regular', 'floppy-disk'],

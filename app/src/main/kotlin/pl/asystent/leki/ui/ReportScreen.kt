@@ -6,7 +6,30 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.webkit.WebView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,7 +91,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
     val today = now.toLocalDate()
     val toast = LocalToast.current
     val undo = LocalUndo.current
-    var preset by rememberSaveable { mutableStateOf(7) }
+    var preset by rememberSaveable { mutableStateOf(30) }
     var fromStr by rememberSaveable { mutableStateOf("") }
     var toStr by rememberSaveable { mutableStateOf("") }
     var customRange by rememberSaveable { mutableStateOf(false) }
@@ -87,62 +110,54 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
     fun setRp(f: (ReportParts) -> ReportParts) = store.update { it.copy(settings = it.settings.copy(rp = f(it.settings.rp))) }
     fun setAi(f: (AiParts) -> AiParts) = store.update { it.copy(settings = it.settings.copy(ai = f(it.settings.ai))) }
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + LocalBarPadding.current)) {
+    fun doc() = DoctorReport.document(DoctorReport.build(store.withSharedCykl(s, activeId), per, today, now), bw = s.settings.printBw)
+    val printTitle = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
+    fun visit() {
+        preset = 30; fromStr = ""; toStr = ""; customRange = false
+        setRp { it.copy(bp = true, labs = true, labsPeriod = false, meds = true, plan = true, events = true, analysis = s.analyses.isNotEmpty(), ecg = true, studies = s.studies.isNotEmpty() && s.settings.labsOn, summary = true) }
+        toast("Ustawiono ostatnie 30 dni i wszystkie dane")
+    }
+    // tekst dla AI powstaje tylko na jego karcie
+    val aiText = if (mode == 1) remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
+        AiReport.build(store.withSharedCykl(s, activeId), per, today, now, BuildConfig.VERSION_NAME)
+    } else ""
+
+    val content: LazyListScope.() -> Unit = {
         item {
-            SegRow(listOf("Dla lekarza (PDF)", "Dla AI (tekst)"), mode, { mode = it }, Modifier.padding(bottom = 14.dp))
-            if (mode == 0) {
-                val activeMeds = s.meds.count { m -> m.end.let { e -> e == null || e >= today } }
-                val bp30 = s.bp.count { it.date >= today.minusDays(29) }
-                val outLabs = s.markers.count { m -> s.labs.filter { it.marker == m.id }.maxByOrNull { it.date }?.let { pl.asystent.leki.core.labFlag(it, m).isNotEmpty() } == true }
-                Column(
-                    Modifier.fillMaxWidth().padding(bottom = 14.dp)
-                        .background(pal.accentSoft.copy(alpha = if (pal.dark) 0.55f else 0.7f), CardShape)
-                        .border(1.dp, pal.accent.copy(alpha = 0.45f), CardShape)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Pakiet na wizytę u lekarza", style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = pal.ink), modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        StatusPill("Ostatnie 30 dni", kind = "ok")
-                    }
-                    BodyText("Jednym dotknięciem zbiera " + listOfNotNull("ciśnienie".takeIf { s.settings.bpOn }, "historię wyników badań".takeIf { s.settings.labsOn }, "leki i zgodność z planem", "kontrole", "EKG".takeIf { s.settings.labsOn }, "badania opisowe i obrazowe".takeIf { s.settings.labsOn && s.studies.isNotEmpty() }).joinToString(", ") + (if (s.analyses.isNotEmpty()) " oraz analizę AI" else "") + " i otwiera podgląd PDF.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusPill("Leki: $activeMeds")
-                        if (s.settings.bpOn && bp30 > 0) StatusPill("Ciśnienie (30 dni): $bp30")
-                        if (s.settings.labsOn && outLabs > 0) StatusPill("Poza zakresem: $outLabs", kind = "warn")
-                        if (s.settings.labsOn && s.ecgs.isNotEmpty()) StatusPill("EKG: ${s.ecgs.size}")
-                    }
-                    LekiButton("Przygotuj na wizytę", {
-                        preset = 30; fromStr = ""; toStr = ""; customRange = false
-                        setRp { it.copy(bp = true, labs = true, labsPeriod = false, meds = true, plan = true, events = true, analysis = s.analyses.isNotEmpty(), ecg = true, studies = s.studies.isNotEmpty() && s.settings.labsOn) }
-                        preview = true
-                    }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Stethoscope)
-                }
-            }
+            Column(Modifier.padding(top = if (heroBeside) 0.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LekiCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Overline("Okres raportu", Modifier.weight(1f).padding(end = 10.dp))
-                        LinkButton(if (customRange) "Ukryj daty" else "Własny zakres", { customRange = !customRange })
-                    }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHead("Okres", shortRange(per), Ph.CalendarBlank, if (customRange) "Ukryj własny zakres dat" else "Wybierz własny zakres dat") { customRange = !customRange }
                     SegRow(listOf("7 dni", "14 dni", "30 dni", "Wszystko"), if (custom != null) -1 else listOf(7, 14, 30, 0).indexOf(preset),
                         { preset = listOf(7, 14, 30, 0)[it]; fromStr = ""; toStr = ""; customRange = false })
-                    Text(plDate(per.from) + " – " + plDate(per.to), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink))
                     if (customRange) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         DateField("Od", per.from, { fromStr = it.toString(); if (toStr.isEmpty()) toStr = per.to.toString() }, Modifier.weight(1f))
                         DateField("Do", per.to, { toStr = it.toString(); if (fromStr.isEmpty()) fromStr = per.from.toString() }, Modifier.weight(1f))
                     }
                 }
             }
+            if (mode == 0) LekiCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CardHead("Układ", if (rp.compact) "zwarte tabele" else "każdy pomiar i wykresy")
+                    SegRow(listOf("Oszczędny", "Pełny"), if (rp.compact) 0 else 1, { i -> setRp { it.copy(compact = i == 0) } }, Modifier.padding(top = 4.dp))
+                    SwitchLine("Strona „w skrócie”", "Najważniejsze liczby i miejsce na notatki", rp.summary) { on -> setRp { it.copy(summary = on) } }
+                    SwitchLine("Druk czarno-biały", "Drukarka laserowa, mniej tonera", s.settings.printBw) { on -> store.update { it.copy(settings = it.settings.copy(printBw = on)) } }
+                }
+            }
+            }
         }
         if (mode == 0) {
             item {
                 val bpCount = s.bp.count { it.date in per.from..per.to }
                 val labCount = s.markers.count { m -> s.labs.any { it.marker == m.id && if (rp.labsPeriod) it.date in per.from..per.to else it.date <= per.to } }
-                Column(Modifier.padding(top = 16.dp)) {
+                Column(Modifier.padding(top = 12.dp)) {
                     LekiCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Overline("Zawartość raportu PDF", Modifier.padding(bottom = 0.dp))
+                            val shown = listOfNotNull(
+                                rp.bp.takeIf { s.settings.bpOn }, rp.labs.takeIf { s.settings.labsOn }, rp.meds, rp.plan, rp.events, rp.analysis, rp.ecg.takeIf { s.settings.labsOn },
+                                rp.studies.takeIf { s.settings.labsOn && s.studies.isNotEmpty() }, rp.cykl.takeIf { s.settings.cyklOn && !store.cyklOf(activeId).isEmpty },
+                            )
+                            CardHead("Zawartość", "${shown.count { it }} z ${shown.size}")
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (s.settings.bpOn) ToggleChip("Ciśnienie" + if (bpCount > 0) " ($bpCount)" else "", rp.bp) { setRp { it.copy(bp = !it.bp) } }
                                 if (s.settings.labsOn) ToggleChip("Wyniki badań" + if (labCount > 0) " ($labCount)" else "", rp.labs) { setRp { it.copy(labs = !it.labs) } }
@@ -158,8 +173,6 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                 ToggleChip("Badania tylko z wybranego okresu", rp.labsPeriod) { setRp { it.copy(labsPeriod = !it.labsPeriod) } }
                                 Hint("Bez tego raport pokazuje całą historię wyników do końca okresu.")
                             }
-                            ToggleChip("Druk czarno-biały (drukarka laserowa)", s.settings.printBw) { store.update { it.copy(settings = it.settings.copy(printBw = !it.settings.printBw)) } }
-                            Hint("Czarne linie i obramowania zamiast kolorów i teł: mniej tonera i ostrzejszy wydruk. Wartości poza zakresem zawsze są wyróżnione kształtem (puste kółko lub słupek), więc wykres da się czytać także bez koloru.")
                         }
                     }
                     if (rp.ecg) EcgPicker(s, rp, per, today, now, ctx, EcgSelection.AUTO_DOCTOR) { f -> setRp(f) }
@@ -184,26 +197,12 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                         }
                         LekiButton(if (s.analyses.isEmpty()) "Wklej lub wczytaj odpowiedź AI" else "Dodaj kolejną analizę", { editId = ""; editorOpen = true }, Modifier.padding(top = 10.dp), tonal = true, icon = Ph.Plus)
                     }
-                    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LekiButton("Podgląd", { preview = true }, Modifier.weight(1f), tonal = true, enabled = rp.any)
-                        LekiButton("Drukuj / PDF", {
-                            val title = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
-                            ctx.findActivity()?.let { a -> Platform.printHtml(a, title, DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now), bw = s.settings.printBw)) }
-                        }, Modifier.weight(1.25f), primary = true, enabled = rp.any, icon = Ph.Printer)
-                    }
                 }
             }
         } else {
             item {
-                Column(Modifier.padding(top = 20.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().background(pal.accentSoft, CardShape).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        PhIcon(Ph.Sparkle, size = 22.dp, tint = pal.accent)
-                        Text("Gotowy tekst z poleceniem i danymi do wklejenia w dowolny model AI: analiza interakcji, pór dnia, dawek i badań. Powstaje na telefonie i opuszcza go dopiero, gdy go skopiujesz lub udostępnisz.",
-                            style = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, color = pal.ink2))
-                    }
-                    Overline("Co dołączyć", Modifier.padding(top = 18.dp))
+                Column(Modifier.padding(top = 6.dp)) {
+                    Overline("Co dołączyć", Modifier.padding(top = 12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToggleChip("Leki i harmonogram", ai.meds) { setAi { it.copy(meds = !it.meds) } }
                         ToggleChip("Zmiany dawek", ai.history) { setAi { it.copy(history = !it.history) } }
@@ -227,19 +226,56 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                     LekiField("Kontekst medyczny (opcjonalnie)", context, { context = it.take(2000); setAi { a -> a.copy(context = it.take(2000)) } },
                         Modifier.padding(top = 18.dp), singleLine = false, minLines = 3, placeholder = "np. płeć, choroby, alergie, leki bez recepty i suplementy, godziny posiłków (wiek, masę ciała i wzrost podaj w Ustawieniach)")
                     Hint("Im więcej kontekstu, tym trafniejsza analiza. Nie wpisuj danych, których nie chcesz ujawniać. Imię jest domyślnie pomijane.", Modifier.padding(top = 6.dp))
-                    val text = remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
-                        AiReport.build(store.withSharedCykl(s, activeId), per, today, now, BuildConfig.VERSION_NAME)
-                    }
-                    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LekiButton("Kopiuj", { Platform.copyText(ctx, "Raport dla AI", text); toast("Skopiowano raport dla AI") }, Modifier.weight(1f), primary = true, icon = Ph.Copy)
-                        LekiButton("Udostępnij", { Platform.shareFile(ctx, "leki-raport-ai-$today.md", text, "text/markdown", "Raport dla AI") }, Modifier.weight(1f), tonal = true, icon = Ph.ShareNetwork)
-                    }
                     LinkButton((if (showAi) "▾ " else "▸ ") + "Podgląd treści", { showAi = !showAi }, Modifier.padding(top = 4.dp))
-                    if (showAi) LekiField("", text, {}, readOnly = true, singleLine = false, minLines = 8, mono = true)
+                    if (showAi) LekiField("", aiText, {}, readOnly = true, singleLine = false, minLines = 8, mono = true)
                     LinkButton("Wklej lub wczytaj odpowiedź AI do raportu dla lekarza", { editId = ""; editorOpen = true }, Modifier.padding(top = 4.dp))
-                    Hint("Długość: ${"%,d".format(java.util.Locale.forLanguageTag("pl"), text.length)} znaków (około ${Math.round(text.length / 3.5 / 100) * 100} tokenów). Odpowiedź AI to pomoc w przygotowaniu pytań do lekarza lub farmaceuty, a nie porada medyczna.")
+                    Hint("Długość: ${"%,d".format(java.util.Locale.forLanguageTag("pl"), aiText.length)} znaków (około ${Math.round(aiText.length / 3.5 / 100) * 100} tokenów). Odpowiedź AI to pomoc w przygotowaniu pytań do lekarza lub farmaceuty, a nie porada medyczna.")
                 }
             }
+        }
+    }
+
+    val open = { if (rp.any) preview = true }
+    val switcher: @Composable () -> Unit = {
+        RangesOnHero(ChartRanges(listOf("Dla lekarza", "Dla AI"), mode) { mode = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp), Role.Tab)
+    }
+    val hero: @Composable (Color, Dp) -> Unit = { below, sheets ->
+        if (mode == 0) ReportHero(s, per, today, now, below, sheets, open, ::visit)
+        else Column(Modifier.fillMaxWidth().background(pal.hero).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Tekst do dowolnego modelu AI", Modifier.semantics { heading() }, style = TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = pal.heroInk))
+            Text("Polecenie i dane do analizy interakcji, pór dnia, dawek i badań. Powstaje na telefonie i opuszcza go dopiero, gdy go skopiujesz lub udostępnisz.", style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = pal.heroInk2))
+        }
+    }
+    val glass = rememberHazeState()
+    val pad = LocalBarPadding.current; val rail = LocalRailPadding.current
+    val listBottom = 28.dp + ACTIONS_HEIGHT + pad
+    Box(modifier.fillMaxSize()) {
+        if (heroBeside) Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(0.46f).fillMaxHeight().background(pal.hero).padding(start = rail)) {
+                switcher()
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    // pigułka stoi na dole pola, więc strony dostają resztę wysokości
+                    val h = (maxHeight - 45.dp - if (rail > 0.dp) 0.dp else pad).coerceAtLeast(120.dp)
+                    Box(Modifier.verticalScroll(rememberScrollState())) { hero(pal.hero, h) }
+                }
+            }
+            Box(Modifier.weight(0.54f)) {
+                LazyColumn(Modifier.fillMaxSize().hazeSource(glass), listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = listBottom), content = content)
+                BottomFade(Modifier.align(Alignment.BottomCenter), pad + ACTIONS_HEIGHT + 22.dp)
+                Actions(mode, glass, rp.any, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = pad + 10.dp), { open() }, { ctx.findActivity()?.let { a -> Platform.printHtml(a, printTitle, doc()) } },
+                    { Platform.copyText(ctx, "Raport dla AI", aiText); toast("Skopiowano raport dla AI") }, { Platform.shareFile(ctx, "leki-raport-ai-$today.md", aiText, "text/markdown", "Raport dla AI") })
+            }
+        } else {
+            Column(Modifier.fillMaxSize().hazeSource(glass)) {
+                Box(Modifier.fillMaxWidth().background(pal.hero)) { switcher() }
+                LazyColumn(Modifier.weight(1f), listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = listBottom)) {
+                    item(key = "pole") { Box(Modifier.fullBleed(16.dp)) { hero(pal.bg, 212.dp) } }
+                    content()
+                }
+            }
+            BottomFade(Modifier.align(Alignment.BottomCenter), pad + ACTIONS_HEIGHT + 22.dp)
+            Actions(mode, glass, rp.any, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = pad), { open() }, { ctx.findActivity()?.let { a -> Platform.printHtml(a, printTitle, doc()) } },
+                { Platform.copyText(ctx, "Raport dla AI", aiText); toast("Skopiowano raport dla AI") }, { Platform.shareFile(ctx, "leki-raport-ai-$today.md", aiText, "text/markdown", "Raport dla AI") })
         }
     }
 
@@ -247,9 +283,8 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
 
     if (preview) {
         val html = remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
-            DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now), bw = s.settings.printBw)
+            doc()
         }
-        val printTitle = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
         FullScreenDialog("Podgląd raportu", { preview = false }) {
             LekiButton("Drukuj / zapisz PDF", { ctx.findActivity()?.let { a -> Platform.printHtml(a, printTitle, html) } }, Modifier.fillMaxWidth(), primary = true, icon = Ph.Printer)
             ReportWebView(html, Modifier.fillMaxWidth())
@@ -257,8 +292,72 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
     }
 }
 
+/** Miejsce, które zajmują pływające przyciski nad paskiem nawigacji. */
+internal val ACTIONS_HEIGHT = 62.dp
+
+private fun shortRange(per: Period): String = (if (per.from.year == per.to.year) pl.asystent.leki.core.shortDate(per.from) else plDate(per.from)) + " – " + plDate(per.to)
+
+/** Tytuł karty z krótką informacją po prawej; z [icon] informacja jest przyciskiem ([action] mówi czytnikowi ekranu, co robi). */
 @Composable
-private fun Spacer8() = androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+private fun CardHead(title: String, info: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, action: String = "", onClick: () -> Unit = {}) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.semantics { heading() }.padding(end = 10.dp), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+        if (icon == null) Text(info, style = TextStyle(fontSize = 13.5.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+        else Row(
+            Modifier.clip(GlassPill).background(pal.accentSoft).clickable(role = Role.Button, onClickLabel = action, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(info, style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.accent))
+            PhIcon(icon, size = 18.dp, tint = pal.accent)
+        }
+    }
+}
+
+/** Przełącznik z opisem; dotknąć można całego wiersza. */
+@Composable
+private fun SwitchLine(title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            Text(text, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = pal.ink2))
+        }
+        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = pal.accent, checkedThumbColor = pal.accentInk, uncheckedTrackColor = pal.sunken, uncheckedBorderColor = pal.ctlLine, uncheckedThumbColor = pal.ink3))
+    }
+}
+
+/** Treść znika pod pływającymi przyciskami, zamiast wystawać między nimi. */
+@Composable
+private fun BottomFade(modifier: Modifier, height: Dp) =
+    Box(modifier.fillMaxWidth().height(height).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to pal.bg.copy(alpha = 0f), 0.45f to pal.bg.copy(alpha = 0.9f), 1f to pal.bg)))
+
+/** Pływające przyciski: podgląd i druk albo udostępnienie i kopiowanie tekstu dla AI. */
+@Composable
+private fun Actions(mode: Int, haze: HazeState, enabled: Boolean, modifier: Modifier, onPreview: () -> Unit, onPrint: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
+    Row(modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (mode == 0) {
+            ActionPill("Podgląd", Ph.Eye, haze, Modifier.weight(1f), false, enabled, onPreview); ActionPill("Drukuj / PDF", Ph.Printer, haze, Modifier.weight(1.4f), true, enabled, onPrint)
+        } else {
+            ActionPill("Udostępnij", Ph.ShareNetwork, haze, Modifier.weight(1f), false, true, onShare); ActionPill("Kopiuj", Ph.Copy, haze, Modifier.weight(1f), true, true, onCopy)
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, haze: HazeState, modifier: Modifier, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val fg = (if (primary) pal.accentInk else pal.ink).copy(alpha = if (enabled) 1f else 0.55f)
+    Row(
+        // pod szkłem przewijają się karty z tekstem, więc krycie jest wyższe niż w pasku nawigacji
+        modifier.shadow(8.dp, GlassPill).then(if (primary) Modifier.clip(GlassPill).background(pal.accent) else Modifier.glass(haze, GlassPill, pal.glass.copy(alpha = 0.88f), floor = 0.82f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (!tightWidth) { PhIcon(icon, Modifier.padding(end = 8.dp), size = 20.dp, tint = fg) }
+        FitText(text, TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = fg), textAlign = androidx.compose.ui.text.style.TextAlign.Center, minSp = 11f, wrap = false)
+    }
+}
 
 /** Podgląd raportu jako strona HTML (ta sama, którą drukujemy). */
 @SuppressLint("SetJavaScriptEnabled")

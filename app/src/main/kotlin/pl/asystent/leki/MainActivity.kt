@@ -288,9 +288,11 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            // Leki, Ciśnienie i Cykl zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
-            val heroTab = tab == 0 || tab == 1 || tab == TAB_CYKL
+            // Leki, Ciśnienie, Raport i Cykl zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
+            val heroTab = tab == 0 || tab == 1 || tab == 3 || tab == TAB_CYKL
             val onHero = !isLocked && when (overlays.cover) { null -> heroTab; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
+            // na ekranie Raport nad paskiem pływają jeszcze przyciski, więc komunikaty i odliczanie stoją wyżej
+            val notePad = barPad + if (tab == 3) pl.asystent.leki.ui.ACTIONS_HEIGHT else 0.dp
             // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
             val screenHaze = rememberHazeState()
             SideEffect {
@@ -307,7 +309,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End),
                 snackbarHost = {
-                    SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = barPad)) { data ->
+                    SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = notePad)) { data ->
                         Snackbar(data, Modifier.padding(horizontal = 16.dp).glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f), floor = 0.86f), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = pal.snackAction, shape = GlassPill)
                     }
                 },
@@ -381,7 +383,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     } }
                     }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = barPad))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = notePad))
                 }
                 }
             }

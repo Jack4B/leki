@@ -91,13 +91,13 @@ Różnice względem makiety: teksty bez odliczania minut („spóźnione” zami
 
 Na prośbę właściciela: Ustawienia → Wygląd z podglądem na żywo, pięcioma kolorami, kolorami z tapety i suwakami szkła. Granice przezroczystości wynikają z kontrastu WCAG AA i są w testach (`LookTest`).
 
-## Etap 5: raporty (część zrobiona w 0.26)
+## Etap 5: raporty (zrobiony w 0.37, wariant A)
 
 **Najpierw makiety** strony „w skrócie” w kolorze i w druku czarno-białym. Szkło może być tylko na ekranie raportu w aplikacji, nie na wydruku.
 
 Zrobione w 0.26: wyróżnianie kształtem i kreską (czytelne w odcieniach szarości), tryb **druku czarno-białego** dla drukarki laserowej, w tekście dla AI „Najważniejsze liczby” z porównaniem z poprzednim okresem i sekcja „Wnioski i plan”.
 
-Dalej:
+Zrobione w 0.37 (strona „w skrócie”, układ oszczędny, nowy ekran Raport); wspólny styl wykresów w pełnym układzie zostaje na później:
 
 - **Strona tytułowa „w skrócie”** (jedna strona A4): najważniejsze liczby, alerty, leki z porami, z miejscem na notatki lekarza; reszta raportu jako załącznik.
 - **Tryb oszczędny** (mniej stron): tabele pomiarów jako dni z min/max zamiast każdego pomiaru, gdy okres jest długi.
