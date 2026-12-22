@@ -125,6 +125,10 @@ data class ReportParts(
     val studies: Boolean = false,
     /** Wybrane badania opisowe i obrazowe do raportów (dla lekarza i dla AI); null = automatycznie najnowsze z okresu. */
     val studyIds: List<String>? = null,
+    /** Pierwsza strona „w skrócie” raportu dla lekarza ([ReportSummary]). */
+    val summary: Boolean = true,
+    /** Układ oszczędny ([ReportCompact]); false = pełny, z każdym pomiarem i wykresem każdego badania. */
+    val compact: Boolean = true,
 ) {
     val any get() = bp || labs || meds || plan || events || analysis || ecg || cykl || studies
 }

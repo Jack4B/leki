@@ -126,6 +126,7 @@ object Backup {
             analysis = rpIn["analysis"].bool(rpD.analysis), analysisId = rpIn["analysisId"].str() ?: "", ecg = rpIn["ecg"].bool(rpD.ecg), cykl = rpIn["cykl"].bool(rpD.cykl),
             ecgIds = rpIn["ecgIds"].arr()?.mapNotNull { it.str() },
             studies = rpIn["studies"].bool(rpD.studies), studyIds = rpIn["studyIds"].arr()?.mapNotNull { it.str() },
+            summary = rpIn["summary"].bool(rpD.summary), compact = rpIn["compact"].bool(rpD.compact),
         )
         val aD = AiParts()
         val ai = AiParts(
@@ -410,6 +411,8 @@ object Backup {
                 put("meds", c.rp.meds); put("plan", c.rp.plan); put("events", c.rp.events)
                 put("analysis", c.rp.analysis); put("analysisId", c.rp.analysisId); put("ecg", c.rp.ecg); if (c.rp.cykl) put("cykl", true)
                 if (c.rp.studies) put("studies", true)
+                if (!c.rp.summary) put("summary", false)
+                if (!c.rp.compact) put("compact", false)
                 c.rp.studyIds?.let { ids -> putJsonArray("studyIds") { ids.forEach { add(JsonPrimitive(it)) } } }
                 c.rp.ecgIds?.let { ids -> putJsonArray("ecgIds") { ids.forEach { add(JsonPrimitive(it)) } } }
             }

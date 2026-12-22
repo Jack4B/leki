@@ -117,6 +117,55 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
 .card-ask{border-color:var(--accent);background:#f5f8fe}
 .card-sum{background:#fafafa}
 .card h4{margin-top:8px}
+.sk-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:9px;border-bottom:2px solid var(--accent);color:var(--ink-3)}
+.sk-head h1{margin:0 0 2px;font-size:24px;line-height:1.2;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.sk-head.small{padding-bottom:6px;align-items:baseline}
+.sk-head b{color:var(--ink)}
+.sk-gen{text-align:right;font-size:12px;white-space:nowrap}
+h2{margin:18px 0 6px;font-size:14.5px;line-height:1.25;font-weight:700;break-after:avoid}
+.pg1 h2,.sk-head+h2{margin-top:0}
+.sk-head{margin-bottom:12px}
+.pg1 .sk-head{margin:0}
+.pg1{display:flex;flex-direction:column;gap:14px;margin-bottom:26px}
+.sk-tiles{padding:0 1px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;break-inside:avoid}
+.sk-tiles.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sk-tiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sk-tiles.n1{grid-template-columns:minmax(0,1fr)}
+.sk-tiles>div{padding:8px 11px 9px;border:1.2px solid var(--accent);border-radius:10px;background:#F2F6FE}
+.sk-tiles b{display:block;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.sk-tiles span{display:block;font-size:12px;line-height:1.3}
+.sk-tiles i{display:block;font-size:12px;line-height:1.35;font-style:normal;color:var(--ink-3)}
+.sk-facts{list-style:none;margin:0;padding:0;color:var(--ink);font-size:12.8px;line-height:1.38}
+.sk-facts li{display:grid;grid-template-columns:16px minmax(0,1fr);margin:0 0 3px;overflow-wrap:anywhere}
+.sk-facts i{font-style:normal}
+.tri{width:9px;height:9px;display:inline-block;vertical-align:baseline;fill:var(--danger)}
+.sk-t{font-size:12.3px;line-height:1.3;font-variant-numeric:tabular-nums}
+.sk-t th,.sk-t td{padding:4px 8px 4px 0;border-bottom:1px solid #C5CEDD;font-family:inherit}
+.sk-t thead th{font-size:11.8px;color:var(--ink-3);border-bottom:1.5px solid #000;white-space:normal}
+.sk-t tbody{break-inside:auto}
+.sk-t tbody th{color:var(--ink);white-space:normal;overflow-wrap:break-word;vertical-align:top}
+.sk-t tbody th span{font-weight:400;color:var(--ink-3)}
+.sk-t tbody tr:last-child td,.sk-t tbody tr:last-child th{border-bottom:0}
+.sk-t.dense th,.sk-t.dense td,.sk-t.dd th,.sk-t.dd td{padding-top:2.5px;padding-bottom:2.5px}
+.sk-t.dd td{white-space:nowrap}
+.sk-t.kv th{width:24%}
+.sk-t.kv td{overflow-wrap:anywhere}
+.sk-t small{font-size:10px;font-weight:400;color:var(--ink-3)}
+.sk-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.sk-two table{align-self:start}
+.sk-note{margin:5px 0 0;font-size:11.6px;line-height:1.35;color:var(--ink-3)}
+.sk-foot{margin:0;font-size:11.6px;line-height:1.35;color:var(--ink-3)}
+.sk-notes{margin:0 1px;flex:1 1 auto;min-height:96px;height:150px;position:relative;overflow:hidden;padding:9px 14px 0;border:1.2px solid var(--line);border-radius:10px;break-inside:avoid}
+.sk-notes h2{margin:0}
+.sk-notes>div{position:absolute;left:14px;right:14px;top:27px}
+.sk-notes hr{height:26px;margin:0;border:0;border-bottom:1px solid var(--line)}
+.spark{display:block;width:92px;height:16px}
+.spark rect{fill:var(--accent-soft);stroke:var(--line);stroke-width:.8}
+.spark polyline{fill:none;stroke:var(--accent);stroke-width:1.6}
+.spark circle{fill:var(--accent);stroke:var(--accent);stroke-width:1.3}
+.spark .out{fill:#fff;stroke:var(--danger)}
+.chart .ev{stroke:#000;stroke-width:1.3}
+.chart .evtx{fill:#000;font:700 10.5px system-ui,Roboto,sans-serif;stroke:#fff;stroke-width:3.5;paint-order:stroke;stroke-linejoin:round}
 body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#999}
 .bw h3{border-bottom-color:#000}
 .bw .rp-sum>div,.bw .card-sum,.bw .card-urgent,.bw .card-ask,.bw pre{background:#fff}
@@ -136,9 +185,15 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
 .bw .chart .rng-sys,.bw .chart .rng-dia{stroke:#000;opacity:.22}
 .bw .sw.ref{border-top-color:#000}
 .bw .sw.dia{border-color:#555}
+.bw .sk-tiles>div{background:#fff}
+.bw .sk-t th,.bw .sk-t td{border-bottom-color:#8a8a8a}
+.bw .sk-t thead th{border-bottom-color:#000}
+.bw .spark rect{fill:#fff;stroke:#777}
+.bw .pg1 .chart .fill{fill:none}
+@media screen and (max-width:600px){.sk-tiles,.sk-tiles.n3{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-two{grid-template-columns:minmax(0,1fr);gap:0}.sk-t.wide{display:block;overflow-x:auto}.sk-t.wide tbody th{white-space:nowrap}}
 @media screen and (max-width:600px){.fig{overflow-x:auto}.fig .chart{min-width:600px}}
 @page{size:A4;margin:14mm 12mm 16mm}
-@media print{body{padding:0;font-size:12px}.tbl{overflow-x:visible}th{white-space:normal}td{overflow-wrap:anywhere}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
+@media print{body{padding:0;font-size:12px}.pg1{margin:0;min-height:240mm;min-height:min(98vh,262mm);break-after:page}.sk-notes{height:auto}.tbl{overflow-x:visible}th{white-space:normal}td{overflow-wrap:anywhere}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
 """
 
     /**
@@ -322,6 +377,14 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
             }
             h.append("</ul>")
         }
+        h.append(extras(s, per, today, P))
+        h.append("<p class=\"rp-foot\">Wygenerowano ${plDate(today)} ${now.toLocalTime().hhmm()}. Dane wpisał pacjent, raport nie zawiera oceny klinicznej.</p>")
+        return h.toString()
+    }
+
+    /** Dziennik cyklu, badania opisowe, EKG i analiza: wspólne dla układu pełnego i oszczędnego, zawsze na końcu. */
+    internal fun extras(s: AppState, per: Period, today: LocalDate, P: ReportParts): String {
+        val h = StringBuilder()
         if (P.cykl) Cykl.brief(s.cykl.db, today)?.let { b ->
             h.append("<h3>Dziennik cyklu (opis, bez rozpoznania)</h3>")
             CyklReport.html(s.cykl.db, today)?.let { h.append(it) }
@@ -351,8 +414,17 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
                 h.append("<div class=\"ai\">").append(Markdown.toHtml(body)).append("</div>")
             }
         }
-        h.append("<p class=\"rp-foot\">Wygenerowano ${plDate(today)} ${now.toLocalTime().hhmm()}. Dane wpisał pacjent, raport nie zawiera oceny klinicznej.</p>")
         return h.toString()
+    }
+
+    /**
+     * Raport według wyboru osoby ([ReportParts.summary], [ReportParts.compact]): strona „w skrócie” ([ReportSummary]), a za nią układ oszczędny
+     * ([ReportCompact]) albo pełny ([html]).
+     */
+    fun build(s: AppState, per: Period, today: LocalDate, now: LocalDateTime): String {
+        val p = s.settings.effectiveRp()
+        val first = if (p.summary && p.any) ReportSummary.html(s, per, today, now) else ""
+        return first + if (p.compact) ReportCompact.html(s, per, today, now) else html(s, per, today, now)
     }
 
     /**

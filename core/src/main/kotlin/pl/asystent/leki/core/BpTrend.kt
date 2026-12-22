@@ -183,7 +183,8 @@ object Trend {
 
     private fun f1(v: Float) = "%.1f".format(java.util.Locale.ROOT, v)
 
-    fun svg(g: TrendGeo): String {
+    /** [events]: pionowe linie z podpisem (np. zmiana dawki), liczone od początku okresu [from]; podpisy bliskich linii schodzą niżej, żeby się nie nakładały. */
+    fun svg(g: TrendGeo, from: LocalDate? = null, events: List<Pair<LocalDate, String>> = emptyList()): String {
         val sb = StringBuilder()
         // luki bez pomiarów: jasne tło z podpisem, żeby przerwa nie wyglądała jak równy przebieg
         g.gaps.forEach { gp ->
@@ -230,6 +231,20 @@ object Trend {
             g.days.forEachIndexed { i, d ->
                 if (d.diaHigh || i in lone) sb.append("<circle class=\"p-dia${if (d.diaHigh) " out" else ""}\" cx=\"${f1(d.x)}\" cy=\"${f1(d.dia)}\" r=\"2.4\"/>")
                 if (d.sysHigh || i in lone) sb.append("<circle class=\"p-sys${if (d.sysHigh) " out" else ""}\" cx=\"${f1(d.x)}\" cy=\"${f1(d.sys)}\" r=\"2.8\"/>")
+            }
+        }
+        if (from != null) {
+            val ends = ArrayList<Float>() // koniec podpisu w każdym rzędzie
+            events.sortedBy { it.first }.forEach { (d, txt) ->
+                val x = g.padLeft + daysBetween(from, d) * g.dayWidth
+                if (x < 0 || x > g.width) return@forEach
+                val w = txt.length * 5.8f + 8 // przybliżona szerokość podpisu (10,5 px, pogrubiony)
+                val left = x + 5 + w > g.width // przy prawym brzegu podpis jest po lewej stronie linii
+                val x1 = if (left) x - 5 - w else x + 5
+                val row = ends.indexOfFirst { it <= x1 }.let { if (it >= 0) it else ends.size.also { ends.add(0f) } }
+                ends[row] = x1 + w
+                sb.append("<line class=\"ev\" x1=\"${f1(x)}\" x2=\"${f1(x)}\" y1=\"2\" y2=\"${f1(g.plotBottom)}\"/>")
+                sb.append("<text class=\"evtx\" x=\"${f1(if (left) x - 5 else x + 5)}\" y=\"${f1(g.plotTop + 4 + row * 13)}\" text-anchor=\"${if (left) "end" else "start"}\">${esc(txt)}</text>")
             }
         }
         // oś pionowa jako osobny pasek po lewej, żeby wykres miał stałą szerokość 100%; wartości progów wyróżnione
