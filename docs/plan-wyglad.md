@@ -11,6 +11,8 @@ Stan na 0.26.0. Ten dokument to propozycja, nie zakres wydania. Każdy etap jest
 
 ## Etap 0: aktualizacja narzędzi (warunek reszty)
 
+**Etap 0a zrobiony w 0.27:** AGP 8.13.2, Kotlin 2.3.21, compileSdk 36 (targetSdk 35), Compose BOM 2026.06.00 (Compose UI 1.11, Material 3 1.4), Health Connect 1.1.0, activity 1.13, core 1.18, lifecycle 2.10, Paparazzi 2.0.0-alpha02. **Etap 0b (osobno):** AGP 9.1+ (nowa wtyczka Kotlin wbudowana w AGP, Gradle 9), compileSdk 37, Compose BOM 2026.07+ (Material 3 1.5, Compose UI 1.13), core 1.19+, lifecycle 2.11+, nowszy Paparazzi; potem targetSdk 36 (Android 16: obowiązkowe edge-to-edge, przewidywany gest Wstecz, ograniczenia orientacji na dużych ekranach) jako osobny krok z testami na telefonie. Plan poniżej to stan sprzed 0a.
+
 | Co | Z | Na | Po co |
 | --- | --- | --- | --- |
 | AGP / compileSdk | 8.7.3 / 35 | 8.9+ / 36 (targetSdk bez zmian na początek) | nowsze biblioteki AndroidX |

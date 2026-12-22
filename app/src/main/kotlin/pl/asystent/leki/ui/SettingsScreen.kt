@@ -594,7 +594,7 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
     incoming?.let { inc ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { incoming = null },
-            title = { Text("Wczytać ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}" + store.profiles.value.let { ps -> if (ps.size > 1) " do dziennika osoby: " + (ps.firstOrNull { it.id == store.activeId.value }?.name ?: "") else "" } + "?", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
+            title = { Text("Wczytać ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}" + (if (people.size > 1) " do dziennika osoby: " + (people.firstOrNull { it.id == activeId }?.name ?: "") else "") + "?", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     BodyText("Teraz w aplikacji: $here ${plN(here, "wpis", "wpisy", "wpisów")}." + if (inc.skipped > 0) " Pominięto ${inc.skipped} ${plN(inc.skipped, "wpis", "wpisy", "wpisów")} ze złą datą lub bez typu." else "")

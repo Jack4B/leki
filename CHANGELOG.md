@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.27.0-preview
+
+Etap 0a planu wyglądu (`docs/plan-wyglad.md`): nowsze narzędzia i biblioteki, bez zmian funkcji.
+
+- **Narzędzia:** Android Gradle Plugin 8.7.3 → 8.13.2, Kotlin 2.0.21 → 2.3.21 (`kotlinOptions` zamienione na `compilerOptions`), `compileSdk` 35 → 36 (`targetSdk` bez zmian, 35).
+- **Biblioteki:** Compose BOM 2024.12.01 → 2026.06.00 (Compose UI 1.11, Material 3 1.4), Health Connect `connect-client` 1.1.0-beta01 → 1.1.0 (stabilna), activity-compose 1.13.1, core-ktx 1.18.0, lifecycle 2.10.0, exifinterface 1.4.2, fragment 1.8.9, kotlinx-serialization 1.10.0, coroutines 1.10.2, Paparazzi 1.3.5 → 2.0.0-alpha02 (1.3.5 nie czyta platformy API 36, a alpha03+ wymagają AGP 9).
+- **Poprawka wykryta przez nowszy lint Compose:** okno wczytania dziennika cyklu czytało listę osób bez obserwowania zmian (`StateFlow.value` w kompozycji); teraz z obserwowanego stanu.
+- Uprawnienia APK bez zmian (brak INTERNET; `ACCESS_NETWORK_STATE` dopisuje ML Kit, było już wcześniej).
+- Nowsze wersje (Material 3 1.5, Compose UI 1.13, core 1.19+, lifecycle 2.11+) wymagają `compileSdk 37` i AGP 9.1: osobny etap 0b.
+
 ## 0.26.0-preview
 
 Terminy ważności i recepty, cichszy kanał przypomnień, raporty do druku czarno-białego, tekst dla AI z gotowymi liczbami i planem, propozycja nowego wyglądu.

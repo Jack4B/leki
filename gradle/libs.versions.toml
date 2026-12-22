@@ -1,20 +1,20 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.0.21"
-serialization = "1.7.3"
-composeBom = "2024.12.01"
-activityCompose = "1.9.3"
-lifecycle = "2.8.7"
-coreKtx = "1.15.0"
+agp = "8.13.2"
+kotlin = "2.3.21"
+serialization = "1.10.0"
+composeBom = "2026.06.00"
+activityCompose = "1.13.1"
+lifecycle = "2.10.0"
+coreKtx = "1.18.0"
 mlkitText = "16.0.1"
-exifinterface = "1.3.7"
-paparazzi = "1.3.5"
+exifinterface = "1.4.2"
+paparazzi = "2.0.0-alpha02"
 junit = "4.13.2"
 biometric = "1.1.0"
-fragment = "1.8.5"
-coroutines = "1.9.0"
-# Health Connect: ostatnia wersja zgodna z compileSdk 35 i AGP 8.7 (1.1.0-beta02 i nowsze wymagają compileSdk 36 i AGP 8.9.1)
-healthConnect = "1.1.0-beta01"
+fragment = "1.8.9"
+coroutines = "1.10.2"
+# Etap 0a (0.27): compileSdk 36 i AGP 8.13. Nowsze wydania (Compose BOM 2026.07+, Material 3 1.5, core 1.19+, lifecycle 2.11+) wymagają compileSdk 37 i AGP 9.1 (etap 0b).
+healthConnect = "1.1.0"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
