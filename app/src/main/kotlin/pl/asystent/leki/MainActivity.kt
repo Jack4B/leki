@@ -278,9 +278,11 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     }
                 }
             }
-            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. WebView modułu Cykl zostaje nad paskiem,
-            // więc tam pasek nie zasłania strony i nie rozmywa cudzej powierzchni
-            val glass = rememberHazeState()
+            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. Moduł Cykl to WebView, a rysowany przez
+            // warstwę rozmycia gubił fragmenty strony w kolejnych klatkach (migotanie, znikające menu), więc tam nie ma ani źródła, ani rozmycia
+            val hazeState = rememberHazeState()
+            val webTab = tab == TAB_CYKL
+            val glass = if (webTab) null else hazeState
             val inset = WindowInsets.safeDrawing.asPaddingValues()
             val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
@@ -297,7 +299,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen) Modifier.hazeSource(screenHaze) else Modifier)) {
+            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen && !webTab) Modifier.hazeSource(screenHaze) else Modifier)) {
             Scaffold(
                 containerColor = pal.bg,
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
@@ -346,7 +348,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                         // ekran Leki poziomo sam prowadzi łuk pod paskiem bocznym
                         .padding(start = if (tab == 0) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize().hazeSource(glass)) {
+                    Box(if (glass != null) Modifier.fillMaxSize().hazeSource(glass) else Modifier.fillMaxSize()) {
                     val nav = Nav(
                         goSettings = { setTab(4) },
                         newMed = { setTab(4); newMed = true },
@@ -389,7 +391,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)
-            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
+            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides if (webTab) null else screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
                 Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)

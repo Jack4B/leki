@@ -1,5 +1,9 @@
 # Zmiany
 
+## 0.32.1-preview
+
+- **Moduł Cykl nie migocze i znów ma swoje menu** (Dziś, Kalendarz, Dane i pozostałe). Strona modułu (WebView) była rysowana przez warstwę rozmycia dla szklanego paska nawigacji i w części klatek traciła fragmenty albo całą zawartość, a jej górne menu znikało. Na zakładce Cykl pasek ma teraz zwykłe, kryjące tło, a strona rysuje się bezpośrednio.
+
 ## 0.32.0-preview
 
 Etap 2b, część druga (`docs/plan-wyglad.md`): szklany arkusz, nowy edytor leku i czcionka Inter, według zaakceptowanych makiet.
