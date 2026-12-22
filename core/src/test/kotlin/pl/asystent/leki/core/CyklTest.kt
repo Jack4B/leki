@@ -21,18 +21,6 @@ class CyklTest {
         assertFalse(Cykl.isDb("[".repeat(100_000)))      // bardzo głębokie zagnieżdżenie nie wywala aplikacji
     }
 
-    @Test fun storeRejectsForeignKeysAndBadValues() {
-        val c = CyklData()
-        assertEquals(demo, c.put(Cykl.KEY_DB, demo)!!.get(Cykl.KEY_DB))
-        assertNull(c.put("inny_klucz", demo)); assertNull(c.put(Cykl.KEY_THEME, "dark"))
-        assertNull(c.put(Cykl.KEY_DB, "{}")); assertNull(c.put(Cykl.KEY_DB, "x".repeat(Cykl.MAX_CHARS + 1)))
-        assertNull(c.get(Cykl.KEY_DB)); assertNull(c.get("inny_klucz"))
-        val both = c.put(Cykl.KEY_DB, demo)!!.put(Cykl.KEY_PREV, empty)!!
-        assertEquals(empty, both.get(Cykl.KEY_PREV))
-        assertEquals("", both.remove(Cykl.KEY_PREV)!!.prev); assertEquals(demo, both.remove(Cykl.KEY_PREV)!!.db)
-        assertNull(both.remove("inny_klucz")); assertTrue(CyklData().isEmpty); assertFalse(both.isEmpty)
-    }
-
     @Test fun summaryCountsEntriesAndPeriods() {
         val s = Cykl.summary(demo)!!
         assertEquals(10, s.periods); assertEquals(91, s.entries)
@@ -91,21 +79,6 @@ class CyklTest {
         val base = AppState(created = today.minusDays(30), lastBackup = null)
         assertNull(base.needBackup(today))
         assertNotNull(base.copy(cykl = CyklData(demo)).needBackup(today))
-    }
-
-    @Test fun fileNamesAreSafe() {
-        assertEquals("luna_backup_2031-03-05.json", Cykl.fileName("luna_backup_2031-03-05.json"))
-        assertEquals("passwd", Cykl.fileName("../../etc/passwd")); assertEquals("a_b.txt", Cykl.fileName("a b.txt"))
-        assertEquals("cykl.json", Cykl.fileName("")); assertEquals("cykl.json", Cykl.fileName("...")); assertEquals(80, Cykl.fileName("x".repeat(200)).length)
-    }
-
-    @Test fun pageAssemblyKeepsModuleIntactAndHandlesDollars() {
-        val html = "<!DOCTYPE html><html><head><title>Cykl</title></head><body>x \$1 \$&</body></html>"
-        val out = Cykl.page(html, "a{b:c}", "var x = '\$&';")
-        assertTrue(out.indexOf("Content-Security-Policy") < out.indexOf("var x = '\$&';"))
-        assertTrue(out.indexOf("<title>Cykl</title>") < out.indexOf("a{b:c}") && out.indexOf("a{b:c}") < out.indexOf("</head>"))
-        assertTrue(out.endsWith("<body>x \$1 \$&</body></html>")); assertTrue("connect-src blob: data:" in out)
-        assertFailsWith<IllegalArgumentException> { Cykl.page("<html></html>", "", "") }
     }
 
     @Test fun readsFilesLikeTheModuleDoes() {

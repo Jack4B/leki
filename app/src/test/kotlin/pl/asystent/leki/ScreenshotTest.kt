@@ -422,5 +422,74 @@ class ScreenshotTest {
     @Test fun cisnienieBraun() = slices("cisnienie-braun", 1) { BpScreen(braunState, store, listState = it) }
     @Test fun cisnienieBraunCiemny() = slices("cisnienie-braun-ciemny", 1, ThemeMode.Dark) { BpScreen(braunState, store, listState = it) }
     @Test fun waskiCisnienieBraun() = narrow("waski-cisnienie-braun") { BpScreen(braunState, store, listState = LazyListState(0, 0)) }
-}
 
+    // ---------- Cykl (wymyślony dziennik) ----------
+
+    /** Zmyślony dziennik: okresy o podanych odstępach, ostatni zaczyna się w dniu [last]; do tego obfitość, ból, test LH i wpisy intymne w stałych dniach. */
+    private fun cycleDb(last: LocalDate, gaps: List<Int> = listOf(28, 27, 29, 31, 28, 26, 28, 30, 27, 29, 28, 28, 27), lh: Boolean = true): pl.asystent.leki.core.CyDb {
+        val starts = gaps.asReversed().runningFold(last) { d, g -> d.minusDays(g.toLong()) }.reversed()
+        val e = ArrayList<pl.asystent.leki.core.CyEntry>()
+        fun add(t: String, d: LocalDate, v: Int? = null, r: String? = null) { e += pl.asystent.leki.core.CyEntry(t, d, value = v?.let { kotlinx.serialization.json.JsonPrimitive(it) }, result = r) }
+        starts.forEachIndexed { i, d ->
+            add("period_start", d); add("period_end", d.plusDays(3L + i % 3 / 2)); add("flow", d, 2 + i % 3); add("pain", d, 3 + i % 4)
+            for (x in listOf(8L, 13L, 20L)) if (d.plusDays(x) <= last.plusDays(8) && (i + x.toInt()) % 3 != 0) { add("sex", d.plusDays(x)); if (x != 20L) add("protected", d.plusDays(x)) }
+            if (i % 4 == 1 && i < starts.lastIndex) add("him", d.plusDays(17))
+        }
+        if (lh) add("lh", last.plusDays(11), r = "pos")
+        return pl.asystent.leki.core.CyDb(e)
+    }
+    private val cyDay: LocalDate = LocalDate.of(2030, 3, 12)
+    private fun cykl(name: String, tab: Int = 0, sheet: String = "", mode: ThemeMode = ThemeMode.Light, day: LocalDate = cyDay, db: pl.asystent.leki.core.CyDb? = cycleDb(LocalDate.of(2030, 3, 1)), w: Int = 393, h: Int = 1080, fontScale: Float = 1f, scroll: Int = 0) {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(
+            screenWidth = w * 3 / 2, screenHeight = h * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
+            orientation = if (w > h) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
+        ))
+        store.replace(AppState(cykl = pl.asystent.leki.core.CyklData(db?.encode().orEmpty())))
+        paparazzi.snapshot(name) {
+            val host = remember { pl.asystent.leki.ui.OverlayHost() }; val haze = dev.chrisbanes.haze.rememberHazeState()
+            CompositionLocalProvider(
+                LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner, pl.asystent.leki.ui.LocalOverlayHost provides host, pl.asystent.leki.ui.LocalScreenHaze provides haze,
+                pl.asystent.leki.ui.LocalStillOpen provides 1f,
+            ) {
+                LekiTheme(mode) {
+                    Box(Modifier.fillMaxSize().background(pal.bg)) {
+                        Box(Modifier.fillMaxSize().hazeSource(haze)) { pl.asystent.leki.ui.CyklScreen(store, day = day, startTab = tab, startSheet = sheet, listState = remember { LazyListState(0, scroll) }) }
+                        pl.asystent.leki.ui.OverlayLayer(host)
+                    }
+                }
+            }
+        }
+    }
+    @Test fun cyklDzis() = cykl("cykl-dzis")
+    @Test fun cyklDzisCiemny() = cykl("cykl-dzis-ciemny", mode = ThemeMode.Dark)
+    @Test fun cyklDzisWaski() = cykl("cykl-dzis-waski", w = 320, h = 1300, fontScale = 1.3f)
+    @Test fun cyklSpozniony() = cykl("cykl-spozniony", day = LocalDate.of(2030, 4, 9))
+    @Test fun cyklNieregularny() = cykl("cykl-nieregularny", db = cycleDb(LocalDate.of(2030, 3, 1), listOf(24, 38, 27, 45, 22, 33, 51, 29), lh = false))
+    @Test fun cyklPusty() = cykl("cykl-pusty", db = null, h = 760)
+    @Test fun cyklKalendarz() = cykl("cykl-kalendarz", 1)
+    @Test fun cyklKalendarzCiemny() = cykl("cykl-kalendarz-ciemny", 1, mode = ThemeMode.Dark)
+    @Test fun cyklKalendarzWaski() = cykl("cykl-kalendarz-waski", 1, w = 320, h = 1100, fontScale = 1.3f)
+    @Test fun cyklDzien() = cykl("cykl-dzien", 1, "dzien:2030-03-12", h = 1000)
+    @Test fun cyklDzienCiemny() = cykl("cykl-dzien-ciemny", 1, "dzien:2030-03-01", ThemeMode.Dark, h = 1000)
+    @Test fun cyklWykresy() { for (k in 0..2) cykl("cykl-wykresy-${k + 1}", 2, h = 1000, scroll = k * 1300) }
+    @Test fun cyklWykresyCiemny() { for (k in 0..1) cykl("cykl-wykresy-ciemny-${k + 1}", 2, mode = ThemeMode.Dark, h = 1000, scroll = k * 1300) }
+    @Test fun cyklWykresyWaski() = cykl("cykl-wykresy-waski", 2, w = 320, h = 3200, fontScale = 1.3f)
+    @Test fun cyklDane() = cykl("cykl-dane", 3, h = 900)
+    @Test fun cyklDaneCiemny() = cykl("cykl-dane-ciemny", 3, mode = ThemeMode.Dark, h = 900)
+    @Test fun cyklTryb() = cykl("cykl-tryb", 3, "tryb", h = 760)
+    @Test fun cyklWiek() = cykl("cykl-wiek", 3, "wiek", h = 760)
+    @Test fun cyklRaport() = cykl("cykl-raport", 3, "raport", h = 900)
+    @Test fun cyklKopia() = cykl("cykl-kopia", 3, "kopia", h = 760)
+    @Test fun cyklPoziomo() = cykl("cykl-poziomo", w = 915, h = 412)
+    @Test fun cyklKalendarzPoziomo() = cykl("cykl-kalendarz-poziomo", 1, w = 915, h = 412)
+    @Test fun cyklWykresyPoziomo() = cykl("cykl-wykresy-poziomo", 2, w = 915, h = 412)
+
+    /** Cała aplikacja z pięcioma zakładkami i dwiema osobami: szerokość i czcionka jak na telefonie ze zgłoszenia (napis „Ciśnienie” w zaznaczeniu, przyciski nagłówka). */
+    private fun five(mode: ThemeMode = ThemeMode.Light, dayOfCycle: Long = 12): AppState = bpState.copy(
+        patient = "Jan Testowy", cykl = pl.asystent.leki.core.CyklData(cycleDb(LocalDate.now().minusDays(dayOfCycle - 1)).encode()), settings = bpState.settings.copy(cyklOn = true, theme = mode),
+    )
+    @Test fun szkieletPiecZakladek() = shell("szkielet-piec-zakladek", 360, 760, 1.15f, five(ThemeMode.Dark), tab = 1)
+    @Test fun szkieletCykl() = shell("szkielet-cykl", 393, 852, st = five(), tab = 5)
+    @Test fun szkieletCyklCiemny() = shell("szkielet-cykl-ciemny", 360, 760, 1.15f, five(ThemeMode.Dark), tab = 5)
+    @Test fun szkieletCyklPoziomo() = shell("szkielet-cykl-poziomo", 915, 412, st = five(), tab = 5)
+}

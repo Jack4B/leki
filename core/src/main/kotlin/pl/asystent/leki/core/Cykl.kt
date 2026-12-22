@@ -8,44 +8,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
 /**
- * Dane modułu „Cykl” (dziennik cyklu). Sam moduł to osobna strona HTML (`cykl/`), która zapisuje bazę jako tekst JSON
- * pod kluczami `luna_db_v6` (baza) i `luna_db_v6_prev` (poprzednia wersja przed „Zastąp wszystko” i „Usuń dane”).
- * Aplikacja trzyma te dwa teksty bez zmian, żeby nie powielać logiki modułu, ale sprawdza, że są poprawną bazą.
+ * Dziennik cyklu osoby: baza jako tekst JSON i jej poprzednia wersja (sprzed „Zastąp wszystko” i „Usuń dziennik”). Format jest ten sam co w dawnym
+ * module (klucze `luna_db_v6` i `luna_db_v6_prev`), więc pliki i kopie z wcześniejszych wersji wczytują się bez zmian. Treść czyta [CyDb].
  */
 data class CyklData(val db: String = "", val prev: String = "") {
     val isEmpty: Boolean get() = db.isEmpty() && prev.isEmpty()
-
-    /** Wartość pod kluczem modułu albo null, gdy jej nie ma (klucz motywu obsługuje aplikacja, nie dane). */
-    fun get(key: String): String? = when (key) {
-        Cykl.KEY_DB -> db.ifEmpty { null }
-        Cykl.KEY_PREV -> prev.ifEmpty { null }
-        else -> null
-    }
-
-    /** Zapis wartości; null, gdy klucz jest obcy albo wartość nie jest poprawną bazą (wtedy nic się nie zmienia). */
-    fun put(key: String, value: String): CyklData? {
-        if (value.length > Cykl.MAX_CHARS || !Cykl.isDb(value)) return null
-        return when (key) {
-            Cykl.KEY_DB -> copy(db = value)
-            Cykl.KEY_PREV -> copy(prev = value)
-            else -> null
-        }
-    }
-
-    fun remove(key: String): CyklData? = when (key) {
-        Cykl.KEY_DB -> copy(db = "")
-        Cykl.KEY_PREV -> copy(prev = "")
-        else -> null
-    }
 }
 
 /** Skrót zawartości bazy do pokazania w Ustawieniach (bez treści wpisów). */
 data class CyklSummary(val entries: Int, val periods: Int, val first: String?, val last: String?)
 
 object Cykl {
-    const val KEY_DB = "luna_db_v6"
-    const val KEY_PREV = "luna_db_v6_prev"
-    const val KEY_THEME = "cykl_theme"
     /** Górna granica rozmiaru jednej bazy (znaków). Kilka lat wpisów to setki KB, więc to margines, nie ograniczenie. */
     const val MAX_CHARS = 4_000_000
 
@@ -112,33 +85,15 @@ object Cykl {
     }
 
     /**
-     * Polityka treści strony modułu: żadnych zasobów spoza strony, tylko jej własny skrypt i style (plus blob/data do zapisu pliku:
-     * `connect-src`, bo most w `host.js` pobiera `blob:` przez fetch). Ten sam napis jest w `cykl/src/index.html` (pilnuje tego test w `cykl/test`).
+     * Zmiana dziennika [c] przez [f]; null, gdy wynik przekroczyłby [MAX_CHARS]. Tekst, którego nie da się odczytać, nie jest nadpisywany bez śladu:
+     * zostaje jako poprzednia wersja.
      */
-    const val CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src blob: data:"
-
-    /**
-     * Składa stronę modułu: polityka treści i most z aplikacją na początku `<head>`, nakładka wyglądu na jego końcu.
-     * Kod modułu zostaje bez zmian. Złożenie nie używa `replace` z wzorcem, bo skrypt może zawierać `$`.
-     */
-    fun page(html: String, css: String, js: String): String {
-        val head = html.indexOf("<head>")
-        val end = html.indexOf("</head>")
-        require(head >= 0 && end > head) { "To nie jest strona modułu Cykl." }
-        val afterHead = head + "<head>".length
-        return html.substring(0, afterHead) +
-            "\n<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">\n<script>\n" + js + "\n</script>" +
-            html.substring(afterHead, end) +
-            "<style>\n" + css + "\n</style>\n" + html.substring(end)
+    fun edit(c: CyklData, f: (CyDb) -> CyDb): CyklData? {
+        val next = f(CyDb.parse(c.db)).encode()
+        return if (next.length > MAX_CHARS) null else CyklData(next, if (c.db.isNotEmpty() && !isDb(c.db)) c.db else c.prev)
     }
 
-    /** Nazwa pliku z modułu zamieniona na bezpieczną (litery, cyfry, kropka, myślnik, podkreślenie), z sensownym zapasem. */
-    fun fileName(raw: String, fallback: String = "cykl.json"): String {
-        val cleaned = raw.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._-]"), "_").trim('.', '_').take(80)
-        return cleaned.ifEmpty { fallback }
-    }
-
-    // ---------- Import z pliku po stronie aplikacji (niezależny od okna WebView) ----------
+    // ---------- wczytanie z pliku ----------
 
     /** Wynik wczytania pliku: baza w postaci znormalizowanej oraz liczba pominiętych wpisów (zła data albo brak typu). */
     class Incoming(val db: String, val entries: Int, val skipped: Int)

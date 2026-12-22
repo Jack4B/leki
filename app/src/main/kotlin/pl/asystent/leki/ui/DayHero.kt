@@ -99,9 +99,9 @@ fun DayHero(arc: DayArc, sel: LocalDate, today: LocalDate, night: Boolean, onSel
                     }
                     HeroIcon(Ph.CaretLeft, "Poprzedni dzień") { onSelect(sel.minusDays(1)) }
                     HeroIcon(Ph.CaretRight, "Następny dzień") { onSelect(sel.plusDays(1)) }
-                    DatePickerButton(sel, onSelect) { open -> HeroIcon(Ph.CalendarBlank, "Wybierz datę", open) }
+                    DatePickerButton(sel, onSelect) { open -> HeroIcon(Ph.CalendarBlank, "Wybierz datę", onClick = open) }
                     // na wąskim ekranie data jest ważniejsza; „Dodaj lek” jest też pod osią czasu
-                    if (!tight) HeroIcon(Ph.Plus, "Dodaj lek", onAdd)
+                    if (!tight) HeroIcon(Ph.Plus, "Dodaj lek", onClick = onAdd)
                 }
                 ArcPicture(arc, night)
             }
@@ -126,9 +126,9 @@ fun DayHero(arc: DayArc, sel: LocalDate, today: LocalDate, night: Boolean, onSel
 }
 
 @Composable
-internal fun HeroIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+internal fun HeroIcon(icon: ImageVector, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape)
+        modifier.size(44.dp).clip(CircleShape).background(pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(20.dp), tint = pal.heroInk) }

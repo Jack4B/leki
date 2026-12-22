@@ -453,7 +453,7 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
 
 /** Dymek wyśrodkowany nad celownikiem ([at] = ułamek szerokości pola), dosunięty do krawędzi wykresu. */
 @Composable
-private fun TipBubble(t: ChartTip, at: Float, padL: Dp, padR: Dp, haze: HazeState) {
+internal fun TipBubble(t: ChartTip, at: Float, padL: Dp, padR: Dp, haze: HazeState) {
     Column(
         Modifier.clearAndSetSemantics { }.padding(top = 4.dp).layout { m, c ->
             val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = min(c.maxWidth, 280.dp.roundToPx())))
@@ -479,28 +479,32 @@ private fun markerTip(l: List<ZMarker>, xLabel: (Double) -> String): ChartTip {
 
 /** [GlassRanges] na gładkim kobaltowym tle pełnego ekranu, gdzie nie ma czego rozmywać poza kolorem tła. */
 @Composable
-private fun RangesOnHero(r: ChartRanges, modifier: Modifier) {
+internal fun RangesOnHero(r: ChartRanges, modifier: Modifier, role: Role = Role.RadioButton) {
     val haze = rememberHazeState()
     Box(modifier) {
         Box(Modifier.matchParentSize().hazeSource(haze).background(pal.hero))
-        GlassRanges(r, haze)
+        GlassRanges(r, haze, role = role)
     }
 }
 
 /** Szklany przełącznik zakresu; zaznaczenie przesuwa się między segmentami. */
 @Composable
-fun GlassRanges(r: ChartRanges, haze: HazeState?, modifier: Modifier = Modifier) {
+fun GlassRanges(r: ChartRanges, haze: HazeState?, modifier: Modifier = Modifier, role: Role = Role.RadioButton) {
     val gap = 5.dp
     BoxWithConstraints(modifier.fillMaxWidth().heightIn(min = 52.dp).glass(haze, GlassPill, pal.glass.copy(alpha = pal.glass.alpha + 0.08f)).padding(gap)) {
         val seg = maxWidth / r.labels.size
+        // jedna wielkość dla wszystkich napisów: tyle, żeby zmieścił się najdłuższy
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer(); val style = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+        val widest = r.labels.maxOf { measurer.measure(it, style.inter(), maxLines = 1, softWrap = false).size.width }
+        val size = (14.5f * (with(androidx.compose.ui.platform.LocalDensity.current) { (seg - 12.dp).toPx() } / widest)).coerceIn(9f, 14.5f)
         val x by animateDpAsState(seg * r.selected.coerceAtLeast(0), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "zakres")
         if (r.selected >= 0) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.width(seg).height(42.dp).clip(GlassPill).background(pal.accent))
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             r.labels.forEachIndexed { i, t ->
                 // kolor napisu zależy od położenia zaznaczenia w ruchu, żeby napis był cały czas czytelny
                 val on = abs((x - seg * i).value) < seg.value / 2
-                Box(Modifier.width(seg).height(42.dp).clip(GlassPill).selectable(selected = i == r.selected, role = Role.RadioButton, onClick = { r.onSelect(i) }).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                    FitText(t, TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) pal.accentInk else pal.ink), textAlign = TextAlign.Center, minSp = 9f, wrap = false)
+                Box(Modifier.width(seg).height(42.dp).clip(GlassPill).selectable(selected = i == r.selected, role = role, onClick = { r.onSelect(i) }).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    FitText(t, style.copy(fontSize = size.sp, color = if (on) pal.accentInk else pal.ink), textAlign = TextAlign.Center, minSp = 9f, wrap = false)
                 }
             }
         }
@@ -588,7 +592,7 @@ fun ChartFullBody(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: (Bool
     Surface(Modifier.fillMaxSize().pointerInput(Unit) {}, color = pal.hero) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroIcon(Ph.X, "Zamknij pełny ekran", onClose)
+                HeroIcon(Ph.X, "Zamknij pełny ekran", onClick = onClose)
                 Column(Modifier.weight(1f)) {
                     Text(spec.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.heroInk))
                     val sub = listOf(spec.sentence, spec.note).filter { it.isNotEmpty() }.joinToString(". ")
@@ -653,7 +657,7 @@ private fun DrawScope.ring(o: Offset, c: Color, hole: Color) {
  * Gładka krzywa przez punkty (monotoniczna, [ChartMath.monotoneSlopes]): przechodzi przez każdą wartość i nie tworzy górek ani dołków,
  * których nie ma w danych. [reverse] rysuje od końca, [start] zaczyna nową ścieżkę (inaczej dołącza linią do bieżącej).
  */
-private fun Path.smooth(xs: FloatArray, ys: FloatArray, reverse: Boolean, start: Boolean) {
+internal fun Path.smooth(xs: FloatArray, ys: FloatArray, reverse: Boolean, start: Boolean) {
     val n = xs.size
     if (n == 0) return
     val m = ChartMath.monotoneSlopes(DoubleArray(n) { xs[it].toDouble() }, DoubleArray(n) { ys[it].toDouble() })
@@ -674,10 +678,10 @@ fun DrawScope.drawDiamond(x: Float, y: Float, r: Float, c: Color) {
 
 private fun fmtNum(v: Double): String = if (abs(v - Math.round(v)) < 1e-6) Math.round(v).toString() else "%.1f".format(v).replace('.', ',')
 
-private fun textWidth(t: String, size: Float, bold: Boolean = false): Float =
+internal fun textWidth(t: String, size: Float, bold: Boolean = false): Float =
     Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; ChartFont.apply(this, bold) }.measureText(t)
 
-private fun DrawScope.drawLabel(t: String, x: Float, y: Float, size: Float, color: Color, align: Paint.Align, bold: Boolean = false) {
+internal fun DrawScope.drawLabel(t: String, x: Float, y: Float, size: Float, color: Color, align: Paint.Align, bold: Boolean = false) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = color.toArgb(); p.textSize = size; p.textAlign = align
     ChartFont.apply(p, bold)

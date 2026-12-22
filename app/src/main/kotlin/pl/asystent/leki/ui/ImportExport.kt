@@ -67,7 +67,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
     fun handle(text: String) {
         // plik z dziennikiem cyklu (z modułu albo z innej aplikacji do cyklu) wczytuje się w module, bo tam jest łączenie z istniejącymi wpisami
         if (Cykl.looksLikeDb(text)) {
-            toast(if (s.settings.cyklOn) "To plik z dziennikiem cyklu. Wczytaj go w module Cykl: Dane → Import." else "To plik z dziennikiem cyklu. Włącz moduł w Ustawienia → Moduł Cykl i wczytaj go tam.")
+            toast(if (s.settings.cyklOn) "To plik z dziennikiem cyklu. Wczytaj go w module Cykl: Dane → Kopia i wczytywanie." else "To plik z dziennikiem cyklu. Włącz moduł w Ustawienia → Moduł Cykl i wczytaj go tam.")
             return
         }
         try {

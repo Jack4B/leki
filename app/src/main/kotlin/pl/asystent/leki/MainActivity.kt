@@ -278,18 +278,15 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     }
                 }
             }
-            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. Moduł Cykl to WebView, a rysowany przez
-            // warstwę rozmycia gubił fragmenty strony w kolejnych klatkach (migotanie, znikające menu), więc tam nie ma ani źródła, ani rozmycia
-            val hazeState = rememberHazeState()
-            val webTab = tab == TAB_CYKL
-            val glass = if (webTab) null else hazeState
+            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów
+            val glass = rememberHazeState()
             val inset = WindowInsets.safeDrawing.asPaddingValues()
             val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            // Leki i Ciśnienie zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
-            val heroTab = tab == 0 || tab == 1
+            // Leki, Ciśnienie i Cykl zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
+            val heroTab = tab == 0 || tab == 1 || tab == TAB_CYKL
             val onHero = !isLocked && when (overlays.cover) { null -> heroTab; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
             // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
             val screenHaze = rememberHazeState()
@@ -301,14 +298,14 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen && !webTab) Modifier.hazeSource(screenHaze) else Modifier)) {
+            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen) Modifier.hazeSource(screenHaze) else Modifier)) {
             Scaffold(
                 containerColor = pal.bg,
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End),
                 snackbarHost = {
                     SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = barPad)) { data ->
-                        Snackbar(data, Modifier.glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f)), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = snackAction(), shape = GlassPill)
+                        Snackbar(data, Modifier.padding(horizontal = 16.dp).glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f)), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = snackAction(), shape = GlassPill)
                     }
                 },
                 topBar = {
@@ -319,7 +316,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                         Row(
                             // niski ekran (telefon obrócony): jedna linia tytułu bez nazwy aplikacji
                             Modifier.fillMaxWidth().heightIn(min = if (shortScreen) 48.dp else 62.dp).padding(start = 18.dp, end = 10.dp, top = if (shortScreen) 0.dp else 4.dp, bottom = if (shortScreen) 0.dp else 4.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
                                 if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (heroTab) pal.heroInk2 else pal.ink3))
@@ -327,14 +324,14 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (heroTab) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
-                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 150.dp))
-                            IconAction(Ph.Notebook, "Zasady i notatki", { rules = true })
+                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.widthIn(max = if (tightWidth) 96.dp else 144.dp), hero = heroTab)
+                            IconAction(Ph.Notebook, "Zasady i notatki", { rules = true }, hero = heroTab)
                             Box {
-                                IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4)
+                                IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4, hero = heroTab)
                                 if (hasSettingsNotice && tab != 4) {
                                     Box(
-                                        Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(8.dp)
-                                            .background(pal.warn, androidx.compose.foundation.shape.CircleShape),
+                                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).size(10.dp).background(if (heroTab) pal.hero else pal.bg, androidx.compose.foundation.shape.CircleShape).padding(1.dp)
+                                            .background(if (heroTab) pal.heroWarn else pal.warn, androidx.compose.foundation.shape.CircleShape),
                                     )
                                 }
                             }
@@ -348,9 +345,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 Box(
                     Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
                         // ekrany z kobaltowym polem same prowadzą je pod paskiem bocznym
-                        .padding(start = if (heroTab) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
+                        .padding(start = if (heroTab) 0.dp else railPad).fillMaxSize(),
                 ) {
-                    Box(if (glass != null) Modifier.fillMaxSize().hazeSource(glass) else Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().hazeSource(glass)) {
                     val nav = Nav(
                         goSettings = { setTab(4) },
                         newMed = { setTab(4); newMed = true },
@@ -358,6 +355,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                         showEvents = { setTab(4); showEvents = true },
                         editMed = { id -> setTab(4); editMedId = id },
                     )
+                    val openCyklReport = { store.update { it.copy(settings = it.settings.copy(rp = it.settings.rp.copy(cykl = true))) }; setTab(3) }
                     // stan każdej zakładki (wybrany dzień, zakres, widok, przewinięcie) przeżywa przełączanie zakładek, a nie tylko obrót ekranu
                     // po zmianie osoby ekrany startują od nowa (formularze i wersje robocze nie mogą przenieść danych jednej osoby do drugiej)
                     androidx.compose.runtime.key(activeId) { saveable.SaveableStateProvider("$activeId:$tab") {
@@ -366,21 +364,21 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             1 -> BpScreen(s, store, openFormRequest = bpQuickOpen, onFormRequestHandled = { bpQuickOpen = false })
                             2 -> LabsScreen(s, store, onImport = importer)
                             3 -> ReportScreen(s, store)
-                            TAB_CYKL -> CyklScreen(store)
+                            TAB_CYKL -> CyklScreen(store, onOpenReport = openCyklReport)
                             else -> SettingsScreen(
                                 s, store, importer, newMed, onNewMedHandled = { newMed = false },
                                 showMedsRequest = showMeds, onShowMedsHandled = { showMeds = false },
                                 showEventsRequest = showEvents, onShowEventsHandled = { showEvents = false },
                                 onOpenCykl = { setTab(TAB_CYKL) },
                                 showPeopleRequest = showPeople, onShowPeopleHandled = { showPeople = false },
-                                onOpenCyklReport = { store.update { it.copy(settings = it.settings.copy(rp = it.settings.rp.copy(cykl = true))) }; setTab(3) },
+                                onOpenCyklReport = openCyklReport,
                                 editMedRequest = editMedId, onEditMedHandled = { editMedId = null },
                             )
                         }
                     } }
                     }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = barPad))
                 }
                 }
             }
@@ -393,10 +391,10 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)
-            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides if (webTab) null else screenHaze) { OverlayLayer(overlays) }
+            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
-                Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
+                Snackbar(data, Modifier.padding(horizontal = 16.dp), containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
             }
             }
             // ekran blokady jest ostatni, więc zasłania wszystko, także edytory i komunikaty

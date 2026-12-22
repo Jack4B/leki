@@ -74,9 +74,9 @@ Proponuję **zostać przy własnym `ZoomChart`** (gesty, poziomy szczegółowoś
 
 Alternatywa: biblioteka **Vico** (Apache-2.0, natywna dla Compose, bez sieci). Mniej własnego kodu rysowania, ale trzeba by od nowa zrobić przybliżanie, poziomy i znaczniki leków, a rozmiar APK wzrośnie o kilkaset KB. Warto tylko, gdyby doszło dużo nowych typów wykresów.
 
-## Etap 3b: sekcja Cykl (prośba właściciela z grudnia 2026)
+## Etap 3b: sekcja Cykl (zrobiony w 0.34, wariant B „Fala”)
 
-**Najpierw makiety** całej sekcji (Dziś, Kalendarz, Prognoza i wykresy, Dane, Szczegóły dnia), jasne i ciemne. Do decyzji przy makietach: przepisanie widoków z WebView na natywny Compose (spójny wygląd i szkło, brak problemów z rysowaniem WebView; logika prognoz przeniesiona do `core` z testami porównującymi wyniki z obecnym modułem TypeScript). Bez zmian zostają klucze i format danych modułu, progi FIGO i STRAW+10, okno płodne i zastrzeżenia.
+Osadzona strona WWW zastąpiona ekranami Compose: szklane menu na górze, krzywa szansy poczęcia z celownikiem, kalendarz z ciągłymi pasami, zapis dnia na szklanym arkuszu, wykresy i dane. Logika prognoz jest w `core`, z testem porównującym wyniki z dawnym modułem TypeScript. Bez zmian zostały format danych, progi FIGO i STRAW+10, okno płodne i zastrzeżenia.
 
 ## Etap 4: widżety (Glance)
 
