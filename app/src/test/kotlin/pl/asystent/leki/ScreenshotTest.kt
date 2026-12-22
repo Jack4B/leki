@@ -60,6 +60,7 @@ import pl.asystent.leki.ui.pal
 import java.io.File
 import pl.asystent.leki.core.markSlot
 import pl.asystent.leki.core.scheduleFor
+import dev.chrisbanes.haze.hazeSource
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -171,6 +172,37 @@ class ScreenshotTest {
         store.replace(st)
         paparazzi.snapshot(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store, requestedTab = tab) } }
     }
+    /** Warstwa nad ekranem Leki (arkusz, edytor) otwarta w części [open] (1: po animacji wejścia). */
+    private fun layer(name: String, mode: ThemeMode = ThemeMode.Light, wDp: Int = 393, hDp: Int = 760, fontScale: Float = 1f, open: Float = 1f, content: @Composable () -> Unit) {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
+        paparazzi.snapshot(name) {
+            val host = remember { pl.asystent.leki.ui.OverlayHost() }
+            val haze = dev.chrisbanes.haze.rememberHazeState()
+            CompositionLocalProvider(
+                LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner, pl.asystent.leki.ui.LocalOverlayHost provides host, pl.asystent.leki.ui.LocalScreenHaze provides haze,
+                pl.asystent.leki.ui.LocalStillOpen provides open,
+            ) {
+                LekiTheme(mode) {
+                    Box(Modifier.fillMaxSize().background(pal.bg)) {
+                        Box(Modifier.fillMaxSize().hazeSource(haze)) { MedsScreen(dayState, store, nav, onGoData = {}, listState = remember { LazyListState(0, 0) }) }
+                        content()
+                        pl.asystent.leki.ui.OverlayLayer(host)
+                    }
+                }
+            }
+        }
+    }
+    private val stocked = LocalDate.now().let { d -> state.copy(meds = state.meds.mapIndexed { i, m -> if (i == 0) m.copy(stock = 12.0, stockDate = d, expires = d.plusMonths(14), rxUntil = d.plusDays(18)) else m }) }
+    @Composable private fun skip() = pl.asystent.leki.ui.SkipDialog(state.scheduleFor(LocalDate.now()).first(), LocalDate.now(), null, { _, _ -> }, {}, {}, {})
+    @Composable private fun editor(origin: androidx.compose.ui.geometry.Rect? = null, id: String? = stocked.meds.first().id) = pl.asystent.leki.ui.MedEditor(stocked, store, id, null, {}, {}, origin = origin)
+    @Test fun arkuszPominiecia() = layer("arkusz-pominiecia") { skip() }
+    @Test fun arkuszPominieciaCiemny() = layer("arkusz-pominiecia-ciemny", ThemeMode.Dark) { skip() }
+    @Test fun arkuszPominieciaWaski() = layer("arkusz-pominiecia-waski", wDp = 320, hDp = 640, fontScale = 1.3f) { skip() }
+    @Test fun edytorLeku() = layer("edytor-leku") { editor() }
+    @Test fun edytorLekuCiemny() = layer("edytor-leku-ciemny", ThemeMode.Dark) { editor() }
+    @Test fun edytorLekuWaski() = layer("edytor-leku-waski", wDp = 320, hDp = 640, fontScale = 1.3f) { editor() }
+    @Test fun edytorNowegoLeku() = layer("edytor-nowego-leku") { editor(id = null) }
+    @Test fun edytorPrzejscie() = layer("edytor-przejscie", open = 0.45f) { editor(androidx.compose.ui.geometry.Rect(24f, 500f, 565f, 640f)) }
     @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
     @Test fun szkieletRaport() = shell("szkielet-raport", 393, 760, tab = 3)
     @Test fun szkieletCiemny() = shell("szkielet-ciemny", 393, 760, st = dayState.copy(settings = dayState.settings.copy(theme = ThemeMode.Dark)))

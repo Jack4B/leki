@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -334,7 +333,7 @@ fun EcgZoomView(e: Ecg, r: EcgResult, startEvent: Int? = null) {
             fun x(t: Double) = ((t - t0) * secPx).toFloat()
             val plotH = h - 18f * k
             val base = h * 0.6f; val mvPx = h / 4.6f
-            val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k }
+            val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k; ChartFont.apply(this) }
             // siatka
             var i = Math.floor(t0 / 0.04).toInt()
             while (i * 0.04 <= t1) {
@@ -600,7 +599,7 @@ fun EcgTrendChart(points: List<EcgTrendPoint>, modifier: Modifier = Modifier, to
             Row(Modifier.fillMaxWidth().semantics { contentDescription = "Wykres tętna z zapisów EKG, przewijany w poziomie: " + EcgTrend.summary(shown) }) {
                 Canvas(Modifier.width(axisW.dp).height(chartH.dp)) {
                     val k = density
-                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k; textAlign = android.graphics.Paint.Align.RIGHT }
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k; ChartFont.apply(this); textAlign = android.graphics.Paint.Align.RIGHT }
                     var g = lo
                     while (g <= hi) {
                         val y = (8f + ((hi - g) / (hi - lo)).toFloat() * (chartH - 8f - 24f)) * k
@@ -613,7 +612,7 @@ fun EcgTrendChart(points: List<EcgTrendPoint>, modifier: Modifier = Modifier, to
                         val k = density
                         fun x(p: EcgTrendPoint) = (padL + ((t(p) - t0) / span).toFloat() * (width - padL - padR)) * k
                         fun y(v: Double) = (8f + ((hi - v) / (hi - lo)).toFloat() * (chartH - 8f - 24f)) * k
-                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k }
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink3.toArgb(); textSize = 10f * k; ChartFont.apply(this) }
                         var g = lo
                         while (g <= hi) { drawLine(grid, Offset(0f, y(g)), Offset(size.width, y(g)), strokeWidth = 1f); g += 10.0 }
                         // podpisy dat: krok dobrany do skali (co najmniej 56 dp między podpisami)

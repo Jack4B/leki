@@ -1,7 +1,6 @@
 package pl.asystent.leki.ui
 
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +45,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -624,11 +622,11 @@ private fun DrawScope.tooltip(lines: List<String>, tx: Float, y: Float, above: B
 private fun fmtNum(v: Double): String = if (abs(v - Math.round(v)) < 1e-6) Math.round(v).toString() else "%.1f".format(v).replace('.', ',')
 
 private fun textWidth(t: String, size: Float, bold: Boolean = false): Float =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }.measureText(t)
+    Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; ChartFont.apply(this, bold) }.measureText(t)
 
 private fun DrawScope.drawLabel(t: String, x: Float, y: Float, size: Float, color: Color, align: Paint.Align, bold: Boolean = false) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = color.toArgb(); p.textSize = size; p.textAlign = align
-    p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    ChartFont.apply(p, bold)
     drawContext.canvas.nativeCanvas.drawText(t, x, y, p)
 }

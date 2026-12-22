@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -113,8 +114,11 @@ fun LekiTheme(mode: ThemeMode, dynamic: Boolean = false, content: @Composable ()
         )
     }
     // bez stałego koloru: tekst bierze kolor z kontenera (LocalContentColor), dzięki czemu np. komunikat na jasnym pasku w ciemnym motywie jest czytelny
-    val base = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
+    ChartFont.load(ctx)
+    val large = Typography()
+    val base = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontFamily = Inter)
     val typography = Typography(
+        headlineLarge = large.headlineLarge.inter(), headlineMedium = large.headlineMedium.inter(), headlineSmall = large.headlineSmall.inter(), displayLarge = large.displayLarge.inter(),
         bodyLarge = base, bodyMedium = base.copy(fontSize = 15.sp, lineHeight = 21.sp), bodySmall = base.copy(fontSize = 13.sp, lineHeight = 18.sp),
         titleLarge = base.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold), titleMedium = base.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
         titleSmall = base.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),

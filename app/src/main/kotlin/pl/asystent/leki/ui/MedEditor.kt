@@ -1,5 +1,17 @@
 package pl.asystent.leki.ui
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -32,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.asystent.leki.core.stockForecast
+import pl.asystent.leki.core.stockLevel
+import pl.asystent.leki.core.StockLevel
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Defaults
@@ -60,7 +74,7 @@ import java.time.LocalDate
 /** Edytor leku: nowy, edycja istniejącego albo zamiana na inny lek ([replaces]). Zmiana dawkowania dodaje nową fazę od wybranego dnia, a historia zostaje. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onClose: () -> Unit, onReplace: (String) -> Unit, prefill: MedDraft? = null, photo: ScanPhoto? = null) {
+fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onClose: () -> Unit, onReplace: (String) -> Unit, prefill: MedDraft? = null, photo: ScanPhoto? = null, origin: Rect? = null) {
     val today = LocalDate.now()
     val toast = LocalToast.current
     val m = medId?.let { s.med(it) }
@@ -98,6 +112,10 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     var err by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    // edytor otwarty z karty leku zwija się z powrotem w kartę; dopiero po animacji znika naprawdę (onClose)
+    var leaving by remember { mutableStateOf(false) }
+    fun close() { if (origin != null) leaving = true else onClose() }
+
     fun put(t: Int, text: String) {
         when (t) {
             0 -> name = MedScan.asName(text, pre?.strength.orEmpty())
@@ -117,7 +135,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     fun save(endOverride: LocalDate? = null, useEnd: Boolean = false, message: String? = null) {
         when (val r = s.saveMed(edit(endOverride, useEnd))) {
             is MedSave.Error -> err = r.message
-            is MedSave.Ok -> { store.replace(r.state); toast(message ?: r.message); onClose() }
+            is MedSave.Ok -> { store.replace(r.state); toast(message ?: r.message); close() }
         }
     }
 
@@ -131,18 +149,12 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     }
     var customDowOpen by rememberSaveable { mutableStateOf(dowMode == 2) }
 
-    FullScreenDialog(
-        title, onClose,
-        footer = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ErrorText(err)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LekiButton("Anuluj", onClose, Modifier.weight(1f))
-                    LekiButton("Zapisz", { save() }, Modifier.weight(1.4f), primary = true, icon = Ph.Check)
-                }
-            }
-        },
-    ) {
+    val headline = if (m == null) "Nowy lek" else name.ifBlank { m.name }
+    val sub = if (m != null) s.phaseText(m, m.phaseAt(today) ?: m.phases.first()) + (if (m.note.isNotEmpty()) ", " + m.note else "") else "Nazwa, dawkowanie i zapas"
+    HeroEditor(if (m == null && oldMed == null) "Dodawanie leku" else title, headline, sub, ::close, origin, leaving, onClosed = onClose, error = err, footer = {
+        PillButton("Anuluj", ::close, Modifier.weight(0.8f), plain = true)
+        PillButton("Zapisz", { save() }, Modifier.weight(1.2f), primary = true)
+    }) {
         if (oldMed != null) BodyText("Po zapisaniu ${oldMed.name} zostanie zakończony w dniu przed datą początku nowego leku. Jego historia i raporty zostają.")
         if (pre != null) {
             Notice("Dane odczytane ze zdjęcia opakowania. Sprawdź nazwę, moc i liczbę sztuk, a potem ustaw dawkowanie według zaleceń lekarza.")
@@ -160,10 +172,11 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
             }
         }
 
-        // Krok 1: Podstawowe dane leku
+        // nowy lek zaczyna się od nazwy; przy edycji najczęściej zmienia się dawkowanie i zapas, więc nazwa jest na końcu
+        val basics: @Composable () -> Unit = {
         LekiCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("1. Lek i wskazówka", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                Text("Lek i wskazówka", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                 LekiField("Nazwa", name, { name = it; err = "" }, Modifier.onFocusChanged { if (it.hasFocus) target = 0 }, placeholder = "np. nazwa i moc z opakowania")
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LekiField("Substancja (opcjonalnie)", substance, { substance = it }, Modifier.weight(1.4f).onFocusChanged { if (it.hasFocus) target = 1 }, placeholder = "np. substancja")
@@ -173,12 +186,15 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
             }
         }
 
-        // Krok 2: Harmonogram i dawki (stałe pory albo lek doraźny „w razie potrzeby”)
+        }
+
+        // Harmonogram i dawki (stałe pory albo lek doraźny „w razie potrzeby”)
+        val schedule: @Composable () -> Unit = {
         LekiCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("2. Kiedy i ile bierzesz", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                SegRow(
-                    listOf("Stałe pory", "Doraźnie (w razie potrzeby)"),
+                Text("Kiedy i ile bierzesz", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                ChoiceRow(
+                    listOf("Stałe pory", "Doraźnie"),
                     if (prn) 1 else 0,
                     { prn = it == 1; err = "" },
                 )
@@ -192,16 +208,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                             Text("Domyślna dawka jednorazowa", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                             Hint("W ${unit.ifEmpty { "tabl." }}; przy zapisie można ją zmienić.")
                         }
-                        Row(
-                            Modifier.clip(CtlShape).background(pal.sunken).border(1.dp, pal.accent.copy(alpha = 0.5f), CtlShape),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StepBtn("−") { prnDose = maxOf(0.5, Math.round((prnDose - 0.5) * 2) / 2.0); err = "" }
-                            Box(Modifier.size(width = 54.dp, height = 46.dp), contentAlignment = Alignment.Center) {
-                                Text(num(prnDose), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.accent))
-                            }
-                            StepBtn("+") { prnDose = minOf(20.0, Math.round((prnDose + 0.5) * 2) / 2.0); err = "" }
-                        }
+                        Stepper("Dawka", num(prnDose), true, { prnDose = maxOf(0.5, Math.round((prnDose - 0.5) * 2) / 2.0); err = "" }, { prnDose = minOf(20.0, Math.round((prnDose + 0.5) * 2) / 2.0); err = "" })
                     }
                     Hint("Lek doraźny nie pojawia się w stałych porach dnia i nie liczy się jako pominięta dawka. Przyjęcia zapisujesz przyciskiem „Wzięto teraz” na ekranie Leki.")
                 } else {
@@ -232,16 +239,11 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                                 Text(sl.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                                 Text(sl.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
                             }
-                            Row(
-                                Modifier.clip(CtlShape).background(pal.sunken).border(1.dp, if (v > 0) pal.accent.copy(alpha = 0.5f) else pal.ctlLine, CtlShape),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                StepBtn("−") { val n = Math.round((v - 0.5) * 2) / 2.0; if (n > 0) doses[sl.id] = n else doses.remove(sl.id); err = "" }
-                                Box(Modifier.size(width = 54.dp, height = 46.dp), contentAlignment = Alignment.Center) {
-                                    Text(num(v), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (v > 0) pal.accent else pal.ink2))
-                                }
-                                StepBtn("+") { doses[sl.id] = minOf(20.0, Math.round((v + 0.5) * 2) / 2.0); err = "" }
-                            }
+                            Stepper(
+                                sl.name, num(v), v > 0,
+                                { val n = Math.round((v - 0.5) * 2) / 2.0; if (n > 0) doses[sl.id] = n else doses.remove(sl.id); err = "" },
+                                { doses[sl.id] = minOf(20.0, Math.round((v + 0.5) * 2) / 2.0); err = "" },
+                            )
                         }
                     }
                     Hint("Dawka w ${unit.ifEmpty { "tabl." }} na jedno przyjęcie. 0 oznacza, że w tej porze leku nie bierzesz.")
@@ -249,10 +251,25 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
             }
         }
 
-        // Krok 3: Zapas i zwijane opcje dodatkowe
+        }
+
+        // Zapas, terminy i zwijane opcje dodatkowe
+        val supply: @Composable () -> Unit = {
         LekiCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("3. Zapas i opcje dodatkowe", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                Text("Zapas i terminy", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                // zapisany stan z prognozą; pole poniżej go poprawia
+                m?.takeIf { it.end?.let { e -> e < today } != true }?.let { s.stockForecast(it, today) }?.let { f ->
+                    val low = stockLevel(f, s.settings.stockWarnDays) != StockLevel.Ok
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
+                        Text(buildAnnotatedString {
+                            withStyle(SpanStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM)) { append(num(f.left)) }
+                            withStyle(SpanStyle(fontSize = 14.sp, color = pal.ink2)) { append(" ${unit.ifEmpty { "tabl." }} zostało") }
+                        }, style = TextStyle(color = pal.ink))
+                        f.daysLeft?.let { d -> Text("około $d ${plN(d, "dzień", "dni", "dni")}", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (low) pal.warn else pal.ink2)) }
+                    }
+                    StockBar(f, s.settings.stockWarnDays)
+                }
                 Column {
                     LekiField("Ile zostało w opakowaniu, ${unit.ifEmpty { "tabl." }} (opcjonalnie)", stock, { stock = it }, keyboard = KeyboardType.Decimal, mono = true, placeholder = "np. 28")
                     Hint(if (prn) "Aplikacja odlicza zapisane przyjęcia i z przeciętnego zużycia z ostatnich tygodni szacuje, na ile dni starczy. Puste pole wyłącza śledzenie."
@@ -293,6 +310,9 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                 }
             }
         }
+
+        }
+        if (m == null) { basics(); schedule(); supply() } else { schedule(); supply(); basics() }
 
         if (m != null) {
             val cur = m.phaseAt(today)
@@ -346,9 +366,36 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     )
 }
 
+/** Dawka z okrągłymi przyciskami − i +; [label] trafia do opisu dla czytnika ekranu („Śniadanie: mniej”). */
 @Composable
-private fun StepBtn(text: String, onClick: () -> Unit) {
-    Box(Modifier.size(width = 48.dp, height = 46.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
+private fun Stepper(label: String, value: String, on: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StepBtn("−", "$label: mniej", on, onMinus)
+        Text(value, Modifier.widthIn(min = 48.dp), textAlign = TextAlign.Center, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = if (on) pal.accent else pal.ink2))
+        StepBtn("+", "$label: więcej", on, onPlus)
+    }
+}
+
+@Composable
+private fun StepBtn(text: String, description: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(if (on) pal.accentSoft else pal.sunken).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, Modifier.clearAndSetSemantics {}, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (on) pal.accent else pal.ink)) }
+}
+
+/** Wybór jednej z kilku opcji połączonymi przyciskami; wybrany jest w pełnym kolorze. */
+@Composable
+private fun ChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            val l = if (i == 0) 26.dp else 10.dp; val r = if (i == options.lastIndex) 26.dp else 10.dp
+            Box(
+                Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(topStart = l, bottomStart = l, topEnd = r, bottomEnd = r)).background(if (on) pal.accent else pal.accentSoft)
+                    .selectable(selected = on, role = Role.RadioButton) { onSelect(i) }.padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { FitText(o, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) pal.accentInk else pal.accent), textAlign = TextAlign.Center) }
+        }
     }
 }

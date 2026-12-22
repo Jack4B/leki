@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -176,7 +175,7 @@ fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, textA
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val avail = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val full = measurer.measure(text, style, maxLines = 1, softWrap = false).size.width
+        val full = measurer.measure(text, style.inter(), maxLines = 1, softWrap = false).size.width
         val floor = (minSp / style.fontSize.value).coerceAtMost(1f)
         val scale = if (full <= avail) 1f else (avail.toFloat() / full * 0.97f).coerceIn(floor, 1f)
         val fits = full * scale <= avail
@@ -213,7 +212,7 @@ fun LekiField(
             singleLine = singleLine, minLines = minLines, readOnly = readOnly,
             isError = error,
             trailingIcon = trailing,
-            textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFamily = if (mono && !singleLine) Mono else null, fontFeatureSettings = if (mono && singleLine) TNUM else null),
+            textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFamily = if (mono && !singleLine) Mono else Inter, fontFeatureSettings = if (mono && singleLine) TNUM else null),
             placeholder = if (placeholder.isNotEmpty()) { { Text(placeholder, style = TextStyle(fontSize = 15.sp, color = pal.ink3)) } } else null,
             shape = CtlShape,
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = imeAction),
@@ -251,7 +250,7 @@ fun IntField(label: String, value: Int, onValue: (Int) -> Unit, range: IntRange,
                 }
             },
             singleLine = true, shape = CtlShape,
-            textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFeatureSettings = TNUM),
+            textStyle = TextStyle(fontSize = 16.sp, color = pal.ink, fontFamily = Inter, fontFeatureSettings = TNUM),
             placeholder = if (placeholder.isNotEmpty()) { { Text(placeholder, style = TextStyle(fontSize = 15.sp, color = pal.ink3)) } } else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = pal.accent, unfocusedBorderColor = pal.ctlLine, focusedContainerColor = pal.surface, unfocusedContainerColor = pal.surface, cursorColor = pal.accent),
@@ -340,7 +339,7 @@ fun SegRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
                 contentAlignment = Alignment.Center,
             ) {
                 // pojedyncze słowo zmniejsza się zamiast łamać w środku („Wszystk-o”) na wąskim ekranie i przy dużej czcionce
-                FitText(o, TextStyle(fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) pal.accentInk else pal.ink2), textAlign = TextAlign.Center, wrap = ' ' in o)
+                FitText(o, TextStyle(fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) pal.accentInk else pal.ink2), textAlign = TextAlign.Center, minSp = 9f, wrap = ' ' in o)
             }
         }
     }
@@ -444,13 +443,20 @@ fun ConfirmDialog(title: String, text: String, confirmText: String, onConfirm: (
  * gestami) wychodziło poza ekran i chowało przyciski na dole; w głównym oknie marginesy pasków systemowych i klawiatury działają tak samo
  * jak na zwykłych ekranach.
  */
+/** Rodzaj warstwy: zwykły edytor, edytor z kobaltowym nagłówkiem (jasne ikony paska stanu) albo szklany arkusz (rozmywa ekran pod spodem). */
+enum class OverlayKind { Full, Hero, Sheet }
+
 class OverlayHost {
-    class Entry(val key: Any, val content: @Composable () -> Unit)
+    class Entry(val key: Any, val kind: OverlayKind, val content: @Composable () -> Unit)
     val entries = mutableStateListOf<Entry>()
 
-    fun put(key: Any, content: @Composable () -> Unit) {
+    /** Najwyższa warstwa zasłaniająca ekran w całości; null, gdy ekran pod spodem widać. */
+    val cover: OverlayKind? get() = entries.lastOrNull { it.kind != OverlayKind.Sheet }?.kind
+    val sheetOpen: Boolean get() = entries.any { it.kind == OverlayKind.Sheet }
+
+    fun put(key: Any, kind: OverlayKind = OverlayKind.Full, content: @Composable () -> Unit) {
         val i = entries.indexOfFirst { it.key == key }
-        if (i < 0) entries.add(Entry(key, content)) else entries[i] = Entry(key, content)
+        if (i < 0) entries.add(Entry(key, kind, content)) else entries[i] = Entry(key, kind, content)
     }
 
     fun remove(key: Any) { entries.removeAll { it.key == key } }

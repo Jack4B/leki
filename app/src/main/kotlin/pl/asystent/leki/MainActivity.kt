@@ -47,7 +47,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
+import pl.asystent.leki.ui.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +108,6 @@ import pl.asystent.leki.ui.OverlayHost
 import pl.asystent.leki.ui.LocalOverlayHost
 import pl.asystent.leki.ui.LockScreen
 import pl.asystent.leki.ui.MedsScreen
-import pl.asystent.leki.ui.Mono
 import pl.asystent.leki.ui.Nav
 import pl.asystent.leki.ui.Ph
 import pl.asystent.leki.ui.PhIcon
@@ -287,7 +286,9 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            val onHero = tab == 0 && overlays.entries.isEmpty() && !isLocked
+            val onHero = !isLocked && when (overlays.cover) { null -> tab == 0; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
+            // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
+            val screenHaze = rememberHazeState()
             SideEffect {
                 // kobaltowe pole łuku sięga pod pasek stanu, więc w jasnym motywie ikony systemu muszą być tam jasne
                 (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark && !onHero }
@@ -296,7 +297,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            Box(if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+            Box((if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()).then(if (overlays.sheetOpen) Modifier.hazeSource(screenHaze) else Modifier)) {
             Scaffold(
                 containerColor = pal.bg,
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
@@ -322,7 +323,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (tab == 0) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
-                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 136.dp))
+                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 150.dp))
                             IconAction(Ph.Notebook, "Zasady i notatki", { rules = true })
                             Box {
                                 IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4)
@@ -388,7 +389,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)
-            OverlayLayer(overlays)
+            CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
                 Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
@@ -439,7 +440,7 @@ private fun TimerBanner(timerEnd: Long, med: String, note: String, onHide: () ->
             Text("Po przyjęciu: $med", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
             Text(note.ifEmpty { "Odliczanie od przyjęcia dawki." }, style = TextStyle(fontSize = 13.sp, color = pal.ink2))
         }
-        Text("%02d:%02d".format(sec / 60, sec % 60), style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Mono, color = pal.warn))
+        Text("%02d:%02d".format(sec / 60, sec % 60), style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = pl.asystent.leki.ui.TNUM, color = pal.warn))
         TextButton(onClick = onHide) { Text("Ukryj", color = pal.ink2) }
     }
 }

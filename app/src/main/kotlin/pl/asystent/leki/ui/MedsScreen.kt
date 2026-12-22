@@ -36,7 +36,6 @@ import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -758,27 +757,21 @@ private fun TodoCard(items: List<TodoItem>, onAction: (TodoItem) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SkipDialog(x: Item, d: LocalDate, cur: Skipped?, onSave: (String, String) -> Unit, onClear: () -> Unit, onEditMed: () -> Unit, onDismiss: () -> Unit) {
+internal fun SkipDialog(x: Item, d: LocalDate, cur: Skipped?, onSave: (String, String) -> Unit, onClear: () -> Unit, onEditMed: () -> Unit, onDismiss: () -> Unit) {
     var reason by remember { mutableStateOf(cur?.reason.orEmpty()) }
     var note by remember { mutableStateOf(cur?.note.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pominięta dawka", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BodyText("${x.med.name}, ${num(x.dose)} ${x.med.unit}, ${x.slot.name}, ${plDate(d)}. Zapisane powody trafią do raportu dla lekarza.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SKIP_REASONS.forEach { r -> Pill(r, reason == r) { reason = if (reason == r) "" else r } }
-                }
-                LekiField("Notatka (opcjonalnie)", note, { note = it })
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    LinkButton("Edytuj lek i zapas ›", onEditMed)
-                    if (cur != null) LinkButton("Cofnij pominięcie", onClear, danger = true)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(reason, note) }) { Text("Zapisz", color = pal.accent, fontWeight = FontWeight.SemiBold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+    GlassSheet("Pominięta dawka", onDismiss, actions = { close ->
+        PillButton("Anuluj", { close(onDismiss) }, Modifier.weight(0.8f))
+        PillButton("Zapisz", { close { onSave(reason, note) } }, Modifier.weight(1.2f), primary = true)
+    }) { close ->
+        BodyText("${x.med.name}, ${num(x.dose)} ${x.med.unit}, ${x.slot.name}, ${plDate(d)}. Zapisane powody trafią do raportu dla lekarza.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SKIP_REASONS.forEach { r -> Pill(r, reason == r) { reason = if (reason == r) "" else r } }
+        }
+        LekiField("Notatka (opcjonalnie)", note, { note = it })
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            LinkButton("Edytuj lek i zapas ›", onEditMed)
+            if (cur != null) LinkButton("Cofnij pominięcie", { close(onClear) }, danger = true)
+        }
+    }
 }

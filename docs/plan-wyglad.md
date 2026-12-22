@@ -47,7 +47,7 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 
 **Etap 2b-1 (zrobione, 0.31):** wariant A „Łuk dnia” wybrany z makiet: łuk, oś czasu, szkło na nawigacji, pigułce i komunikatach (Haze 2.3.0).
 
-**Etap 2b-2 (makiety zaakceptowane, wersja 0.32):** szklany arkusz pominięcia, przejście karta leku → edytor, czcionka Inter.
+**Etap 2b-2 (zrobione, 0.32):** szklany arkusz pominięcia, edytor leku z nagłówkiem i przejściem z karty, czcionka Inter.
 
 **Pierwotny zakres etapu 2b:** oś dnia, szkło na pasku nawigacji, nagłówku i arkuszach, przejście karta leku → edytor, grupy przycisków, czcionka w APK. Czcionka wymaga najpierw wspólnego komponentu tekstu: prawie 300 miejsc tworzy własny `TextStyle` bez rodziny czcionki, a domyślnej czcionki w Compose nie da się podmienić globalnie.
 

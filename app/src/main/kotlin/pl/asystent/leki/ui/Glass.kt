@@ -1,6 +1,8 @@
 package pl.asystent.leki.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,13 +50,16 @@ val LocalRailPadding = compositionLocalOf { 0.dp }
 
 val GlassPill = RoundedCornerShape(50)
 
+/** Zatrzymana klatka otwarcia arkusza lub edytora (0 zamknięty, 1 otwarty) dla podglądów i zrzutów ekranu; null: zwykła animacja. */
+val LocalStillOpen = compositionLocalOf<Float?> { null }
+
 /**
  * Szkło (etap 2b): rozmyta treść ze źródła [state] pod półprzezroczystym kolorem. Rozmycie działa od Androida 12; na starszych telefonach
  * (i bez [state]) tło jest prawie kryjące. Przezroczystość dobrana tak, żeby tekst na szkle miał kontrast WCAG AA także nad kobaltowym tłem.
  * Pod dawkami, wynikami i ostrzeżeniami szkła nie używamy.
  */
 @Composable
-fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass): Modifier {
+fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass, line: Color = pal.glassLine): Modifier {
     val solid = tint.copy(alpha = 0.96f)
     val base = pal.bg
     val style = HazeBlurStyle {
@@ -66,7 +71,7 @@ fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass): Mo
     }
     return clip(shape)
         .then(if (state != null) Modifier.hazeBlur(input = HazeInput.Sources(state), style = style) else Modifier.background(solid))
-        .border(1.dp, pal.glassLine, shape)
+        .border(1.dp, line, shape)
 }
 
 val BAR_HEIGHT = 66.dp
@@ -79,12 +84,12 @@ val RAIL_WIDTH = 78.dp
 private fun GlassTab(on: Boolean, onClick: () -> Unit, label: String, modifier: Modifier, icon: @Composable () -> Unit) {
     val fg = if (on) pal.accentInk else pal.ink2
     Column(
-        modifier.clip(RoundedCornerShape(28.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp, vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(28.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = 3.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         CompositionLocalProvider(LocalContentColor provides fg) { icon() }
         // „Ciśnienie” przy pięciu zakładkach i czcionce 130% zmniejsza się, zamiast urwać
-        FitText(label, TextStyle(fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center, minSp = 8f, wrap = false)
+        FitText(label, TextStyle(fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center, minSp = 7f, wrap = false)
     }
 }
 
@@ -101,4 +106,15 @@ fun GlassNav(state: HazeState?, tabs: List<Pair<Int, String>>, selected: Int, ra
         modifier.shadow(10.dp, shape).glass(state, shape).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = BAR_HEIGHT).padding(5.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) { tabs.forEach { (i, name) -> GlassTab(selected == i, { onSelect(i) }, name, Modifier.weight(1f).heightIn(min = BAR_HEIGHT - 10.dp)) { icon(i) } } }
+}
+
+/** Przycisk w kształcie pigułki na szklanych arkuszach i w stopce edytora; tło zawsze pełne poza [plain] (sam tekst na szkle). */
+@Composable
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, plain: Boolean = false) {
+    val fg = if (primary) pal.accentInk else pal.ink
+    Box(
+        modifier.heightIn(min = 52.dp).clip(GlassPill).background(if (primary) pal.accent else if (plain) Color.Transparent else pal.surface)
+            .then(if (primary || plain) Modifier else Modifier.border(1.dp, pal.ctlLine, GlassPill)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { FitText(text, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center, minSp = 12f, wrap = false) }
 }
