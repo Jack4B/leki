@@ -152,6 +152,24 @@ class ScreenshotTest {
     @Test fun badaniaOpisowePuste() = slices("badania-opisowe-puste", 1) { LabsScreen(AppState(), store, onImport = {}, listState = it, initialMode = 4) }
     @Test fun waskiBadaniaOpisowe() = narrow("waski-badania-opisowe") { LabsScreen(studyState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 4) }
 
+    /**
+     * Cała aplikacja z nawigacją (etap 1): pionowo pasek dolny, poziomo (915×412 dp, jak duży telefon obrócony) pasek boczny,
+     * a poziomo z czcionką 130% niski pasek dolny, bo zakładki z etykietami nie mieszczą się w wysokości paska bocznego.
+     */
+    private fun shell(name: String, wDp: Int, hDp: Int, fontScale: Float = 1f) {
+        paparazzi.unsafeUpdateConfig(
+            deviceConfig = DeviceConfig.PIXEL_5.copy(
+                screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
+                orientation = if (wDp > hDp) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
+            ),
+        )
+        store.replace(state)
+        paparazzi.snapshot(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store) } }
+    }
+    @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
+    @Test fun szkieletPoziomo() = shell("szkielet-poziomo", 915, 412)
+    @Test fun szkieletPoziomoDuzaCzcionka() = shell("szkielet-poziomo-duza-czcionka", 915, 412, 1.3f)
+
     /** Komunikat (snackbar) na jasnym pasku w ciemnym motywie: tekst ma być ciemny i czytelny (regresja: biała belka bez tekstu). */
     @Test fun komunikatCiemny() = shot("komunikat-ciemny", ThemeMode.Dark) {
         Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {

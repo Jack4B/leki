@@ -26,6 +26,8 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 
 ## Etap 1: szkielet i nawigacja
 
+**Zrobione w 0.29:** wszystkie cztery punkty poniżej. Nawigacja: pionowo niski pasek dolny Material 3 Expressive, poziomo (≥ 600 dp) pasek boczny, a gdy zakładki nie mieszczą się w wysokości (duża czcionka), niski pasek dolny z ikoną obok etykiety (biblioteka nie przewija paska bocznego). Gest Wstecz z podglądem w pełnoekranowych oknach (`FullScreenBody`); wykres na cały ekran ma na razie zwykły gest Wstecz.
+
 - **`material3-adaptive-navigation-suite`** (`NavigationSuiteScaffold`): jedna deklaracja zakładek, a biblioteka sama wybiera dolny pasek, pasek boczny (poziomo, tablet) albo szufladę. Zastępuje ręczną logikę z 0.25 (`rail` w `MainActivity`).
 - **Przewidywany gest Wstecz (predictive back)** w pełnoekranowych oknach (edycja leku, wykres na cały ekran): podgląd poprzedniego ekranu w trakcie gestu.
 - **`core-splashscreen`**: spójny ekran startowy z ikoną (zamiast białego mignięcia przy zimnym starcie).

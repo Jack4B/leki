@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -423,6 +424,11 @@ private fun GeneralSection(s: AppState, store: Store, setCfg: ((AppSettings) -> 
                 Text("Motyw", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
                 SegRow(listOf("Systemowy", "Jasny", "Ciemny"), ThemeMode.values().indexOf(c.theme), { i -> store.updateAll { it.copy(settings = it.settings.copy(theme = ThemeMode.values()[i])) } })
                 Hint("„Systemowy” dopasowuje jasny i ciemny motyw do ustawień telefonu.", Modifier.padding(top = 6.dp))
+                if (dynamicColorAvailable) {
+                    // wspólne dla wszystkich osób, tak jak motyw
+                    Box(Modifier.padding(top = 10.dp)) { ToggleChip("Kolory z tapety", c.dynamicColor) { store.updateAll { it.copy(settings = it.settings.copy(dynamicColor = !it.settings.dynamicColor)) } } }
+                    Hint("Akcent, tło i karty w kolorach dobranych przez telefon do tapety (Android 12 i nowsze). Kolory ostrzeżeń zostają te same, a raporty i wydruki zawsze mają paletę Kobalt.", Modifier.padding(top = 6.dp))
+                }
             }
             LekiField("Dopisek na raporcie", reportNote, { reportNote = it; setCfg { c2 -> c2.copy(reportNote = it) } }, singleLine = false, minLines = 3, placeholder = "np. rozpoznanie, cel kuracji")
             LekiField("Zasady i notatki (przycisk Zasady u góry)", rules, { rules = it; store.update { st -> st.copy(rules = it) } }, singleLine = false, minLines = 5)
