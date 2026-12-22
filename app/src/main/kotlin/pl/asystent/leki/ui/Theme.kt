@@ -3,6 +3,7 @@ package pl.asystent.leki.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -109,6 +110,7 @@ fun LekiTheme(mode: ThemeMode, dynamic: Boolean = false, content: @Composable ()
         labelSmall = base.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
     )
     CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.ink) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+        // ruch Material 3 Expressive: sprężyste przejścia przełączników, paska nawigacji i arkuszy
+        MaterialTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = typography, content = content)
     }
 }
