@@ -25,6 +25,11 @@
     <!-- Health Connect jako osobna aplikacja (Android 13 i starsze) -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- czy na telefonie jest Obtainium (przycisk aktualizacji w „O aplikacji”) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="obtainium" />
+        </intent>
     </queries>
 
     <!-- Ciśnieniomierz Bluetooth LE (lokalnie, bez sieci). Na Androidzie 12+ skan bez lokalizacji; na 8–11 system wymaga ACCESS_FINE_LOCATION. -->

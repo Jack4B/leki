@@ -18,6 +18,18 @@ import java.io.File
 
 /** Drobne operacje systemowe: schowek, udostępnianie plików i druk. */
 object Platform {
+    private fun viewIntent(uri: String) = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Czy jakaś aplikacja otworzy ten adres (dla schematów spoza http wymaga wpisu w `<queries>` manifestu). */
+    fun canOpen(ctx: Context, uri: String): Boolean = viewIntent(uri).resolveActivity(ctx.packageManager) != null
+
+    /** Otwiera adres w innej aplikacji (przeglądarka, Obtainium); false, gdy żadna go nie obsługuje. */
+    fun openUri(ctx: Context, uri: String): Boolean = try {
+        ctx.startActivity(viewIntent(uri)); true
+    } catch (e: android.content.ActivityNotFoundException) {
+        false
+    }
+
     /** Kopiuje tekst do schowka; false, gdy się nie udało (np. dane przekraczają limit schowka, około 1 MB). */
     fun copyText(ctx: Context, label: String, text: String): Boolean = try {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

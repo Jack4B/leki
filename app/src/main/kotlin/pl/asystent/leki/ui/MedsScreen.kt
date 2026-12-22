@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,7 +81,6 @@ import pl.asystent.leki.core.longDay
 import pl.asystent.leki.core.markAll
 import pl.asystent.leki.core.markSlot
 import pl.asystent.leki.core.minutes
-import pl.asystent.leki.core.needBackup
 import pl.asystent.leki.core.num
 import pl.asystent.leki.core.plDate
 import pl.asystent.leki.core.resetDay
@@ -85,14 +92,16 @@ import pl.asystent.leki.core.stepWater
 import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.core.skipDose
-import pl.asystent.leki.core.lowStock
-import pl.asystent.leki.core.expiryAlerts
-import pl.asystent.leki.core.expiryText
 import pl.asystent.leki.core.stockForecast
 import pl.asystent.leki.core.stockOverview
 import pl.asystent.leki.core.stockText
 import pl.asystent.leki.core.toggleDose
 import pl.asystent.leki.core.unmarkDoses
+import kotlinx.coroutines.launch
+import pl.asystent.leki.core.TodoItem
+import pl.asystent.leki.core.TodoKind
+import pl.asystent.leki.core.openDoses
+import pl.asystent.leki.core.todoItems
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -106,6 +115,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
     val today = now.toLocalDate()
     val toast = LocalToast.current
     val undo = LocalUndo.current
+    val haptic = LocalHapticFeedback.current
     var selStr by rememberSaveable { mutableStateOf(today.toString()) }
     val sel = LocalDate.parse(selStr)
     fun select(d: LocalDate) { selStr = d.toString() }
@@ -159,10 +169,8 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
             }
         }
 
-        // Karta podsumowania wybranego dnia (koło postępu, najbliższa pora, potas/woda i zwarty alert zapasu)
+        // Karta podsumowania wybranego dnia (koło postępu, najbliższa pora, potas i woda)
         item {
-            val low = s.lowStock(today)
-            val expiring = s.expiryAlerts(today)
             val nextSlot = s.sortedSlots().firstOrNull { sl ->
                 st.items.any { it.slot.id == sl.id && it.key !in rec.taken && it.key !in rec.skipped }
             }
@@ -206,32 +214,26 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                         Divider()
                         LinkButton("Zaznacz wszystkie dawki z dnia jako przyjęte", { store.update { it.markAll(sel, today, now) } })
                     }
-                    if (low.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth().clip(CtlShape).background(pal.warnBg).border(1.dp, pal.warnLine, CtlShape).clickable(role = Role.Button, onClick = nav.showMeds).padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            PhIcon(Ph.Warning, size = 18.dp, tint = pal.warn)
-                            Column(Modifier.weight(1f)) {
-                                Text("Kończy się zapas (${low.size})", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
-                                Text(low.joinToString("; ") { (m, f) -> m.name + ": " + stockText(f, m.unit) }, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 2)
-                            }
-                            Text("Uzupełnij ›", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                }
+            }
+        }
+
+        // „Do załatwienia” (core/Todo.kt): spóźnione pory, kończący się zapas, terminy ważności i recepty, kopia zapasowa; każda sprawa z jedną akcją.
+        // Tylko w widoku dzisiejszego dnia (to sprawy na teraz, a nie na przeglądany dzień).
+        if (sel == today) {
+            val todo = s.todoItems(today, now.toLocalTime().minutes)
+            if (todo.isNotEmpty()) item(key = "todo") {
+                TodoCard(todo) { t ->
+                    when (t.kind) {
+                        TodoKind.LateDoses -> {
+                            val slotId = t.slotId ?: return@TodoCard
+                            val keys = s.openDoses(today, slotId).map { it.key }
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            store.update { it.markSlot(today, slotId, today, now) }
+                            undo("Odhaczono: ${t.title.removePrefix("Spóźnione: ")}") { store.update { it.unmarkDoses(today, keys).clearTimer() } }
                         }
-                    }
-                    if (expiring.isNotEmpty()) {
-                        // termin ważności opakowania lub recepty (Expiry.kt): ten sam wygląd co zapas, dotknięcie otwiera listę leków
-                        Row(
-                            Modifier.fillMaxWidth().clip(CtlShape).background(pal.warnBg).border(1.dp, pal.warnLine, CtlShape).clickable(role = Role.Button, onClick = nav.showMeds).padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            PhIcon(Ph.Warning, size = 18.dp, tint = pal.warn)
-                            Column(Modifier.weight(1f)) {
-                                Text("Terminy leków i recept (${expiring.size})", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
-                                Text(expiring.joinToString("; ") { it.med.name + ": " + expiryText(it) }, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 3)
-                            }
-                            Text("Sprawdź ›", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
-                        }
+                        TodoKind.Stock, TodoKind.Expiry -> t.medId?.let { nav.editMed(it) }
+                        TodoKind.Backup -> onGoData()
                     }
                 }
             }
@@ -292,16 +294,6 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                 }
             }
         }
-        val nb = s.needBackup(today)
-        if (nb != null) item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(CardShape).border(1.dp, pal.line, CardShape).background(pal.surface).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                BodyText("Ostatnia kopia: $nb. Dane są tylko w telefonie.", Modifier.weight(1f))
-                LinkButton("Zrób kopię", onGoData, Modifier.padding(start = 12.dp))
-            }
-        }
 
         // Lista pór dnia albo ekran startowy (pusty stan)
         if (s.meds.isEmpty()) item {
@@ -348,6 +340,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 LekiButton(
                                     "Weź porę (${openKeys.size})",
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         store.update { it.markSlot(sel, slot.id, today, now) }
                                         undo("Odhaczono porę: ${slot.name} (${openKeys.size})") {
                                             store.update { it.unmarkDoses(sel, openKeys).clearTimer() }
@@ -364,7 +357,13 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 if (i > 0) Divider()
                                 DoseRow(
                                     x, sel, today, s, on = x.key in rec.taken, time = rec.times[x.key], skipped = rec.skipped[x.key], late = late,
-                                    onToggle = { if (sel > today) toast("Nie można odhaczać dawek z przyszłości.") else store.update { it.toggleDose(sel, x.key, today, now) } },
+                                    onToggle = {
+                                        if (sel > today) toast("Nie można odhaczać dawek z przyszłości.")
+                                        else {
+                                            haptic.performHapticFeedback(if (x.key in rec.taken) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                            store.update { it.toggleDose(sel, x.key, today, now) }
+                                        }
+                                    },
                                     onSkip = { skipFor = x }, onTime = { timeFor = x },
                                 )
                             }
@@ -617,9 +616,49 @@ private fun DoseRow(
     x: Item, sel: LocalDate, today: LocalDate, s: AppState, on: Boolean, time: LocalTime?, skipped: Skipped?, late: String,
     onToggle: () -> Unit, onSkip: () -> Unit, onTime: () -> Unit,
 ) {
+    // przesunięcie w prawo: wzięte (albo cofnięcie), w lewo: pominięcie z powodem; dotknięcie i przycisk „Pomiń” działają jak dotąd
+    val swipe = sel <= today
+    // stan nie jest zapisywany (zwykłe remember): wiersz przywrócony w połowie gestu nie może wykonać akcji drugi raz
+    val swipeState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { it * 0.4f } }
+    val scope = rememberCoroutineScope()
+    val latestToggle by rememberUpdatedState(onToggle)
+    val latestSkip by rememberUpdatedState(onSkip)
+    // ta sama funkcja przez cały czas życia wiersza: SwipeToDismissBox wywołuje onDismiss ponownie, gdy funkcja się zmieni, zanim wiersz wróci na miejsce,
+    // a odhaczenie odświeża ekran, więc zwykła lambda odhaczyłaby dawkę i od razu ją cofnęła
+    val onSwiped: (SwipeToDismissBoxValue) -> Unit = remember(swipeState) {
+        { v ->
+            if (v == SwipeToDismissBoxValue.StartToEnd) latestToggle() else if (v == SwipeToDismissBoxValue.EndToStart) latestSkip()
+            scope.launch { swipeState.reset() }
+        }
+    }
+    SwipeToDismissBox(
+        state = swipeState,
+        backgroundContent = {
+            val dir = swipeState.dismissDirection
+            val toRight = dir == SwipeToDismissBoxValue.StartToEnd
+            Row(
+                Modifier.fillMaxSize().background(if (toRight) pal.accentSoft else pal.sunken).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End,
+            ) {
+                when (dir) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        PhIcon(Ph.Check, size = 20.dp, tint = pal.accent)
+                        Text(if (on) "  Cofnij" else "  Wzięte", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> Text("Pomiń", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2))
+                    else -> {}
+                }
+            }
+        },
+        enableDismissFromStartToEnd = swipe,
+        enableDismissFromEndToStart = swipe && !on,
+        gesturesEnabled = swipe,
+        onDismiss = onSwiped,
+    ) {
     val rowBg = if (on) pal.accentSoft.copy(alpha = if (pal.dark) 0.25f else 0.35f) else androidx.compose.ui.graphics.Color.Transparent
     Row(
-        Modifier.fillMaxWidth().background(rowBg).toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() }).padding(14.dp),
+        // nieprzezroczyste tło, żeby przy przesuwaniu nie prześwitywał pasek akcji pod spodem
+        Modifier.fillMaxWidth().background(pal.surface).background(rowBg).toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() }).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -662,6 +701,35 @@ private fun DoseRow(
                 Modifier.heightIn(min = 38.dp).clip(CtlShape).border(1.dp, pal.line, CtlShape).background(pal.surface).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(if (skipped != null) "Zmień" else "Pomiń", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2)) }
+        }
+    }
+    }
+}
+
+/** Karta „Do załatwienia”: każda sprawa z ikoną, opisem i jedną akcją (wzięcie spóźnionej pory, edycja leku, kopia zapasowa). */
+@Composable
+private fun TodoCard(items: List<TodoItem>, onAction: (TodoItem) -> Unit) {
+    LekiCard(Modifier.padding(top = 12.dp)) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Do załatwienia", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink), modifier = Modifier.weight(1f))
+                StatusPill("${items.size}", kind = if (items.any { it.urgent }) "warn" else "ok")
+            }
+            items.forEachIndexed { i, t ->
+                if (i > 0) Divider()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (t.urgent) pal.warnBg else pal.sunken), contentAlignment = Alignment.Center) {
+                        val icon = when (t.kind) { TodoKind.LateDoses -> Ph.Clock; TodoKind.Stock -> Ph.Pill; TodoKind.Expiry -> Ph.CalendarBlank; TodoKind.Backup -> Ph.FloppyDisk }
+                        PhIcon(icon, size = 18.dp, tint = if (t.urgent) pal.warn else pal.ink2)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (t.urgent) pal.warn else pal.ink))
+                        Text(t.detail, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 3)
+                    }
+                    val label = when (t.kind) { TodoKind.LateDoses -> "Weź"; TodoKind.Stock -> "Uzupełnij"; TodoKind.Expiry -> "Zmień"; TodoKind.Backup -> "Zrób kopię" }
+                    LekiButton(label, { onAction(t) }, small = true, primary = t.kind == TodoKind.LateDoses, tonal = t.kind != TodoKind.LateDoses)
+                }
+            }
         }
     }
 }

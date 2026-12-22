@@ -9,6 +9,14 @@ Stan na 0.26.0. Ten dokument to propozycja, nie zakres wydania. Każdy etap jest
 - **Druk i raporty** powstają w `core` jako HTML/SVG (bez zależności od Androida); to zostaje, bo działa offline, ma testy i drukuje się wektorowo.
 - **Dostępność:** duża czcionka (130%), TalkBack, kontrast WCAG AA (paleta Kobalt i Łupek już go spełnia).
 
+## Zasady dla kolejnych etapów (decyzja właściciela, 0.30)
+
+1. **Najpierw makiety, potem kod.** Każdy etap zmieniający wygląd (2b, 3, 4, 5) zaczyna się od makiet na zmyślonych danych: motyw jasny i ciemny, a gdzie ma to sens, także poziomo i z czcionką 130%. Kod powstaje dopiero po akceptacji makiet.
+2. **Najnowsze biblioteki** Compose i Jetpack (Material 3 Expressive, Glance, `SharedTransitionLayout`), w wersjach zgodnych z `compileSdk` i AGP projektu.
+3. **Efektowny wygląd ze szkłem (Glass):** rozmycie treści pod paskiem nawigacji, nagłówkiem, arkuszami i dymkiem wykresu. Kandydat: **Haze** 2.3.0 (`dev.chrisbanes.haze`, Apache-2.0, minSdk 24, compileSdk 37, bez sieci, ok. 0,7 MB przed R8). Rozmycie działa od Androida 12; na starszych telefonach tło jest kryjące.
+4. **Granice efektów:** pod dawkami, wynikami i ostrzeżeniami zostaje tło, które daje kontrast WCAG AA. Animacje i rozmycie respektują ograniczenie ruchu w ustawieniach telefonu. Wydruki są bez efektów.
+5. Bez uprawnienia INTERNET.
+
 ## Etap 0: aktualizacja narzędzi (warunek reszty)
 
 **Etap 0b zrobiony w 0.28:** AGP 9.5.3 (Kotlin wbudowany w AGP), Gradle 9.9.4, Kotlin 2.4.21, compileSdk 37.1, Compose BOM 2026.12.00 (UI 1.13, Material 3 1.5), core 1.20, lifecycle 2.11, fragment 1.9, Paparazzi 2.0.0-alpha06; wygląd bez zmian (zrzuty). Zostaje targetSdk 36 jako osobny krok.
@@ -35,6 +43,10 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 
 ## Etap 2: ekran „Dziś” i karty
 
+**Etap 2a zrobiony w 0.30:** karta „Do załatwienia”, przesuwanie dawek (w prawo: wzięte lub cofnięcie, w lewo: pominięcie z powodem), haptyka przy odhaczaniu, `MotionScheme.expressive()`, a dodatkowo aktualizacja z poziomu aplikacji.
+
+**Etap 2b (najpierw makiety):** oś dnia, szkło na pasku nawigacji, nagłówku i arkuszach, przejście karta leku → edytor, grupy przycisków, czcionka w APK. Czcionka wymaga najpierw wspólnego komponentu tekstu: prawie 300 miejsc tworzy własny `TextStyle` bez rodziny czcionki, a domyślnej czcionki w Compose nie da się podmienić globalnie.
+
 - **Oś dnia:** pory jako pionowa oś czasu z dużymi przyciskami „Wzięte” (cel dotyku ≥ 48 dp), przesunięcie karty w prawo = odhacz, w lewo = pomiń z powodem; licznik postępu na górze (jest `ProgressRing`).
 - **Skrzynka „Do załatwienia”:** jedna karta zbierająca zapas, terminy ważności i recepty (0.26), kopię zapasową i spóźnione dawki, z akcjami w jednym dotyku („Kupione: uzupełnij zapas”, „Nowa recepta”, „Zrób kopię”).
 - **Przejścia współdzielonych elementów** (Compose `SharedTransitionLayout`, stabilne od 1.7): karta leku płynnie przechodzi w edytor.
@@ -43,6 +55,8 @@ Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), 
 - **Czcionka w APK:** zmienna czcionka Inter albo Roboto Flex (licencja OFL, w `res/font`, ok. 300–800 KB) z cyframi o stałej szerokości do tabel; dziś używamy czcionki systemowej, która na Realme/Oppo bywa inna niż na Pixelu.
 
 ## Etap 3: wykresy w aplikacji
+
+**Najpierw makiety** (ciśnienie i zegarek, jasny i ciemny, na cały ekran). Dymek celownika jako szkło nad wykresem.
 
 Proponuję **zostać przy własnym `ZoomChart`** (gesty, poziomy szczegółowości, krzywa monotoniczna i testy w `ChartMath`) zamiast przechodzić na bibliotekę, i dopracować wygląd:
 
@@ -56,10 +70,14 @@ Alternatywa: biblioteka **Vico** (Apache-2.0, natywna dla Compose, bez sieci). M
 
 ## Etap 4: widżety (Glance)
 
+**Najpierw makiety** w kilku rozmiarach. Widżety rysuje system, więc prawdziwego rozmycia tła nie ma; odpowiednikiem szkła jest półprzezroczyste tło.
+
 - **`glance-appwidget`**: przepisanie widżetu ciśnienia na Compose (Glance) i nowy **widżet „Dzisiejsze dawki”** z odhaczaniem pory z ekranu głównego (to samo co „Wzięte” w powiadomieniu, z „Cofnij”).
 - Wygląd widżetów dopasowany do motywu (jasny, ciemny, kolory z tapety).
 
 ## Etap 5: raporty (część zrobiona w 0.26)
+
+**Najpierw makiety** strony „w skrócie” w kolorze i w druku czarno-białym. Szkło może być tylko na ekranie raportu w aplikacji, nie na wydruku.
 
 Zrobione w 0.26: wyróżnianie kształtem i kreską (czytelne w odcieniach szarości), tryb **druku czarno-białego** dla drukarki laserowej, w tekście dla AI „Najważniejsze liczby” z porównaniem z poprzednim okresem i sekcja „Wnioski i plan”.
 

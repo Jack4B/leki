@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.30.0-preview
+
+Etap 2a planu wyglądu (`docs/plan-wyglad.md`): ekran Leki; aktualizacja z poziomu aplikacji.
+
+- **Karta „Do załatwienia”** na ekranie Leki (dzisiejszy dzień) zamiast osobnych ramek zapasu, terminów i kopii: spóźnione pory, kończący się zapas, terminy ważności i recepty, kopia zapasowa, od pilnych, każda sprawa z jedną akcją; spóźnioną porę odhacza „Weź” z możliwością cofnięcia (`core/.../Todo.kt`, testy `TodoTest`).
+- **Przesuwanie dawek:** w prawo wzięta (albo cofnięcie odhaczenia), w lewo okno pominięcia z powodem; trzeba przesunąć o 40% szerokości. Dotknięcie i przycisk „Pomiń” działają jak dotąd.
+- **Haptyka** przy odhaczeniu dawki i pory; **ruch Material 3 Expressive** w przełącznikach, pasku nawigacji i arkuszach.
+- **Aktualizacja z aplikacji:** Ustawienia → „O aplikacji i aktualizacja” pokazuje zainstalowaną wersję w zapisie tagu wydania i otwiera Obtainium albo listę wydań w przeglądarce (`AppUpdate`, testy `AppUpdateTest`). Bez uprawnienia INTERNET: aplikacja sama nie sprawdza ani nie pobiera wersji.
+- **Plan wyglądu:** w kolejnych etapach (2b, 3, 4, 5) najpierw makiety do akceptacji, potem kod; efekt szkła i najnowsze biblioteki wpisane do właściwych etapów. Czcionka w APK przeniesiona do etapu 2b.
+
 ## 0.29.0-preview
 
 Etap 1 planu wyglądu (`docs/plan-wyglad.md`): nawigacja adaptacyjna, przewidywany gest Wstecz, ekran startowy, kolory z tapety.

@@ -50,6 +50,7 @@ import pl.asystent.leki.LocalLock
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppLock
 import pl.asystent.leki.core.Csv
+import pl.asystent.leki.core.AppUpdate
 import pl.asystent.leki.core.isHousekeepingReminder
 import pl.asystent.leki.core.ExpiryKind
 import pl.asystent.leki.core.expiryAlerts
@@ -94,7 +95,7 @@ import java.time.ZoneId
 
 private enum class Page(val title: String) {
     Home("Ustawienia"), Meds("Leki"), Slots("Pory dnia"), Events("Kontrole i przypomnienia"),
-    General("Ogólne"), Reminders("Przypomnienia"), Security("Blokada aplikacji"), Data("Kopie zapasowe i dane"), Modules("Moduły aplikacji"), Cykl("Moduł Cykl"), People("Osoby"), About("O aplikacji"),
+    General("Ogólne"), Reminders("Przypomnienia"), Security("Blokada aplikacji"), Data("Kopie zapasowe i dane"), Modules("Moduły aplikacji"), Cykl("Moduł Cykl"), People("Osoby"), About("O aplikacji i aktualizacja"),
 }
 
 @Composable
@@ -181,7 +182,7 @@ fun SettingsScreen(
                     Divider()
                     NavRow(Ph.CalendarBlank, "Moduł Cykl", if (!c.cyklOn) "Ukryty" else Cykl.summary(store.cyklOf(activeId).db)?.let { "Widoczny, ${it.entries} ${plN(it.entries, "wpis", "wpisy", "wpisów")}" } ?: "Widoczny, brak danych") { pageName = Page.Cykl.name }
                     Divider()
-                    NavRow(Ph.Info, "O aplikacji", "Wersja ${BuildConfig.VERSION_NAME}") { pageName = Page.About.name }
+                    NavRow(Ph.Info, "O aplikacji i aktualizacja", "Wersja ${BuildConfig.VERSION_NAME}") { pageName = Page.About.name }
                 }
             }
         } else {
@@ -272,6 +273,8 @@ fun SettingsScreen(
                     }
                 }
                 Page.About -> item {
+                    UpdateCard(s, onData = { pageName = Page.Data.name })
+                    Spacer(Modifier.height(16.dp))
                     LekiCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Asystent leków ${BuildConfig.VERSION_NAME}", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
@@ -330,6 +333,33 @@ fun SettingsScreen(
 }
 
 /** Wiersz przejścia do podstrony ustawień: ikona, tytuł i krótkie podsumowanie. */
+/**
+ * Aktualizacja bez dostępu do internetu: aplikacja pokazuje zainstalowaną wersję i otwiera Obtainium (gdy jest na telefonie) albo stronę wydań
+ * w przeglądarce. Pobraniem i instalacją zajmują się tamte aplikacje i system.
+ */
+@Composable
+private fun UpdateCard(s: AppState, onData: () -> Unit) {
+    val ctx = LocalContext.current
+    val toast = LocalToast.current
+    val obtainium = remember { Platform.canOpen(ctx, AppUpdate.OBTAINIUM_LINK) }
+    fun open(uri: String) { if (!Platform.openUri(ctx, uri)) toast("Na telefonie nie ma aplikacji, która to otworzy.") }
+    LekiCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Aktualizacja", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            BodyText("Zainstalowana wersja: ${AppUpdate.releaseTag(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)}")
+            if (obtainium) {
+                LekiButton("Sprawdź w Obtainium", { open(AppUpdate.OBTAINIUM_LINK) }, Modifier.fillMaxWidth(), primary = true, icon = Ph.DownloadSimple)
+                LinkButton("Otwórz listę wydań w przeglądarce", { open(AppUpdate.RELEASES_URL) })
+            } else {
+                LekiButton("Otwórz listę wydań", { open(AppUpdate.RELEASES_URL) }, Modifier.fillMaxWidth(), primary = true, icon = Ph.DownloadSimple)
+                Hint("Na stronie wybierz najnowsze wydanie „v…”, pobierz plik .apk z sekcji Assets i otwórz go. Aplikacja Obtainium robi to sama i powiadamia o nowych wersjach.")
+            }
+            Hint("Nowsza wersja ma na liście wyższy numer niż zainstalowana. Aplikacja nie ma dostępu do internetu, więc sama nie sprawdza ani nie pobiera wersji. Aktualizacja instaluje się na wierzch i dane zostają.")
+            LinkButton("Najpierw zrób kopię (ostatnia: ${s.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono"})", onData)
+        }
+    }
+}
+
 @Composable
 private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
