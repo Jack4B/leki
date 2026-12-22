@@ -18,7 +18,7 @@ const icons = {
   X: ['regular', 'x'], Bell: ['regular', 'bell'], Clock: ['regular', 'clock'], Info: ['regular', 'info'], FloppyDisk: ['regular', 'floppy-disk'],
   User: ['regular', 'user'], Sliders: ['regular', 'sliders-horizontal'], CalendarBlank: ['regular', 'calendar-blank'], Scan: ['regular', 'scan'],
   ArrowLeft: ['regular', 'arrow-left'], ListChecks: ['regular', 'list-checks'], Stethoscope: ['regular', 'stethoscope'], Table: ['regular', 'table'], Sparkle: ['regular', 'sparkle'], ShareNetwork: ['regular', 'share-network'], Pencil: ['regular', 'pencil-simple'],
-  Star: ['regular', 'star'], StarFill: ['fill', 'star'], ArrowsOut: ['regular', 'arrows-out'], ChartBar: ['regular', 'chart-bar'], ChartLine: ['regular', 'chart-line'],
+  Star: ['regular', 'star'], StarFill: ['fill', 'star'], ArrowsOut: ['regular', 'arrows-out'], ChartBar: ['regular', 'chart-bar'], ChartLine: ['regular', 'chart-line'], Palette: ['regular', 'palette'],
 };
 let out = `package pl.asystent.leki.ui
 

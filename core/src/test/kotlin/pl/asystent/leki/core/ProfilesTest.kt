@@ -202,18 +202,18 @@ class ProfilesTest {
     // ---------- dopisywanie osób z pliku ----------
 
     @Test fun addUsesFreeIdsAndSkipsIdsWithFilesOnDisk() {
-        val added = Profiles.planAdd(listOf("p1"), listOf("Ala"), ThemeMode.Dark, listOf(person("Bea"), person("Cyd"))) { it == "state-p2.json" }
+        val added = Profiles.planAdd(listOf("p1"), listOf("Ala"), Settings(theme = ThemeMode.Dark), listOf(person("Bea"), person("Cyd"))) { it == "state-p2.json" }
         assertEquals(listOf("p3", "p4"), added.map { it.first })
         assertTrue(added.all { it.second.settings.theme == ThemeMode.Dark })
     }
 
     @Test fun addRenamesDuplicatesIgnoringCase() {
-        val added = Profiles.planAdd(listOf("p1"), listOf("ala"), ThemeMode.Auto, listOf(person("Ala"), person("ALA"), person("Bea"))) { false }
+        val added = Profiles.planAdd(listOf("p1"), listOf("ala"), Settings(theme = ThemeMode.Auto), listOf(person("Ala"), person("ALA"), person("Bea"))) { false }
         assertEquals(listOf("Ala (z pliku)", "ALA (z pliku 3)", "Bea"), added.map { it.second.patient })
     }
 
     @Test fun addResolvesHashLinksToNewIdsOnly() {
-        val added = Profiles.planAdd(listOf("p1", "p2"), listOf("Ala", "Bea"), ThemeMode.Auto,
+        val added = Profiles.planAdd(listOf("p1", "p2"), listOf("Ala", "Bea"), Settings(theme = ThemeMode.Auto),
             listOf(person("Cyd"), person("Dan", "#0"), person("Eli", "#1"), person("Fan", "#7"), person("Gal", "p1"))) { false }
         assertEquals(listOf("p3", "p4", "p5", "p6", "p7"), added.map { it.first })
         // #0 wskazuje pierwszą dopisaną (p3), a nie osobę, która była na telefonie
@@ -221,20 +221,20 @@ class ProfilesTest {
     }
 
     @Test fun addDoesNotLinkToItself() {
-        val added = Profiles.planAdd(listOf("p1"), listOf("Ala"), ThemeMode.Auto, listOf(person("Bea", "#0"))) { false }
+        val added = Profiles.planAdd(listOf("p1"), listOf("Ala"), Settings(theme = ThemeMode.Auto), listOf(person("Bea", "#0"))) { false }
         assertEquals("", added.single().second.settings.cyklFrom)
     }
 
     @Test fun addStopsAtMaxPeopleAndKeepsLinksInsideAddedPart() {
         val existing = (1..Backup.MAX_PROFILES - 2).map { "p$it" }
-        val added = Profiles.planAdd(existing, existing.map { "Osoba $it" }, ThemeMode.Auto, listOf(person("X"), person("Y", "#0"), person("Z", "#1"))) { false }
+        val added = Profiles.planAdd(existing, existing.map { "Osoba $it" }, Settings(theme = ThemeMode.Auto), listOf(person("X"), person("Y", "#0"), person("Z", "#1"))) { false }
         assertEquals(2, added.size)
         assertEquals(listOf("", added[0].first), added.map { it.second.settings.cyklFrom })
     }
 
     @Test fun addToFullAppAddsNothing() {
         val existing = (1..Backup.MAX_PROFILES).map { "p$it" }
-        assertTrue(Profiles.planAdd(existing, emptyList(), ThemeMode.Auto, listOf(person("X"))) { false }.isEmpty())
+        assertTrue(Profiles.planAdd(existing, emptyList(), Settings(theme = ThemeMode.Auto), listOf(person("X"))) { false }.isEmpty())
     }
 
     @Test fun missingIndexStillDiscoversAdditionalPersonFiles() {

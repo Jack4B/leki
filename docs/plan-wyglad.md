@@ -87,6 +87,10 @@ Osadzona strona WWW zastąpiona ekranami Compose: szklane menu na górze, krzywa
 
 Różnice względem makiety: teksty bez odliczania minut („spóźnione” zamiast „spóźnione o 1 h 20 min”), bo system nie odświeża widżetu na bieżąco; „Cofnij” dotyczy dawek odhaczonych z widżetu; linia ciśnienia ma dwie serie (skurczowe i jaśniejsze rozkurczowe).
 
+## Etap 4b: ustawienia wyglądu (zrobiony w 0.36, wariant A)
+
+Na prośbę właściciela: Ustawienia → Wygląd z podglądem na żywo, pięcioma kolorami, kolorami z tapety i suwakami szkła. Granice przezroczystości wynikają z kontrastu WCAG AA i są w testach (`LookTest`).
+
 ## Etap 5: raporty (część zrobiona w 0.26)
 
 **Najpierw makiety** strony „w skrócie” w kolorze i w druku czarno-białym. Szkło może być tylko na ekranie raportu w aplikacji, nie na wydruku.

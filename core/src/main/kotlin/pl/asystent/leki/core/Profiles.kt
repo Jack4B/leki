@@ -102,11 +102,11 @@ object Profiles {
      */
     fun planReplace(oldIds: Collection<String>, list: List<AppState>): ReplacePlan {
         require(list.isNotEmpty())
-        val theme = list.first().settings.theme
+        val look = list.first().settings
         val n = minOf(list.size, Backup.MAX_PROFILES)
         val states = list.take(n).mapIndexed { i, s ->
             val link = s.settings.cyklFrom.takeIf { it.startsWith("#") }?.drop(1)?.toIntOrNull()?.takeIf { it in 0 until n && it != i }?.let { "p${it + 1}" } ?: ""
-            "p${i + 1}" to s.copy(settings = s.settings.copy(theme = theme, cyklFrom = link))
+            "p${i + 1}" to s.copy(settings = s.settings.withLookOf(look).copy(cyklFrom = link))
         }
         val keep = states.map { it.first }.toSet()
         val gone = oldIds.filter { it !in keep }.flatMap { listOf(fileOf(it), fileOf(it) + ".bak", sideFile(it)) }
@@ -115,13 +115,13 @@ object Profiles {
 
     /**
      * Plan dopisania osób z pliku do tych, które są na telefonie (nic nie jest zastępowane): wolne identyfikatory (także bez pliku na dysku),
-     * powtórzone imię z dopiskiem „(z pliku)”, wygląd [theme] osoby aktywnej, wspólny dziennik cyklu „#numer” wskazuje osobę dopisaną
+     * powtórzone imię z dopiskiem „(z pliku)”, wygląd [look] osoby aktywnej, wspólny dziennik cyklu „#numer” wskazuje osobę dopisaną
      * z tego samego pliku (numer to miejsce w pliku). Kończy na limicie [Backup.MAX_PROFILES] osób i pilnuje łącznego limitu zdjęć [Studies.MAX_ALL_CHARS].
      */
     fun planAdd(
         existingIds: Collection<String>,
         existingNames: Collection<String>,
-        theme: ThemeMode,
+        look: Settings,
         list: List<AppState>,
         existingImageChars: Int = 0,
         fileExists: (String) -> Boolean,
@@ -138,7 +138,7 @@ object Profiles {
             names.add(name.lowercase())
             val cappedStudies = Studies.capTotal(s.studies, minOf(Studies.MAX_TOTAL_CHARS, leftImages))
             leftImages = (leftImages - Studies.imageChars(cappedStudies)).coerceAtLeast(0)
-            added.add(id to s.copy(patient = name, studies = cappedStudies, settings = s.settings.copy(theme = theme)))
+            added.add(id to s.copy(patient = name, studies = cappedStudies, settings = s.settings.withLookOf(look)))
         }
         return added.map { (id, st) ->
             val l = st.settings.cyklFrom

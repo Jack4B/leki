@@ -172,6 +172,11 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.Auto,
     /** Kolory interfejsu z tapety telefonu (Material You, Android 12+) zamiast palety Kobalt; raporty zostają w palecie Kobalt. */
     val dynamicColor: Boolean = false,
+    /** Kolor przewodni interfejsu, gdy kolory nie są z tapety. */
+    val accent: Accent = Accent.Kobalt,
+    /** Szkło: przezroczystość w procentach (0 = bez szkła) i siła rozmycia w dp; granice w [Look]. */
+    val glassClear: Int = Look.CLEAR_DEFAULT,
+    val glassBlur: Int = Look.BLUR_DEFAULT,
     val reportNote: String = "",
     val remindOn: Boolean = false,
     val remindLead: Int = 0,

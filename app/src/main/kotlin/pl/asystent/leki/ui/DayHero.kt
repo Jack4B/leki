@@ -113,10 +113,10 @@ fun DayHero(arc: DayArc, sel: LocalDate, today: LocalDate, night: Boolean, onSel
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // bursztynowy tekst na szkle ma za mały kontrast, więc ostrzega ikona, a tekst zostaje ciemny
-            if (pill.warn && !tight) PhIcon(Ph.Warning, size = 20.dp, tint = pal.warn)
+            if (pill.warn && !tight) PhIcon(Ph.Warning, size = 20.dp, tint = if (glassInk2 == pal.ink) pal.ink else pal.warn)
             Column(Modifier.weight(1f)) {
                 Text(pill.title, style = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = pal.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(pill.detail, style = TextStyle(fontSize = 12.5.sp, fontWeight = if (pill.warn) FontWeight.SemiBold else FontWeight.Normal, color = if (pill.warn) pal.ink else pal.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(pill.detail, style = TextStyle(fontSize = 12.5.sp, fontWeight = if (pill.warn) FontWeight.SemiBold else FontWeight.Normal, color = if (pill.warn) pal.ink else glassInk2), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.heightIn(min = 44.dp).clip(GlassPill).background(pal.accent).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Text(pill.action, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accentInk), maxLines = 1)

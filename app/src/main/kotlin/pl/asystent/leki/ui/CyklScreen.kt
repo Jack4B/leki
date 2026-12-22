@@ -228,27 +228,27 @@ private fun CyToday(a: CyAnalysis, below: Color, onAdd: () -> Unit, onCalendar: 
             } }
             // na szerokim ekranie karta jest w prawej kolumnie, żeby cała krzywa mieściła się bez przewijania
             if (heroBeside) wave() else HeroWithCard(below, content = wave) { haze ->
-                Box(Modifier.fillMaxWidth().glass(haze, RoundedCornerShape(26.dp), pal.glass.copy(alpha = pal.glass.alpha + 0.08f)).padding(16.dp)) { Facts(a) }
+                Box(Modifier.fillMaxWidth().glass(haze, RoundedCornerShape(26.dp), pal.glass.copy(alpha = pal.glass.alpha + 0.08f)).padding(16.dp)) { Facts(a, glassInk2) }
             }
         }
     }
 }
 
 @Composable
-private fun Facts(a: CyAnalysis) {
+private fun Facts(a: CyAnalysis, ink2: Color = pal.ink2) {
     val next = remember(a) { CyText.nextPeriod(a) }; val win = remember(a) { CyText.window(a) }
-    if (tightWidth) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Fact("Następny okres", next); Fact("Okno płodne", win) }
+    if (tightWidth) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Fact("Następny okres", next, ink2 = ink2); Fact("Okno płodne", win, ink2 = ink2) }
     else Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Fact("Następny okres", next, Modifier.weight(1f)); Box(Modifier.width(1.dp).height(72.dp).background(pal.ctlLine.copy(alpha = 0.5f))); Fact("Okno płodne", win, Modifier.weight(1f))
+        Fact("Następny okres", next, Modifier.weight(1f), ink2); Box(Modifier.width(1.dp).height(72.dp).background(pal.ctlLine.copy(alpha = 0.5f))); Fact("Okno płodne", win, Modifier.weight(1f), ink2)
     }
 }
 
 @Composable
-private fun Fact(label: String, lines: List<String>, modifier: Modifier = Modifier) {
+private fun Fact(label: String, lines: List<String>, modifier: Modifier = Modifier, ink2: Color) {
     Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = pal.ink2))
+        Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = ink2))
         FitText(lines.first(), TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink), minSp = 13f, wrap = false)
-        lines.drop(1).forEach { Text(it, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM, color = pal.ink2)) }
+        lines.drop(1).forEach { Text(it, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM, color = ink2)) }
     }
 }
 

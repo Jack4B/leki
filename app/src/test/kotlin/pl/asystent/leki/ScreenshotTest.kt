@@ -27,6 +27,7 @@ import com.android.resources.Density
 import org.junit.Rule
 import org.junit.Test
 import pl.asystent.leki.core.Analysis
+import pl.asystent.leki.core.Accent
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Bp
 import pl.asystent.leki.core.Ecg
@@ -354,6 +355,27 @@ class ScreenshotTest {
     @Test fun ustawienia() = slices("ustawienia", 1) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it) }
     @Test fun ustawieniaLeki() = slices("ustawienia-leki", 1) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "Meds") }
     @Test fun ustawieniaOgolne() = slices("ustawienia-ogolne", 2) { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "General") }
+    // Ustawienia → Wygląd (0.36): cały ekran naraz, żeby podgląd i suwaki były na jednym zrzucie
+    private fun look(name: String, c: pl.asystent.leki.core.Settings.() -> pl.asystent.leki.core.Settings, wDp: Int = 393, hDp: Int = 860, fontScale: Float = 1f) {
+        val st = state.copy(settings = state.settings.c())
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
+        paparazzi.snapshot(name) {
+            CompositionLocalProvider(LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner) {
+                LekiTheme(st.settings) { Box(Modifier.fillMaxSize().background(pal.bg)) { SettingsScreen(st, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = LazyListState(0, 0), initialPage = "Look") } }
+            }
+        }
+    }
+    @Test fun wyglad() = look("wyglad", { copy(theme = ThemeMode.Light) })
+    @Test fun wygladCiemny() = look("wyglad-ciemny", { copy(theme = ThemeMode.Dark, accent = Accent.Plum, glassClear = 45, glassBlur = 16) })
+    @Test fun wygladMocneSzklo() = look("wyglad-mocne-szklo", { copy(theme = ThemeMode.Light, accent = Accent.Sea, glassClear = 65) })
+    @Test fun wygladBezSzkla() = look("wyglad-bez-szkla", { copy(theme = ThemeMode.Light, accent = Accent.Graphite, glassClear = 0) })
+    @Test fun wygladWaski() = look("wyglad-waski", { copy(theme = ThemeMode.Light, accent = Accent.Berry) }, 320, 900, 1.3f)
+    private fun styled(name: String, tab: Int, c: pl.asystent.leki.core.Settings.() -> pl.asystent.leki.core.Settings) = shell(name, 393, 760, st = dayState.copy(settings = dayState.settings.c()), tab = tab)
+    @Test fun kolorMorskiLeki() = styled("kolor-morski-leki", 0) { copy(theme = ThemeMode.Light, accent = Accent.Sea, glassClear = 65) }
+    @Test fun kolorSliwkaLekiCiemny() = styled("kolor-sliwka-leki-ciemny", 0) { copy(theme = ThemeMode.Dark, accent = Accent.Plum, glassClear = 45) }
+    @Test fun kolorJagodaCisnienie() = styled("kolor-jagoda-cisnienie", 1) { copy(theme = ThemeMode.Light, accent = Accent.Berry) }
+    @Test fun kolorGrafitBadaniaCiemny() = styled("kolor-grafit-badania-ciemny", 2) { copy(theme = ThemeMode.Dark, accent = Accent.Graphite) }
+    @Test fun kolorBezSzklaCiemny() = styled("kolor-bez-szkla-ciemny", 0) { copy(theme = ThemeMode.Dark, glassClear = 0) }
     @Test fun ustawieniaCykl() = slices("ustawienia-cykl", 1) {
         val demo = pl.asystent.leki.core.CyklData("""{"entries":[{"type":"period_start","date":"2024-01-08"},{"type":"period_start","date":"2024-02-05"},{"type":"period_end","date":"2024-02-09"}],"cycles":{},"settings":{}}""")
         SettingsScreen(state.copy(settings = state.settings.copy(cyklOn = true), cykl = demo), store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = it, initialPage = "Cykl")

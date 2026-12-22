@@ -18,13 +18,13 @@ import pl.asystent.leki.core.ArcNode
 import pl.asystent.leki.core.ArcState
 import pl.asystent.leki.core.DayArc
 import pl.asystent.leki.core.Settings
+import pl.asystent.leki.core.Accent
 import pl.asystent.leki.core.ThemeMode
 import pl.asystent.leki.core.Widgets
-import pl.asystent.leki.ui.DarkPalette
-import pl.asystent.leki.ui.LightPalette
 import pl.asystent.leki.ui.Palette
 import pl.asystent.leki.ui.dynamicColorAvailable
 import pl.asystent.leki.ui.paletteFrom
+import pl.asystent.leki.ui.paletteOf
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -43,8 +43,9 @@ class WidgetColors(day: Palette, night: Palette) {
     companion object {
         fun of(ctx: Context, s: Settings?): WidgetColors {
             val dyn = s?.dynamicColor == true && dynamicColorAvailable
-            val light = if (dyn) paletteFrom(dynamicLightColorScheme(ctx), false) else LightPalette
-            val dark = if (dyn) paletteFrom(dynamicDarkColorScheme(ctx), true) else DarkPalette
+            val accent = s?.accent ?: Accent.Kobalt
+            val light = if (dyn) paletteFrom(dynamicLightColorScheme(ctx), false) else paletteOf(accent, false)
+            val dark = if (dyn) paletteFrom(dynamicDarkColorScheme(ctx), true) else paletteOf(accent, true)
             return when (s?.theme) { ThemeMode.Light -> WidgetColors(light, light); ThemeMode.Dark -> WidgetColors(dark, dark); else -> WidgetColors(light, dark) }
         }
     }

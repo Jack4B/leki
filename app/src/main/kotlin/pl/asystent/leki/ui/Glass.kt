@@ -42,6 +42,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import pl.asystent.leki.core.Look
 
 /** Miejsce, które przewijana treść ma zostawić na dole, żeby ostatnia pozycja dała się wysunąć spod pływającego paska nawigacji. */
 val LocalBarPadding = compositionLocalOf { 0.dp }
@@ -57,16 +58,22 @@ val LocalStillOpen = compositionLocalOf<Float?> { null }
 /**
  * Szkło (etap 2b): rozmyta treść ze źródła [state] pod półprzezroczystym kolorem. Rozmycie działa od Androida 12; na starszych telefonach
  * (i bez [state]) tło jest prawie kryjące. Przezroczystość dobrana tak, żeby tekst na szkle miał kontrast WCAG AA także nad kobaltowym tłem.
+ * [tint] ma krycie dla szkła domyślnego, a suwak z Ustawień ([LocalGlass]) je skaluje; [floor] to najmniejsze dozwolone krycie tam, gdzie na szkle
+ * jest drobny albo szary tekst.
  * Pod dawkami, wynikami i ostrzeżeniami szkła nie używamy.
  */
 @Composable
-fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass, line: Color = pal.glassLine): Modifier {
+fun Modifier.glass(state: HazeState?, shape: Shape, tint: Color = pal.glass, line: Color = pal.glassLine, floor: Float = 0f): Modifier {
+    val look = LocalGlass.current
+    // bez szkła: pełne tło, a rozmycie w ogóle nie jest liczone
+    if (look.clear == 0 && glassAvailable) return clip(shape).background(tint.copy(alpha = 1f)).border(1.dp, if (tint == pal.glass || pal.dark) line else pal.line, shape)
     val solid = tint.copy(alpha = 0.96f)
+    val veil = tint.copy(alpha = Look.alpha(tint.alpha.toDouble(), look.clear, floor.toDouble()).toFloat())
     val base = pal.bg
     val style = HazeBlurStyle {
-        blurRadius(24.dp)
+        blurRadius(look.blur.dp)
         backgroundColor(base)
-        colorEffects(listOf(HazeColorEffect.tint(tint)))
+        colorEffects(listOf(HazeColorEffect.tint(veil)))
         fallbackColorEffect(HazeColorEffect.tint(solid))
         noiseFactor(0f)
     }
@@ -83,7 +90,7 @@ val RAIL_WIDTH = 88.dp
 
 @Composable
 private fun GlassTab(on: Boolean, onClick: () -> Unit, label: String, modifier: Modifier, icon: @Composable () -> Unit) {
-    val fg = if (on) pal.accentInk else pal.ink2
+    val fg = if (on) pal.accentInk else glassInk2
     Column(
         modifier.clip(RoundedCornerShape(26.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = TAB_PAD, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
