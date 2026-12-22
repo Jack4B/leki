@@ -194,7 +194,7 @@ private fun HeroBody(
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(pal.hero))
             Row(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 720.dp)
-                    .fillMaxWidth().heightIn(min = 56.dp).glass(haze, GlassPill, androidx.compose.ui.graphics.lerp(pal.hero, pal.heroInk, 0.08f).copy(alpha = 0.9f), pal.heroInk.copy(alpha = 0.3f)).padding(start = 4.dp, end = 18.dp),
+                    .fillMaxWidth().heightIn(min = 56.dp).glass(haze, GlassPill, androidx.compose.ui.graphics.lerp(pal.hero, pal.heroInk, 0.08f).copy(alpha = 0.9f), pal.heroInk.copy(alpha = 0.3f), floor = 0.9f).padding(start = 4.dp, end = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Zamknij" }, contentAlignment = Alignment.Center) { PhIcon(Ph.X, size = 21.dp, tint = pal.heroInk) }

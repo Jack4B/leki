@@ -459,14 +459,14 @@ internal fun TipBubble(t: ChartTip, at: Float, padL: Dp, padR: Dp, haze: HazeSta
             val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = min(c.maxWidth, 280.dp.roundToPx())))
             val x = padL.toPx() + (c.maxWidth - padL.toPx() - padR.toPx()) * at - p.width / 2f
             layout(c.maxWidth, p.height) { p.place(x.toInt().coerceIn(8.dp.roundToPx(), max(8.dp.roundToPx(), c.maxWidth - p.width - 8.dp.roundToPx())), 0) }
-        }.glass(haze, RoundedCornerShape(16.dp), pal.glass.copy(alpha = 0.84f)).padding(horizontal = 13.dp, vertical = 7.dp),
+        }.glass(haze, RoundedCornerShape(16.dp), pal.glass.copy(alpha = 0.84f), floor = 0.62f).padding(horizontal = 13.dp, vertical = 7.dp),
     ) {
-        Text(t.head, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = pal.ink2))
+        Text(t.head, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = glassInk2))
         if (t.value.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(t.value, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink))
-            if (t.unit.isNotEmpty()) Text(t.unit, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(fontSize = 12.sp, fontFeatureSettings = TNUM, color = pal.ink2))
+            if (t.unit.isNotEmpty()) Text(t.unit, Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(fontSize = 12.sp, fontFeatureSettings = TNUM, color = glassInk2))
         }
-        t.lines.forEach { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontFeatureSettings = TNUM, color = pal.ink2)) }
+        t.lines.forEach { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontFeatureSettings = TNUM, color = glassInk2)) }
     }
 }
 

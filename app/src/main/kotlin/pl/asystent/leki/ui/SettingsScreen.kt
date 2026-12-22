@@ -75,7 +75,7 @@ import pl.asystent.leki.core.fmtNum
 import pl.asystent.leki.core.Slot
 import pl.asystent.leki.core.Cykl
 import pl.asystent.leki.core.CyklData
-import pl.asystent.leki.core.ThemeMode
+import pl.asystent.leki.core.withLookOf
 import pl.asystent.leki.core.deleteEvent
 import pl.asystent.leki.core.deleteSlot
 import pl.asystent.leki.core.hhmm
@@ -102,7 +102,7 @@ import java.time.ZoneId
 
 private enum class Page(val title: String) {
     Home("Ustawienia"), Meds("Leki"), Slots("Pory dnia"), Events("Kontrole i przypomnienia"),
-    General("Ogólne"), Reminders("Przypomnienia"), Security("Blokada aplikacji"), Data("Kopie zapasowe i dane"), Modules("Moduły aplikacji"), Cykl("Moduł Cykl"), People("Osoby"), About("O aplikacji i aktualizacja"),
+    General("Ogólne"), Look("Wygląd"), Reminders("Przypomnienia"), Security("Blokada aplikacji"), Data("Kopie zapasowe i dane"), Modules("Moduły aplikacji"), Cykl("Moduł Cykl"), People("Osoby"), About("O aplikacji i aktualizacja"),
 }
 
 @Composable
@@ -179,7 +179,9 @@ fun SettingsScreen(
                 Spacer(Modifier.height(22.dp))
                 Overline("Aplikacja")
                 LekiCard {
-                    NavRow(Ph.Sliders, "Ogólne", "Imię, woda, progi, motyw") { pageName = Page.General.name }
+                    NavRow(Ph.Sliders, "Ogólne", "Imię, woda, progi, notatki") { pageName = Page.General.name }
+                    Divider()
+                    NavRow(Ph.Palette, "Wygląd", lookSummary(c)) { pageName = Page.Look.name }
                     Divider()
                     NavRow(Ph.Bell, "Przypomnienia", (if (c.remindOn) "Dawki włączone" else "Dawki wyłączone") + ", zapas leków, kopia") { pageName = Page.Reminders.name }
                     Divider()
@@ -206,6 +208,11 @@ fun SettingsScreen(
                         }
                         Page.Slots -> LekiButton("Dodaj", { slotNew = true }, small = true, tonal = true, icon = Ph.Plus)
                         Page.Events -> LekiButton("Dodaj", { eventNew = true }, small = true, tonal = true, icon = Ph.Plus)
+                        // przywraca też motyw; pomyłkę cofa komunikat
+                        Page.Look -> if (c != c.withLookOf(AppSettings())) LekiButton("Przywróć", {
+                            store.updateAll { it.copy(settings = it.settings.withLookOf(AppSettings())) }
+                            undo("Przywrócono domyślny wygląd") { store.updateAll { it.copy(settings = it.settings.withLookOf(c)) } }
+                        }, small = true, tonal = true)
                         else -> {}
                     }
                 }
@@ -233,6 +240,7 @@ fun SettingsScreen(
                     else LekiCard { evs.forEachIndexed { i, e -> if (i > 0) Divider(); SettingRow(e.title, plDate(e.date) + if (e.field.isNotEmpty()) ", pole: ${e.field}" else "") { eventEdit = e } } }
                 }
                 Page.General -> item { GeneralSection(s, store, ::setCfg) }
+                Page.Look -> item { LookSection(c, store) }
                 Page.Reminders -> item { ReminderSection(s, store) }
                 Page.Security -> item { SecuritySection() }
                 Page.Modules -> item { ModulesSection(s, store) }
@@ -459,16 +467,6 @@ private fun GeneralSection(s: AppState, store: Store, setCfg: ((AppSettings) -> 
                         IntField("", c.loDia, { v -> setCfg { it.copy(loDia = v) } }, 30..100, Modifier.weight(1f))
                     }
                     Hint("Progi ustaw według zaleceń lekarza. Aplikacja tylko oznacza wartości.", Modifier.padding(top = 6.dp))
-                }
-            }
-            Column {
-                Text("Motyw", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
-                SegRow(listOf("Systemowy", "Jasny", "Ciemny"), ThemeMode.values().indexOf(c.theme), { i -> store.updateAll { it.copy(settings = it.settings.copy(theme = ThemeMode.values()[i])) } })
-                Hint("„Systemowy” dopasowuje jasny i ciemny motyw do ustawień telefonu.", Modifier.padding(top = 6.dp))
-                if (dynamicColorAvailable) {
-                    // wspólne dla wszystkich osób, tak jak motyw
-                    Box(Modifier.padding(top = 10.dp)) { ToggleChip("Kolory z tapety", c.dynamicColor) { store.updateAll { it.copy(settings = it.settings.copy(dynamicColor = !it.settings.dynamicColor)) } } }
-                    Hint("Akcent, tło i karty w kolorach dobranych przez telefon do tapety (Android 12 i nowsze). Kolory ostrzeżeń zostają te same, a raporty i wydruki zawsze mają paletę Kobalt.", Modifier.padding(top = 6.dp))
                 }
             }
             LekiField("Dopisek na raporcie", reportNote, { reportNote = it; setCfg { c2 -> c2.copy(reportNote = it) } }, singleLine = false, minLines = 3, placeholder = "np. rozpoznanie, cel kuracji")

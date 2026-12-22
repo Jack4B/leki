@@ -94,7 +94,7 @@ class WidgetConfigActivity : FragmentActivity() {
             val s by store.state.collectAsStateWithLifecycle()
             val people by store.profiles.collectAsStateWithLifecycle()
             val active by store.activeId.collectAsStateWithLifecycle()
-            LekiTheme(s.settings.theme, s.settings.dynamicColor) {
+            LekiTheme(s.settings) {
                 Box(Modifier.fillMaxSize().background(pal.bg)) {
                     if (!lock.locked) WidgetConfigScreen(isBp, people, active, saved, { store.profileState(it) }) { c ->
                         prefs.save(id, c)

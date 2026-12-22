@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.36.0-preview
+
+Nowa sekcja Ustawienia → Wygląd, według zaakceptowanej makiety (wariant A).
+
+- **Kolor do wyboru:** Kobalt (domyślny), Morski, Śliwka, Jagoda, Grafit albo kolory z tapety. Obejmuje całą aplikację, wykresy i widżety. Ostrzeżenia zostają bursztynowe i czerwone, a raporty i wydruki w palecie Kobalt.
+- **Regulacja szkła:** suwaki przezroczystości i rozmycia z podglądem na żywo; szkło można całkiem wyłączyć. Zakres jest ograniczony tak, żeby tekst na szkle był czytelny w każdym kolorze.
+- **Motyw** przeniesiony tutaj z sekcji „Ogólne”. „Przywróć” wraca do wyglądu domyślnego i da się cofnąć.
+- **Wygląd wspólny dla wszystkich:** nowa osoba i osoby z wczytanego pliku dostają teraz także kolory (wcześniej tylko motyw, więc „Kolory z tapety” mogły zniknąć po zmianie osoby).
+- **W kodzie:** palety, kontrast i granice szkła liczy `core/.../Look.kt`; testy sprawdzają kontrast tekstu w każdej palecie, motywie i na każdym poziomie suwaka. W kopii nowe pola `accent`, `glassClear`, `glassBlur`, zapisywane tylko, gdy różnią się od domyślnych.
+
 ## 0.35.0-preview
 
 Etap 4: widżety na ekran główny w wariancie A („Łuk dnia”), według zaakceptowanej makiety.

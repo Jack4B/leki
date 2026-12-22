@@ -196,14 +196,10 @@ private val tabs = listOf("Leki", "Ciśnienie", "Badania", "Raport", "Ustawienia
 private fun visibleTabs(c: pl.asystent.leki.core.Settings): List<Int> = listOfNotNull(0, 1.takeIf { c.bpOn }, 2.takeIf { c.labsOn }, 5.takeIf { c.cyklOn }, 3)
 private const val TAB_CYKL = 5
 
-/** Kolor przycisku „Cofnij” na ciemnym (jasny motyw) lub jasnym (ciemny motyw) pasku komunikatu: kontrast ≥ 6,9:1. */
-@Composable
-private fun snackAction(): androidx.compose.ui.graphics.Color = if (pal.dark) androidx.compose.ui.graphics.Color(0xFF1E4DB7) else androidx.compose.ui.graphics.Color(0xFF9EC0FF)
-
 @Composable
 fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, onTabHandled: () -> Unit = {}, incoming: IncomingAi? = null, onIncomingHandled: () -> Unit = {}) {
     val s by store.state.collectAsStateWithLifecycle()
-    LekiTheme(s.settings.theme, dynamic = s.settings.dynamicColor) {
+    LekiTheme(s.settings) {
         val view = LocalView.current
         val dark = pal.dark
         SideEffect {
@@ -312,7 +308,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End),
                 snackbarHost = {
                     SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = barPad)) { data ->
-                        Snackbar(data, Modifier.padding(horizontal = 16.dp).glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f)), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = snackAction(), shape = GlassPill)
+                        Snackbar(data, Modifier.padding(horizontal = 16.dp).glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f), floor = 0.86f), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = pal.snackAction, shape = GlassPill)
                     }
                 },
                 topBar = {
@@ -401,7 +397,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
             if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
-                Snackbar(data, Modifier.padding(horizontal = 16.dp), containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape)
+                Snackbar(data, Modifier.padding(horizontal = 16.dp), containerColor = pal.ink, contentColor = pal.bg, actionColor = pal.snackAction, shape = CtlShape)
             }
             }
             // ekran blokady jest ostatni, więc zasłania wszystko, także edytory i komunikaty

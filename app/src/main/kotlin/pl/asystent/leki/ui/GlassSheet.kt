@@ -121,7 +121,7 @@ private fun SheetBody(
                 // przesunięcie w fazie układu (nie graphicsLayer), żeby rozmycie nadążało za arkuszem
                 .offset { IntOffset(0, if (height == 0) 10_000 else ((1f - shown.value) * (height + 200) + drag + back * 48.dp.toPx()).roundToInt()) }
                 .onSizeChanged { height = it.height }
-                .glass(LocalScreenHaze.current, shape, pal.glass.copy(alpha = 0.86f))
+                .glass(LocalScreenHaze.current, shape, pal.glass.copy(alpha = 0.86f), floor = 0.8f)
                 .pointerInput(Unit) {}
                 .semantics { paneTitle = title; dismiss { close { latestDismiss() }; true } },
         ) {

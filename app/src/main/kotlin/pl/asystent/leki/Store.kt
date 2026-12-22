@@ -30,6 +30,7 @@ import pl.asystent.leki.core.storage.StorageNames
 import pl.asystent.leki.core.storage.StorageProblem
 import pl.asystent.leki.core.storage.StorageReader
 import pl.asystent.leki.core.storage.StorageWriter
+import pl.asystent.leki.core.withLookOf
 import java.io.File
 
 /** Osoba w aplikacji: identyfikator i nazwa do pokazania (imię wpisane w Ustawieniach albo „Osoba N”). */
@@ -346,8 +347,8 @@ class Store(
             if (states.size >= Backup.MAX_PROFILES) return null
             // wolny numer: także taki, którego plik nie leży już na dysku (uszkodzona lista osób nie może prowadzić do nadpisania cudzych danych)
             id = Profiles.freeId { it in states || File(dir, fileOf(it)).exists() || File(dir, StorageNames.encFile(it)).exists() }
-            val theme = states.getValue(active).settings.theme
-            states[id] = AppState(patient = name.trim(), settings = pl.asystent.leki.core.Settings(theme = theme))
+            val look = states.getValue(active).settings
+            states[id] = AppState(patient = name.trim(), settings = pl.asystent.leki.core.Settings().withLookOf(look))
             dirty.add(id)
         }
         publishProfiles()
@@ -419,7 +420,7 @@ class Store(
         val added: List<Pair<String, AppState>>
         synchronized(lock) {
             val usedImages = states.values.sumOf { pl.asystent.leki.core.Studies.imageChars(it.studies) }
-            added = Profiles.planAdd(states.keys, states.values.map { it.patient }, states.getValue(active).settings.theme, list, existingImageChars = usedImages) { n ->
+            added = Profiles.planAdd(states.keys, states.values.map { it.patient }, states.getValue(active).settings, list, existingImageChars = usedImages) { n ->
                 File(dir, n).exists() || File(dir, n.removeSuffix(".json") + ".enc").exists()
             }
             added.forEach { (id, st) -> states[id] = st; dirty.add(id) }

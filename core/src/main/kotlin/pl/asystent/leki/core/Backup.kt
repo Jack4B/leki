@@ -152,6 +152,9 @@ object Backup {
             expiryWarnDays = intOr(rmIn["expiry"], D.expiryWarnDays, 0, 90),
             printBw = st["printBw"].bool(false),
             dynamicColor = st["dynamicColor"].bool(false),
+            accent = Accent.entries.firstOrNull { it.id == st["accent"].str() } ?: Accent.Kobalt,
+            glassClear = intOr(st["glassClear"], D.glassClear, 0, Look.CLEAR_MAX),
+            glassBlur = intOr(st["glassBlur"], D.glassBlur, Look.BLUR_MIN, Look.BLUR_MAX),
             cyklOn = st["cyklOn"].bool(false),
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
@@ -421,6 +424,9 @@ object Backup {
             putJsonObject("remind") { put("on", c.remindOn); put("lead", c.remindLead); put("stock", c.stockWarnDays); put("backup", c.backupRemindDays); if (c.expiryWarnDays != Settings().expiryWarnDays) put("expiry", c.expiryWarnDays) }
             if (c.printBw) put("printBw", true)
             if (c.dynamicColor) put("dynamicColor", true)
+            if (c.accent != Accent.Kobalt) put("accent", c.accent.id)
+            if (c.glassClear != Look.CLEAR_DEFAULT) put("glassClear", c.glassClear)
+            if (c.glassBlur != Look.BLUR_DEFAULT) put("glassBlur", c.glassBlur)
             if (c.cyklOn) put("cyklOn", true)
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)
