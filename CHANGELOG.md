@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.32.0-preview
+
+Etap 2b, część druga (`docs/plan-wyglad.md`): szklany arkusz, nowy edytor leku i czcionka Inter, według zaakceptowanych makiet.
+
+- **Arkusz „Pominięta dawka”** wysuwa się od dołu i rozmywa ekran pod spodem (`GlassSheet`). Zamyka go dotknięcie tła, przeciągnięcie za uchwyt albo gest Wstecz; „Zapisz” i „Anuluj” są przypięte na dole, więc widać je też przy dużej czcionce i klawiaturze.
+- **Edytor leku** ma kobaltowy nagłówek z nazwą i dawkowaniem, szklany pasek tytułu i stopkę „Anuluj / Zapisz” (`HeroEditor`). Przy edycji pierwsze jest dawkowanie i zapas (liczba, prognoza dni, pasek), a nazwa na końcu; nowy lek nadal zaczyna się od nazwy. Dawki zmieniają okrągłe przyciski, które TalkBack czyta z nazwą pory.
+- **Przejście karta → edytor:** na liście leków każdy lek ma własną kartę, z której edytor rośnie i do której wraca po zamknięciu lub zapisie.
+- **Czcionka Inter** (SIL OFL 1.1, podzbiór znaków 270 KB, bez sieci) w całej aplikacji i na wykresach, z cyframi równej szerokości. Raporty, wydruki i moduł Cykl mają czcionki jak dotąd. Plik tworzy `scripts/gen-font.py`, licencja jest w APK (`assets/licenses/Inter-OFL.txt`).
+
 ## 0.31.0-preview
 
 Etap 2b, część pierwsza (`docs/plan-wyglad.md`): ekran Leki według zaakceptowanej makiety „Łuk dnia” i pływająca nawigacja ze szkła.

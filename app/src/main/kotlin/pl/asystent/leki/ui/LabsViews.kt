@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -277,7 +276,7 @@ private fun LazyListScope.labCompareSection(s: AppState, ui: LabsUi, days: List<
                         val out = l != null && labFlag(l, r.marker).isNotEmpty()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                             if (l == null) Text("–", style = TextStyle(fontSize = 15.sp, color = pal.ink3))
-                            else FitText(lnum(l.value), TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Mono, color = if (out) pal.warn else pal.ink), wrap = false, minSp = 10f)
+                            else FitText(lnum(l.value), TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (out) pal.warn else pal.ink), wrap = false, minSp = 10f)
                         }
                     }
                 }
@@ -347,7 +346,7 @@ fun LabMap(s: AppState, ui: LabsUi, onOpen: (String) -> Unit) {
                                         if (l == null) Text("–", style = TextStyle(fontSize = 14.sp, color = pal.ink3))
                                         else FitText(
                                             (if (f.startsWith("powyżej")) "▲" else if (f.startsWith("poniżej")) "▼" else "") + lnum(l.value),
-                                            TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Mono, color = if (f.isNotEmpty()) pal.warn else pal.ink), wrap = false, minSp = 9f,
+                                            TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (f.isNotEmpty()) pal.warn else pal.ink), wrap = false, minSp = 9f,
                                         )
                                     }
                                 }

@@ -5,6 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -113,6 +120,8 @@ fun SettingsScreen(
     var pageName by rememberSaveable { mutableStateOf(initialPage) }
     val page = Page.values().firstOrNull { it.name == pageName } ?: Page.Home
     var medEdit by remember { mutableStateOf<Pair<String?, String?>?>(null) } // (id leku, id leku zastępowanego)
+    // skąd rośnie edytor: położenie dotkniętej karty leku; null, gdy otwarto go z innego miejsca
+    var medOrigin by remember { mutableStateOf<Rect?>(null) }
     var medScan by remember { mutableStateOf(false) }
     var medDraft by remember { mutableStateOf<MedDraft?>(null) }
     var medPhoto by remember { mutableStateOf<pl.asystent.leki.ocr.ScanPhoto?>(null) }
@@ -208,11 +217,11 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         LekiButton("Dodaj lek ze zdjęcia opakowania", { medScan = true }, tonal = true, icon = Ph.Camera)
                     })
-                    else LekiCard { active.forEachIndexed { i, m -> if (i > 0) Divider(); MedRow(s, m, today) { medEdit = m.id to null } } }
+                    else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { active.forEach { m -> MedCard(s, m, today) { medOrigin = it; medEdit = m.id to null } } }
                     if (active.any { it.stock != null }) Hint("Pasek zapasu: niebieski to wystarczy, pomarańczowy to kończy się (próg w Ustawieniach → Przypomnienia), czerwony to krytycznie mało. Dotknij leku, żeby uzupełnić zapas.", Modifier.padding(top = 8.dp))
                     if (ended.isNotEmpty()) {
                         LinkButton((if (showEnded) "▾ " else "▸ ") + "Zakończone (${ended.size})", { showEnded = !showEnded }, Modifier.padding(top = 8.dp))
-                        if (showEnded) LekiCard { ended.forEachIndexed { i, m -> if (i > 0) Divider(); MedRow(s, m, today) { medEdit = m.id to null } } }
+                        if (showEnded) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ended.forEach { m -> MedCard(s, m, today) { medOrigin = it; medEdit = m.id to null } } }
                     }
                 }
                 Page.Slots -> item {
@@ -304,7 +313,7 @@ fun SettingsScreen(
     }
 
     if (medScan) MedScanDialog(onDraft = { d, ph -> medScan = false; medDraft = d; medPhoto?.release(); medPhoto = ph; medEdit = null to null }, onClose = { medScan = false })
-    medEdit?.let { (id, rep) -> MedEditor(s, store, id, rep, onClose = { medEdit = null; medDraft = null; medPhoto?.release(); medPhoto = null }, onReplace = { medEdit = null to it }, prefill = medDraft, photo = medPhoto) }
+    medEdit?.let { (id, rep) -> MedEditor(s, store, id, rep, origin = medOrigin, onClose = { medEdit = null; medOrigin = null; medDraft = null; medPhoto?.release(); medPhoto = null }, onReplace = { medOrigin = null; medEdit = null to it }, prefill = medDraft, photo = medPhoto) }
     if (slotEdit != null || slotNew) SlotEditor(s, slotEdit, onSave = { store.update { st -> st.saveSlot(it) }; slotEdit = null; slotNew = false; toast("Zapisano porę dnia") },
         onDelete = { id ->
             val r = s.deleteSlot(id)
@@ -373,7 +382,8 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
 }
 
 @Composable
-private fun MedRow(s: AppState, m: Med, today: LocalDate, onClick: () -> Unit) {
+private fun MedCard(s: AppState, m: Med, today: LocalDate, onClick: (Rect?) -> Unit) {
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val p = m.phaseAt(today) ?: m.phases.first()
     var sub = ""
     if (m.phases.first().from > today) sub = "od ${plDate(m.phases.first().from)}: "
@@ -382,9 +392,10 @@ private fun MedRow(s: AppState, m: Med, today: LocalDate, onClick: () -> Unit) {
     // jedna lista: nazwa, dawkowanie, a gdy zapas jest śledzony, jego stan z paskiem; dotknięcie otwiera edycję (tam uzupełnisz zapas)
     val finished = m.end?.let { it < today } == true
     val f = if (!finished) s.stockForecast(m, today) else null
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(Modifier.fillMaxWidth().onGloballyPositioned { place = it }.clip(shape).background(pal.surface).border(1.dp, pal.line, shape).clickable(role = Role.Button) { onClick(place?.takeIf { it.isAttached }?.boundsInRoot()) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)) {
-            Text(m.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            Text(m.name, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
             Text(sub, style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp))
             if (f != null) {
                 val level = stockLevel(f, s.settings.stockWarnDays)

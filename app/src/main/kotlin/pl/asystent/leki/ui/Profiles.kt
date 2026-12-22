@@ -18,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,7 +85,8 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
             ) {
                 PersonAvatar(name, size = 24)
                 Spacer(Modifier.width(7.dp))
-                Text(
+                // wąski ekran z dużą czcionką: sam awatar z inicjałem (pełne imię jest w menu i w opisie dla czytnika ekranu)
+                if (!tightWidth) Text(
                     name,
                     style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink),
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

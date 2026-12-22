@@ -1,14 +1,12 @@
 package pl.asystent.leki.ui
 
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -48,7 +46,7 @@ import pl.asystent.leki.core.Pt
 private fun DrawScope.text(t: String, x: Float, y: Float, size: Float, color: Color, align: Paint.Align, bold: Boolean = false) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = color.toArgb(); p.textSize = size; p.textAlign = align
-    p.typeface = Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+    ChartFont.apply(p, bold)
     drawContext.canvas.nativeCanvas.drawText(t, x, y, p)
 }
 
