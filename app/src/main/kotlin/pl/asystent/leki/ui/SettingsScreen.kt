@@ -150,7 +150,7 @@ fun SettingsScreen(
     val c = s.settings
     fun setCfg(f: (AppSettings) -> AppSettings) = store.update { it.copy(settings = f(it.settings)) }
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalBarPadding.current)) {
         if (page == Page.Home) {
             item {
                 Text("Ustawienia", style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))

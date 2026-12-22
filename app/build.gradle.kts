@@ -115,7 +115,7 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
-    // pasek dolny albo boczny dobierany do szerokości i wysokości okna (etap 1, docs/plan-wyglad.md)
-    implementation(libs.compose.material3.navigation.suite)
+    // efekt szkła: rozmycie treści pod paskiem nawigacji i pigułkami (Apache-2.0, bez sieci; etap 2b, docs/plan-wyglad.md)
+    implementation(libs.haze.blur)
     implementation(libs.androidx.core.splashscreen)
 }

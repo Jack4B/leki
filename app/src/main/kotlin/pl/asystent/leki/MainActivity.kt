@@ -5,21 +5,14 @@ import android.content.Intent
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.compose.material3.ShortNavigationBarItemDefaults
-import androidx.compose.material3.WideNavigationRailDefaults
-import androidx.compose.material3.WideNavigationRailItemDefaults
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -84,7 +77,17 @@ import pl.asystent.leki.core.lowStock
 import pl.asystent.leki.core.expiryAlerts
 import pl.asystent.leki.core.needBackup
 import pl.asystent.leki.core.scheduleFor
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import pl.asystent.leki.ui.AnalysisEditor
+import pl.asystent.leki.ui.BAR_HEIGHT
+import pl.asystent.leki.ui.GlassNav
+import pl.asystent.leki.ui.GlassPill
+import pl.asystent.leki.ui.LocalBarPadding
+import pl.asystent.leki.ui.LocalRailPadding
+import pl.asystent.leki.ui.RAIL_WIDTH
+import pl.asystent.leki.ui.glass
+import pl.asystent.leki.ui.tightWidth
 import pl.asystent.leki.ui.BodyText
 import pl.asystent.leki.ui.IncomingAi
 import pl.asystent.leki.ui.BpScreen
@@ -198,12 +201,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
         val view = LocalView.current
         val dark = pal.dark
         SideEffect {
-            val w = (view.context as? android.app.Activity)?.window
-            if (w != null) {
-                val c = WindowCompat.getInsetsController(w, view)
-                c.isAppearanceLightStatusBars = !dark
-                c.isAppearanceLightNavigationBars = !dark
-            }
+            // kolor ikon paska stanu zależy od zakładki i jest ustawiany niżej, w jednym miejscu (onHero)
+            (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !dark }
         }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -265,23 +264,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val isLocked = lock?.locked == true
             // telefon obrócony poziomo: niższy nagłówek, żeby wykresy i listy dostały wysokość ekranu
             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            // poziomo (≥ 600 dp szerokości) pasek boczny, żeby wykresy i listy dostały wysokość ekranu; gdy zakładki z etykietami nie zmieszczą się
-            // w wysokości (duża czcionka, niski ekran), niski pasek dolny z ikoną obok etykiety. Pionowo i na tabletach wybór biblioteki.
-            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val adaptiveType = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
-            val navType = if (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600) {
-                val need = 44 + visibleTabs(s.settings).size * 64 * maxOf(1f, fontScale * 0.9f) + 16
-                if (need <= cfg.screenHeightDp - 24) NavigationSuiteType.WideNavigationRailCollapsed else NavigationSuiteType.ShortNavigationBarMedium
-            } else adaptiveType
-            val rail = navType == NavigationSuiteType.WideNavigationRailCollapsed || navType == NavigationSuiteType.WideNavigationRailExpanded || navType == NavigationSuiteType.NavigationRail
-            val barItemColors = ShortNavigationBarItemDefaults.colors(
-                selectedIconColor = pal.accent, selectedTextColorTopIconPosition = pal.accent, selectedTextColorStartIconPosition = pal.accent,
-                selectedIndicatorColor = pal.accentSoft, unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
-            )
-            val railItemColors = WideNavigationRailItemDefaults.colors(
-                selectedIconColor = pal.accent, selectedTextColorTopIconPosition = pal.accent, selectedTextColorStartIconPosition = pal.accent,
-                selectedIndicatorColor = pal.accentSoft, unselectedIconColor = pal.ink3, unselectedTextColor = pal.ink3,
-            )
+            // poziomo (≥ 600 dp szerokości) i na szerokich tabletach pasek boczny, żeby wykresy i listy dostały wysokość ekranu
+            val rail = (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600) || cfg.screenWidthDp >= 840
             val shortScreen = cfg.screenHeightDp < 480
             val navIcons = listOf(Ph.Pill, Ph.Heartbeat, Ph.Flask, Ph.FileText, Ph.GearSix, Ph.CalendarBlank)
             val lateDot: @Composable (Int) -> Unit = { i ->
@@ -295,36 +279,37 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                     }
                 }
             }
-            val navLabel: @Composable (Int) -> Unit = { i -> Text(tabs[i], maxLines = 1, style = TextStyle(fontSize = 12.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)) }
+            // szkło (etap 2b): treść zakładki jest źródłem rozmycia dla pływającego paska i komunikatów. WebView modułu Cykl zostaje nad paskiem,
+            // więc tam pasek nie zasłania strony i nie rozmywa cudzej powierzchni
+            val glass = rememberHazeState()
+            val inset = WindowInsets.safeDrawing.asPaddingValues()
+            val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
+            val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
+            val onHero = tab == 0 && overlays.entries.isEmpty() && !isLocked
+            SideEffect {
+                // kobaltowe pole łuku sięga pod pasek stanu, więc w jasnym motywie ikony systemu muszą być tam jasne
+                (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark && !onHero }
+            }
             CompositionLocalProvider(LocalOverlayHost provides overlays, LocalPersonName provides whoName) {
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             // pod pełnoekranowym edytorem czytnik ekranu nie ma czytać zasłoniętej aplikacji
-            // pasek dolny albo boczny z biblioteki nawigacji adaptacyjnej: ta sama lista zakładek, a biblioteka zużywa wcięcia systemowe po swojej stronie
-            NavigationSuiteScaffold(
-                navigationItems = {
-                    visibleTabs(s.settings).forEach { i ->
-                        NavigationSuiteItem(
-                            selected = tab == i, onClick = { setTab(i) }, icon = { lateDot(i) }, label = { navLabel(i) },
-                            navigationSuiteType = navType, colors = if (rail) railItemColors else barItemColors,
-                        )
-                    }
-                },
-                modifier = if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize(),
-                navigationSuiteType = navType,
-                navigationSuiteColors = NavigationSuiteDefaults.colors(
-                    shortNavigationBarContainerColor = pal.surface, shortNavigationBarContentColor = pal.ink3,
-                    wideNavigationRailColors = WideNavigationRailDefaults.colors(containerColor = pal.surface, contentColor = pal.ink3),
-                ),
-                containerColor = pal.bg,
-            ) {
+            Box(if (overlays.entries.isNotEmpty() || isLocked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
             Scaffold(
                 containerColor = pal.bg,
-                snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, containerColor = pal.ink, contentColor = pal.bg, actionColor = snackAction(), shape = CtlShape) } },
+                // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
+                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End),
+                snackbarHost = {
+                    SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = barPad)) { data ->
+                        Snackbar(data, Modifier.glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f)), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = snackAction(), shape = GlassPill)
+                    }
+                },
                 topBar = {
                     Column(
-                        Modifier.fillMaxWidth().background(pal.bg).statusBarsPadding()
-                            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)),
+                        Modifier.fillMaxWidth().background(if (tab == 0) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
+                            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
                     ) {
                         Row(
                             // niski ekran (telefon obrócony): jedna linia tytułu bez nazwy aplikacji
@@ -332,12 +317,12 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                if (!shortScreen) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.ink3))
+                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (tab == 0) pal.heroInk2 else pal.ink3))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
-                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = pal.ink), minSp = 14f, wrap = false)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (tab == 0) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
-                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = 136.dp))
+                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.padding(end = 4.dp).widthIn(max = if (tightWidth) 96.dp else 136.dp))
                             IconAction(Ph.Notebook, "Zasady i notatki", { rules = true })
                             Box {
                                 IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4)
@@ -349,12 +334,18 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 }
                             }
                         }
-                        Divider()
+                        if (tab != 0) Divider()
                     }
                 },
             ) { padding ->
                 // imePadding: od Androida 15 okno nie zmniejsza się samo przy klawiaturze, a pole wpisywania nie może zostać zasłonięte
-                Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
+                CompositionLocalProvider(LocalBarPadding provides barPad, LocalRailPadding provides railPad) {
+                Box(
+                    Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
+                        // ekran Leki poziomo sam prowadzi łuk pod paskiem bocznym
+                        .padding(start = if (tab == 0) 0.dp else railPad, bottom = if (tab == TAB_CYKL) barPad else 0.dp).fillMaxSize(),
+                ) {
+                    Box(Modifier.fillMaxSize().hazeSource(glass)) {
                     val nav = Nav(
                         goSettings = { setTab(4) },
                         newMed = { setTab(4); newMed = true },
@@ -382,10 +373,18 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             )
                         }
                     } }
+                    }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (tab == 0) railPad else 0.dp, bottom = if (tab == TAB_CYKL) 0.dp else barPad))
+                }
                 }
             }
+            val navTabs = visibleTabs(s.settings).map { it to tabs[it] }
+            GlassNav(
+                glass, navTabs, tab, rail, setTab,
+                if (rail) Modifier.align(Alignment.CenterStart).padding(start = railPad - RAIL_WIDTH - 8.dp, top = inset.calculateTopPadding() + 8.dp, bottom = inset.calculateBottomPadding() + 8.dp)
+                else Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = sysBottom + 12.dp),
+            ) { i -> lateDot(i) }
             }
             // odpowiedź AI udostępniona z innej aplikacji: edytor analizy otwiera się od razu z wczytanym tekstem
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)

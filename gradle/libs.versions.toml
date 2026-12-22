@@ -15,6 +15,7 @@ fragment = "1.9.2"
 coroutines = "1.10.2"
 # Etap 0b (0.28): AGP 9 (Kotlin wbudowany w AGP), compileSdk 37.1, Compose BOM 2026.12 (Material 3 1.5). Przed podniesieniem wersji sprawdź minCompileSdk w aar-metadata.properties.
 splashscreen = "1.2.0"
+haze = "2.3.0"
 healthConnect = "1.1.0"
 
 [libraries]
@@ -30,7 +31,7 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-material3-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }

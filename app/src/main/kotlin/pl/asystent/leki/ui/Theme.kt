@@ -34,6 +34,15 @@ data class Palette(
     val dangerLine: Color = if (dark) Color(0xFF692B27) else Color(0xFFF2B8B5),
     /** Wyraźniejsze obramowanie pól formularza i przycisków (kontrast WCAG ≥ 3:1 względem tła karty). */
     val ctlLine: Color = if (dark) Color(0xFF4B5C7C) else Color(0xFF8B97AB),
+    /** Pole z łukiem dnia na ekranie Leki: tło, tekst, linia łuku i ostrzeżenie (spóźniona pora). */
+    val hero: Color = if (dark) Color(0xFF13254F) else Color(0xFF1E4DB7),
+    val heroInk: Color = if (dark) Color(0xFFE9EEF8) else Color(0xFFFFFFFF),
+    val heroInk2: Color = if (dark) Color(0xFFBAC5DA) else Color(0xFFDCE6FB),
+    val heroLine: Color = if (dark) Color(0xFF8AB4FF) else Color(0xFFFFFFFF),
+    val heroWarn: Color = if (dark) Color(0xFFF5BC62) else Color(0xFFFFD27A),
+    /** Szkło (pasek nawigacji, pigułka, komunikat): kolor z przezroczystością nad rozmytą treścią i jaśniejsza krawędź. */
+    val glass: Color = if (dark) Color(0xB8182136) else Color(0xB8FFFFFF),
+    val glassLine: Color = if (dark) Color(0x2EFFFFFF) else Color(0xCCFFFFFF),
 )
 
 val LightPalette = Palette(
@@ -72,6 +81,9 @@ fun paletteFrom(c: ColorScheme, dark: Boolean): Palette {
         bg = c.surfaceContainerLow, surface = if (dark) c.surfaceContainer else c.surfaceContainerLowest, sunken = c.surfaceContainerHigh,
         ink = c.onSurface, ink2 = c.onSurfaceVariant, ink3 = lerp(c.onSurfaceVariant, c.outline, 0.5f), line = c.outlineVariant,
         accent = c.primary, accentInk = c.onPrimary, accentSoft = c.primaryContainer, ctlLine = c.outline,
+        hero = if (dark) c.primaryContainer else c.primary, heroInk = if (dark) c.onPrimaryContainer else c.onPrimary,
+        heroInk2 = (if (dark) c.onPrimaryContainer else c.onPrimary).copy(alpha = 0.88f), heroLine = if (dark) c.primary else c.onPrimary,
+        glass = (if (dark) c.surfaceContainerHigh else c.surfaceContainerLowest).copy(alpha = 0.72f),
     )
 }
 

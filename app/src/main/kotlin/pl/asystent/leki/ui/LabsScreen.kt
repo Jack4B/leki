@@ -96,7 +96,7 @@ fun LabsScreen(s: AppState, store: Store, onImport: () -> Unit, modifier: Modifi
     // „wstecz” w szczegółach parametru wraca do listy badań, a nie do innej zakładki
     androidx.activity.compose.BackHandler(enabled = open != null) { openId = "" }
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBarPadding.current)) {
         if (open == null) {
             item {
                 val subTabs = listOf(

@@ -58,6 +58,8 @@ import pl.asystent.leki.ui.ReviewState
 import pl.asystent.leki.ui.SettingsScreen
 import pl.asystent.leki.ui.pal
 import java.io.File
+import pl.asystent.leki.core.markSlot
+import pl.asystent.leki.core.scheduleFor
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -75,6 +77,8 @@ class ScreenshotTest {
     private val state: AppState = Backup.parseState(javaClass.getResourceAsStream("/state.json")!!.readBytes().toString(Charsets.UTF_8))
     private val store = Store(File(System.getProperty("java.io.tmpdir"), "leki-screens-" + System.nanoTime()))
     private val nav = Nav({}, {})
+    /** Dzisiejszy dzień z odhaczoną pierwszą porą (oś dnia ma wtedy porę zamkniętą, bieżącą i przyszłe). */
+    private val dayState: AppState = LocalDate.now().let { d -> state.sortedSlots().firstOrNull { sl -> state.scheduleFor(d).any { it.slot.id == sl.id } }?.let { state.markSlot(d, it.id, d, d.atTime(8, 5)) } ?: state }
 
     private val registryOwner = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -93,7 +97,8 @@ class ScreenshotTest {
     /** Próba wytrzymałości: wąski telefon (320 dp) i powiększona czcionka systemowa (130%); etykiety i przyciski mają się mieścić, bez łamania słów w środku. */
     private fun narrow(name: String, mode: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) = shot(name, mode) {
         val d = androidx.compose.ui.platform.LocalDensity.current
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale = 1.3f)) {
+        val cfg = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply { screenWidthDp = 320 }
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale = 1.3f), androidx.compose.ui.platform.LocalConfiguration provides cfg) {
             Box(Modifier.androidx_width(320.dp)) { content() }
         }
     }
@@ -156,17 +161,21 @@ class ScreenshotTest {
      * Cała aplikacja z nawigacją (etap 1): pionowo pasek dolny, poziomo (915×412 dp, jak duży telefon obrócony) pasek boczny,
      * a poziomo z czcionką 130% niski pasek dolny, bo zakładki z etykietami nie mieszczą się w wysokości paska bocznego.
      */
-    private fun shell(name: String, wDp: Int, hDp: Int, fontScale: Float = 1f) {
+    private fun shell(name: String, wDp: Int, hDp: Int, fontScale: Float = 1f, st: AppState = dayState, tab: Int? = null) {
         paparazzi.unsafeUpdateConfig(
             deviceConfig = DeviceConfig.PIXEL_5.copy(
                 screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
                 orientation = if (wDp > hDp) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
             ),
         )
-        store.replace(state)
-        paparazzi.snapshot(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store) } }
+        store.replace(st)
+        paparazzi.snapshot(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store, requestedTab = tab) } }
     }
     @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
+    @Test fun szkieletRaport() = shell("szkielet-raport", 393, 760, tab = 3)
+    @Test fun szkieletCiemny() = shell("szkielet-ciemny", 393, 760, st = dayState.copy(settings = dayState.settings.copy(theme = ThemeMode.Dark)))
+    /** Najtrudniejszy przypadek paska: wąski telefon, czcionka 130% i pięć zakładek (włączony Cykl). */
+    @Test fun szkieletWaski() = shell("szkielet-waski", 320, 640, 1.3f, dayState.copy(settings = dayState.settings.copy(cyklOn = true)))
     @Test fun szkieletPoziomo() = shell("szkielet-poziomo", 915, 412)
     @Test fun szkieletPoziomoDuzaCzcionka() = shell("szkielet-poziomo-duza-czcionka", 915, 412, 1.3f)
 

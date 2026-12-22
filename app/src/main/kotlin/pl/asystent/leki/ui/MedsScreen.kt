@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -46,6 +49,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +113,10 @@ import pl.asystent.leki.core.stockText
 import pl.asystent.leki.core.toggleDose
 import pl.asystent.leki.core.unmarkDoses
 import kotlinx.coroutines.launch
+import pl.asystent.leki.core.ArcNode
+import pl.asystent.leki.core.ArcState
+import pl.asystent.leki.core.DayRec
+import pl.asystent.leki.core.dayArc
 import pl.asystent.leki.core.TodoItem
 import pl.asystent.leki.core.TodoKind
 import pl.asystent.leki.core.openDoses
@@ -127,15 +146,27 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
 
     val st = s.dayStats(sel)
     val rec = s.day(sel)
-    val strip = run {
-        var from = maxOf(today.minusDays(30), s.firstDate(today))
-        var to = today.plusDays(7)
-        if (sel < from) from = sel
-        if (sel > to) to = sel
-        generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
+    val nowMin = now.toLocalTime().minutes
+    val arc = s.dayArc(sel, today, nowMin)
+    val todo = if (sel == today) s.todoItems(today, nowMin) else emptyList()
+    var todoOpen by rememberSaveable { mutableStateOf(false) }
+    // zamknięte pory są zwinięte do jednej linii; dotknięcie rozwija (zmiana godziny, cofnięcie)
+    var openedSlots by rememberSaveable(selStr) { mutableStateOf(emptyList<String>()) }
+    val pill = when {
+        sel != today -> HeroPill("Przeglądasz inny dzień", "Dziś jest ${longDay(today).replaceFirstChar { it.lowercase() }}", "Dziś", false) { select(today) }
+        todo.isNotEmpty() -> HeroPill("Do załatwienia: ${todo.size}", todo.joinToString(", ") { if (it.kind == TodoKind.Expiry) "Termin: ${it.title}" else it.title }, if (todoOpen) "Ukryj" else "Pokaż", todo.any { it.urgent }) { todoOpen = !todoOpen }
+        else -> null
     }
+    val hour = now.hour
+    val hero: @Composable (Modifier, Color) -> Unit = { m, below -> DayHero(arc, sel, today, night = hour >= 20 || hour < 6, onSelect = ::select, onAdd = nav.newMed, pill = pill, modifier = m, below = below) }
+    // telefon poziomo: łuk w osobnej kolumnie po lewej (pod pływającym paskiem bocznym), oś czasu po prawej
+    val cfg = LocalConfiguration.current
+    val wide = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp)) {
+    Row(modifier.fillMaxSize()) {
+    if (wide) Box(Modifier.weight(0.48f).fillMaxHeight().background(pal.hero).verticalScroll(rememberScrollState()).padding(start = LocalRailPadding.current, bottom = 8.dp)) { hero(Modifier, pal.hero) }
+    LazyColumn(Modifier.weight(0.52f), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (wide) 8.dp else 0.dp, bottom = 28.dp + LocalBarPadding.current)) {
+        if (!wide) item(key = "hero") { hero(Modifier.fullBleed(16.dp), pal.bg) }
         item { StorageProblemBanner(store, Modifier.padding(top = 6.dp)) }
         if (recovered.isNotEmpty() && !store.readOnly) item {
             AlertBox(
@@ -147,81 +178,10 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
             )
         }
 
-        // Pasek dni + szybkie przejście do dzisiaj, kalendarza i leków
-        item {
-            val stripState = rememberLazyListState()
-            LaunchedEffect(selStr, strip.size) {
-                val i = strip.indexOf(sel)
-                if (i >= 0) stripState.scrollToItem(maxOf(0, i - 2))
-            }
-            LazyRow(state = stripState, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                items(strip, key = { it.toEpochDay() }) { d ->
-                    val ds = s.dayStats(d)
-                    DayChip(d, today, selected = d == sel, stats = ds, hasEvent = s.events.any { it.date == d }) { select(d) }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LekiButton("Dziś", { select(today) }, small = true, tonal = sel != today, primary = false, icon = Ph.CalendarCheck)
-                DatePickerButton(sel, { select(it) })
-                Spacer(Modifier.weight(1f))
-                // tylko jeden przycisk po prawej, żeby rząd mieścił się na wąskim ekranie (lista leków jest pod planem dnia)
-                LekiButton("Dodaj lek", nav.newMed, small = true, tonal = true, icon = Ph.Plus)
-            }
-        }
-
-        // Karta podsumowania wybranego dnia (koło postępu, najbliższa pora, potas i woda)
-        item {
-            val nextSlot = s.sortedSlots().firstOrNull { sl ->
-                st.items.any { it.slot.id == sl.id && it.key !in rec.taken && it.key !in rec.skipped }
-            }
-            LekiCard(Modifier.padding(top = 12.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (st.tot > 0) ProgressRing(st.n, st.tot, size = 58.dp)
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(longDay(sel), style = TextStyle(fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = pal.ink), modifier = Modifier.weight(1f, fill = false))
-                                if (sel == today || sel > today) {
-                                    StatusPill(if (sel == today) "dziś" else "plan", kind = "ok")
-                                }
-                            }
-                            if (st.tot > 0) {
-                                val statusLine = when {
-                                    st.complete -> "Wszystkie dawki z planu przyjęte."
-                                    sel > today -> "Zaplanowano ${st.tot} ${plN(st.tot, "dawkę", "dawki", "dawek")}."
-                                    nextSlot != null -> "Do przyjęcia: ${nextSlot.name} (${nextSlot.time.hhmm()})"
-                                    else -> "Przyjęto ${st.n} z ${st.tot} dawek."
-                                }
-                                Text(
-                                    statusLine,
-                                    style = TextStyle(
-                                        fontSize = 14.5.sp,
-                                        fontWeight = if (!st.complete && nextSlot != null && sel <= today) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (!st.complete && nextSlot != null && sel <= today) pal.accent else pal.ink2,
-                                    ),
-                                    modifier = Modifier.padding(top = 3.dp),
-                                )
-                            }
-                            if (st.hasMmol || s.settings.waterGoal > 0) {
-                                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (st.hasMmol) StatusPill("Potas: ${num(st.mmolTaken)}/${num(st.mmolPlan)} mmol")
-                                    if (s.settings.waterGoal > 0) StatusPill("Woda: ${num(rec.water * s.settings.glassMl / 1000.0)} l")
-                                }
-                            }
-                        }
-                    }
-                    if (st.tot > 1 && sel <= today && !st.complete) {
-                        Divider()
-                        LinkButton("Zaznacz wszystkie dawki z dnia jako przyjęte", { store.update { it.markAll(sel, today, now) } })
-                    }
-                }
-            }
-        }
-
         // „Do załatwienia” (core/Todo.kt): spóźnione pory, kończący się zapas, terminy ważności i recepty, kopia zapasowa; każda sprawa z jedną akcją.
         // Tylko w widoku dzisiejszego dnia (to sprawy na teraz, a nie na przeglądany dzień).
-        if (sel == today) {
-            val todo = s.todoItems(today, now.toLocalTime().minutes)
+        // Licznik i skrót są w szklanej pigułce na łuku ([HeroPill]); lista rozwija się po dotknięciu.
+        if (todoOpen) {
             if (todo.isNotEmpty()) item(key = "todo") {
                 TodoCard(todo) { t ->
                     when (t.kind) {
@@ -236,6 +196,13 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                         TodoKind.Backup -> onGoData()
                     }
                 }
+            }
+        }
+
+        if (st.tot > 0 && (st.hasMmol || s.settings.waterGoal > 0)) item {
+            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (st.hasMmol) StatusPill("Potas: ${num(st.mmolTaken)}/${num(st.mmolPlan)} mmol")
+                if (s.settings.waterGoal > 0) StatusPill("Woda: ${num(rec.water * s.settings.glassMl / 1000.0)} l")
             }
         }
 
@@ -311,48 +278,22 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
         } else if (st.tot == 0) item {
             EmptyBox("Na ten dzień nie zaplanowano żadnych leków.", Modifier.padding(top = 20.dp))
         } else {
-            s.sortedSlots().forEach { slot ->
-                val items = st.items.filter { it.slot.id == slot.id }
-                if (items.isEmpty()) return@forEach
-                val late = lateState(sel, slot.time, today, now.toLocalTime().minutes, s.settings.lateMin)
+            arc.nodes.forEachIndexed { idx, node ->
+                val items = st.items.filter { it.slot.id == node.slotId }
                 val openKeys = items.filter { it.key !in rec.taken && it.key !in rec.skipped }.map { it.key }
-                val lateN = if (late == "late") openKeys.size else 0
-                item(key = "slot" + slot.id) {
-                    Column(Modifier.padding(top = 20.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (openKeys.isEmpty()) pal.accentSoft else pal.sunken), contentAlignment = Alignment.Center) {
-                                    PhIcon(slotIcon(slot.time), size = 18.dp, tint = if (openKeys.isEmpty()) pal.accent else pal.ink2)
-                                }
-                                Column(Modifier.padding(start = 10.dp)) {
-                                    Text(slot.name, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink))
-                                    // jeden tekst (zawija się między słowami, a nie w środku „spóźnione” obok przycisku na wąskim ekranie)
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(color = pal.ink3, fontFeatureSettings = TNUM)) { append(slot.time.hhmm()) }
-                                            if (lateN > 0) withStyle(SpanStyle(color = pal.warn, fontWeight = FontWeight.SemiBold)) { append(" · spóźnione: $lateN") }
-                                        },
-                                        style = TextStyle(fontSize = 13.sp),
-                                    )
-                                }
-                            }
-                            if (sel <= today && openKeys.size >= 2) {
-                                LekiButton(
-                                    "Weź porę (${openKeys.size})",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        store.update { it.markSlot(sel, slot.id, today, now) }
-                                        undo("Odhaczono porę: ${slot.name} (${openKeys.size})") {
-                                            store.update { it.unmarkDoses(sel, openKeys).clearTimer() }
-                                        }
-                                    },
-                                    small = true, primary = late == "late", tonal = late != "late", icon = Ph.Check,
-                                )
-                            } else if (openKeys.isEmpty() && items.any { it.key in rec.taken }) {
-                                StatusPill("Komplet", kind = "ok", icon = Ph.Check)
-                            }
-                        }
-                        LekiCard {
+                val late = lateState(sel, node.time, today, nowMin, s.settings.lateMin)
+                // bieżąca pora (następna albo spóźniona) ma duży przycisk, zamknięta zwija się do jednej linii
+                val current = node.state == ArcState.Next || node.state == ArcState.Late
+                fun take() {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    val timer = items.any { it.key in openKeys && it.med.timerMin > 0 }
+                    store.update { it.markSlot(sel, node.slotId, today, now) }
+                    undo("Odhaczono: ${node.name}") { store.update { st2 -> st2.unmarkDoses(sel, openKeys).let { if (timer) it.clearTimer() else it } } }
+                }
+                item(key = "slot" + node.slotId) {
+                    TimelineRow(node, first = idx == 0, last = idx == arc.nodes.lastIndex, Modifier.padding(top = if (idx == 0) 16.dp else 0.dp).animateItem()) {
+                        if (openKeys.isEmpty() && node.slotId !in openedSlots) ClosedSlot(node, items, rec) { openedSlots = openedSlots + node.slotId }
+                        else SlotCard(node, current, onCollapse = if (openKeys.isEmpty()) ({ openedSlots = openedSlots - node.slotId }) else null) {
                             items.forEachIndexed { i, x ->
                                 if (i > 0) Divider()
                                 DoseRow(
@@ -360,16 +301,25 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     onToggle = {
                                         if (sel > today) toast("Nie można odhaczać dawek z przyszłości.")
                                         else {
-                                            haptic.performHapticFeedback(if (x.key in rec.taken) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                            val on = x.key in rec.taken
+                                            haptic.performHapticFeedback(if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                                             store.update { it.toggleDose(sel, x.key, today, now) }
+                                            // ostatnia dawka zwija porę, więc cofnięcie musi być od razu pod ręką
+                                            if (!on && openKeys == listOf(x.key)) undo("Odhaczono: ${node.name}") { store.update { st2 -> st2.unmarkDoses(sel, openKeys).let { if (x.med.timerMin > 0) it.clearTimer() else it } } }
                                         }
                                     },
                                     onSkip = { skipFor = x }, onTime = { timeFor = x },
                                 )
                             }
+                            if (sel <= today && openKeys.isNotEmpty() && (current || openKeys.size > 1)) BigTakeButton(
+                                if (openKeys.size == 1) "Wzięte" else if (openKeys.size == 2) "Weź obie" else "Weź wszystkie (${openKeys.size})", primary = current, onClick = ::take,
+                            )
                         }
                     }
                 }
+            }
+            if (sel <= today && arc.nodes.count { it.open > 0 } > 1) item(key = "all") {
+                LinkButton("Zaznacz wszystkie dawki z dnia jako przyjęte", { store.update { it.markAll(sel, today, now) } })
             }
         }
 
@@ -514,6 +464,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
             }
         }
     }
+    }
 
     skipFor?.let { x ->
         SkipDialog(x, sel, rec.skipped[x.key], onSave = { r, n -> store.update { it.skipDose(sel, x.key, r, n) }; skipFor = null; toast("Zapisano pominięcie dawki") },
@@ -588,26 +539,97 @@ fun lateState(sel: LocalDate, slotTime: LocalTime, today: LocalDate, nowMinutes:
     return if (nowMinutes > slotTime.minutes + lateMin) "late" else ""
 }
 
+/** Rozciąga element listy na całą szerokość ekranu mimo poziomego marginesu listy ([margin]). */
+private fun Modifier.fullBleed(margin: Dp): Modifier = layout { m, c ->
+    val e = margin.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
+/** Wiersz osi czasu: godzina i znacznik stanu po lewej (kształt, nie tylko kolor), linia łącząca pory i treść po prawej. */
 @Composable
-private fun DayChip(d: LocalDate, today: LocalDate, selected: Boolean, stats: pl.asystent.leki.core.DayStats, hasEvent: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) pal.accent else pal.surface
-    val fg = if (selected) pal.accentInk else pal.ink
-    val sub = if (selected) pal.accentInk else pal.ink3
-    Column(
-        Modifier.width(58.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, if (selected) pal.accent else pal.line, RoundedCornerShape(16.dp)).background(bg)
-            .clickable(role = Role.Tab, onClick = onClick).padding(top = 9.dp, bottom = 8.dp)
-            .semantics { contentDescription = longDay(d) + if (stats.tot > 0) ", przyjęto ${stats.n} z ${stats.tot}" else "" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(if (d == today) "DZIŚ" else Pl.dowShort[d.jsDow].uppercase(), style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = sub, letterSpacing = 0.5.sp))
-        Text("%02d".format(d.dayOfMonth), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = fg))
-        Row(Modifier.heightIn(min = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (hasEvent) PhIcon(Ph.Flask, size = 11.dp, tint = sub)
-            if (stats.tot > 0) {
-                if (stats.complete) PhIcon(Ph.CheckCircle, size = 12.dp, tint = if (selected) pal.accentInk else pal.accent)
-                else Text("${stats.n}/${stats.tot}", style = TextStyle(fontSize = 11.sp, fontFeatureSettings = TNUM, color = sub))
+private fun TimelineRow(n: ArcNode, first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
+    val col = 48.dp * scale
+    val done = n.state == ArcState.Done || n.state == ArcState.Skipped
+    val warn = n.state == ArcState.Late || n.state == ArcState.Missed
+    val main = if (warn) pal.warn else if (done || n.state == ArcState.Next) pal.accent else pal.ctlLine
+    val rest = pal.line; val inside = pal.accentInk; val bg = pal.bg
+    // wąski ekran albo duża czcionka: godzina i znacznik nad kartą zamiast kolumny z boku, żeby karta dostała całą szerokość
+    val tight = tightWidth
+    val timeStyle = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (warn || n.state == ArcState.Next) main else pal.ink2)
+    val marks = Modifier.drawBehind {
+            val x = if (tight) 12.dp.toPx() else (col / 2).toPx(); val r = 11.dp.toPx(); val cy = if (tight) 13.dp.toPx() else 20.sp.toPx() + 6.dp.toPx() + r
+            val gap = 4.dp.toPx(); val w = 3.dp.toPx()
+            if (!last && !tight) drawLine(if (done) main else rest, Offset(x, cy + r + gap), Offset(x, size.height), w)
+            val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            when {
+                n.state == ArcState.Done -> { drawCircle(main, r, Offset(x, cy)); drawPath(Path().apply { moveTo(x - 4.6.dp.toPx(), cy + 0.3.dp.toPx()); relativeLineTo(3.2.dp.toPx(), 3.2.dp.toPx()); relativeLineTo(6.dp.toPx(), -6.4.dp.toPx()) }, inside, style = line) }
+                n.state == ArcState.Skipped -> { drawCircle(main, r, Offset(x, cy)); drawLine(inside, Offset(x - 4.dp.toPx(), cy), Offset(x + 4.dp.toPx(), cy), 2.dp.toPx(), StrokeCap.Round) }
+                warn -> { drawCircle(main, r, Offset(x, cy)); drawLine(bg, Offset(x, cy - 5.dp.toPx()), Offset(x, cy + 1.dp.toPx()), 2.4.dp.toPx(), StrokeCap.Round); drawCircle(bg, 1.5.dp.toPx(), Offset(x, cy + 4.8.dp.toPx())) }
+                else -> drawCircle(main, r - 2.dp.toPx(), Offset(x, cy), style = Stroke((if (n.state == ArcState.Next) 4.5.dp else 3.dp).toPx()))
             }
         }
+    if (tight) Column(modifier.fillMaxWidth().then(marks).padding(bottom = 14.dp)) {
+        Text(n.time.hhmm(), Modifier.padding(start = 32.dp, bottom = 4.dp).heightIn(min = 26.dp), style = timeStyle)
+        content()
+    } else Row(modifier.fillMaxWidth().then(marks)) {
+        Text(n.time.hhmm(), Modifier.width(col), style = timeStyle, textAlign = TextAlign.Center)
+        Box(Modifier.weight(1f).padding(start = 10.dp, bottom = 14.dp).heightIn(min = 50.dp)) { content() }
+    }
+}
+
+/** Zamknięta pora w jednej linii: co i kiedy wzięto; dotknięcie rozwija kartę z dawkami. */
+@Composable
+private fun ClosedSlot(n: ArcNode, items: List<Item>, rec: DayRec, onOpen: () -> Unit) {
+    val skipped = items.count { it.key in rec.skipped }
+    val times = items.mapNotNull { rec.times[it.key] }.distinct().sorted()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CtlShape).clickable(role = Role.Button, onClickLabel = "Pokaż dawki", onClick = onOpen).padding(start = 4.dp, end = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(n.name + if (skipped > 0) ": pominięte $skipped z ${items.size}" else ": komplet", style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+            val at = when { times.isEmpty() -> ""; times.first() == times.last() -> ", ${times.first().hhmm()}"; else -> ", ${times.first().hhmm()}–${times.last().hhmm()}" }
+            Text(items.joinToString(", ") { it.med.name } + at, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM, color = pal.ink3), maxLines = 2)
+        }
+        PhIcon(Ph.CaretRight, size = 15.dp)
+    }
+}
+
+/** Karta pory z dawkami; bieżąca pora ma cień i podpis, spóźniona obramowanie ostrzeżenia. */
+@Composable
+private fun SlotCard(n: ArcNode, current: Boolean, onCollapse: (() -> Unit)?, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier.fillMaxWidth().then(if (current) Modifier.shadow(10.dp, shape, ambientColor = pal.accent, spotColor = pal.accent) else Modifier).clip(shape).background(pal.surface)
+            .border(1.dp, if (n.state == ArcState.Late) pal.warnLine else if (current) pal.accentSoft else pal.line, shape),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(n.name, Modifier.weight(1f), style = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+            if (onCollapse != null) LinkButton("Zwiń", onCollapse)
+            else when (n.state) {
+                ArcState.Next -> Text("następna", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
+                ArcState.Late -> Text("spóźniona", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                ArcState.Missed -> Text("bez odhaczenia: ${n.open}", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                else -> {}
+            }
+        }
+        content()
+    }
+}
+
+/** Główne działanie pory: pełna szerokość karty i 52 dp wysokości, żeby trafić kciukiem bez celowania. */
+@Composable
+private fun BigTakeButton(text: String, primary: Boolean, onClick: () -> Unit) {
+    val fg = if (primary) pal.accentInk else pal.accent
+    Row(
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp).fillMaxWidth().heightIn(min = if (primary) 52.dp else 46.dp).clip(GlassPill)
+            .background(if (primary) pal.accent else pal.accentSoft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        PhIcon(Ph.Check, size = 18.dp, tint = fg)
+        Text(text, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = fg))
     }
 }
 
