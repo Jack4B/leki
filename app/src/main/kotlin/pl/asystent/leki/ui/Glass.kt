@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -78,19 +79,33 @@ val BAR_HEIGHT = 66.dp
 
 /** Mało miejsca na tekst w poziomie (wąski telefon albo duża czcionka): układy przechodzą na jedną kolumnę, żeby słowa nie łamały się w środku. */
 val tightWidth: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 300
-val RAIL_WIDTH = 78.dp
+val RAIL_WIDTH = 88.dp
 
 @Composable
 private fun GlassTab(on: Boolean, onClick: () -> Unit, label: String, modifier: Modifier, icon: @Composable () -> Unit) {
     val fg = if (on) pal.accentInk else pal.ink2
     Column(
-        modifier.clip(RoundedCornerShape(28.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = 3.dp, vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(26.dp)).background(if (on) pal.accent else Color.Transparent).selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = TAB_PAD, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         CompositionLocalProvider(LocalContentColor provides fg) { icon() }
-        // „Ciśnienie” przy pięciu zakładkach i czcionce 130% zmniejsza się, zamiast urwać
-        FitText(label, TextStyle(fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, color = fg), textAlign = TextAlign.Center, minSp = 7f, wrap = false)
+        // „Ciśnienie” przy pięciu zakładkach i czcionce 130% zmniejsza się, zamiast urwać; grubość jest stała, więc szerokość napisu się nie zmienia
+        FitText(label, TAB_TEXT.copy(color = fg), textAlign = TextAlign.Center, minSp = 7f, wrap = false)
     }
+}
+
+private val TAB_PAD = 7.dp
+private val TAB_TEXT = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+
+/**
+ * Udziały zakładek w szerokości paska: długość napisu i ten sam margines po bokach dla każdej. Przy równych szerokościach „Ciśnienie”
+ * dotykało krawędzi zaznaczenia, a obok „Leki” zostawało puste miejsce.
+ */
+@Composable
+private fun tabWeights(names: List<String>): List<Float> {
+    val measurer = rememberTextMeasurer()
+    val pad = with(LocalDensity.current) { 28.dp.toPx() }
+    return names.map { measurer.measure(it, TAB_TEXT.inter(), maxLines = 1, softWrap = false).size.width + pad }
 }
 
 /** Pływający pasek nawigacji: na dole (pionowo) albo z lewej ([rail], telefon poziomo). [tabs]: numer zakładki i nazwa. */
@@ -105,7 +120,10 @@ fun GlassNav(state: HazeState?, tabs: List<Pair<Int, String>>, selected: Int, ra
     else Row(
         modifier.shadow(10.dp, shape).glass(state, shape).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = BAR_HEIGHT).padding(5.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) { tabs.forEach { (i, name) -> GlassTab(selected == i, { onSelect(i) }, name, Modifier.weight(1f).heightIn(min = BAR_HEIGHT - 10.dp)) { icon(i) } } }
+    ) {
+        val weights = tabWeights(tabs.map { it.second })
+        tabs.forEachIndexed { k, (i, name) -> GlassTab(selected == i, { onSelect(i) }, name, Modifier.weight(weights[k]).heightIn(min = BAR_HEIGHT - 10.dp)) { icon(i) } }
+    }
 }
 
 /** Przycisk w kształcie pigułki na szklanych arkuszach i w stopce edytora; tło zawsze pełne poza [plain] (sam tekst na szkle). */

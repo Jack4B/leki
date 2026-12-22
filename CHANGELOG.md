@@ -1,5 +1,20 @@
 # Zmiany
 
+## 0.34.0-preview
+
+Etap 3b: sekcja Cykl napisana od nowa jako zwykłe ekrany aplikacji (Compose), według zaakceptowanej makiety, z ekranem „Dziś” w wariancie B („Fala”). Dziennik, format zapisu i reguły prognozy zostają bez zmian.
+
+- **Menu zawsze na górze:** szklany przełącznik Dziś, Kalendarz, Wykresy, Dane nie przewija się z ekranem. Znika osadzona strona WWW, która migotała i gubiła menu.
+- **Dziś:** kobaltowe pole z dniem cyklu, zdaniem o dzisiejszym dniu i krzywą szansy poczęcia. Przesuwanie palcem pokazuje dymek dla każdego dnia, a pasek pod krzywą okres, prognozę okresu, okno płodne i szacowaną owulację. Pod nim szklana karta „Następny okres / Okno płodne”, kafelki szybkiego zapisu z „Cofnij” i rozwijane „Skąd ta prognoza”.
+- **Kalendarz:** okres i okno płodne jako ciągłe pasy; prognoza jest przerywana, a dni możliwe mają samą obwódkę, więc rodzaje dni różnią się też kształtem. Zmiana miesiąca palcem lub strzałkami, powrót do dziś, karta wybranego dnia.
+- **Zapis dnia** na szklanym arkuszu: znaczniki, obfitość, suwak bólu, test ciążowy, lek i notatka.
+- **Wykresy:** długość cykli ze średnią z 3 cykli i pasmem 24–38 dni (6, 12 lub wszystkie), ocena osi FIGO, trend i faza przejściowa, oś cykli, podsumowanie wpisów intymnych (tylko na ekranie) i lista cykli.
+- **Dane:** tryb prognoz, wiek i faza lutealna, raport tekstowy i skrót do raportu dla lekarza, kopia i wczytywanie, usunięcie dziennika z możliwością przywrócenia poprzedniej wersji.
+- **„Okno płodne”**, które już trwa, pokazuje prawdziwy początek i szczyt (wcześniej zaczynało się od dzisiejszej daty).
+- **Przyciski:** zakładki paska mają szerokość według napisu i stały margines, więc „Ciśnienie” nie dotyka krawędzi zaznaczenia. Osoba, notatki i ustawienia w nagłówku kobaltowych ekranów są w tym samym szklanym stylu co przyciski wykresu, z odstępami; w nagłówku widać samo imię, o ile się nie powtarza. Komunikaty „Cofnij” nie dotykają krawędzi ekranu.
+- **Formularz ciśnienia:** nazwa „Rozkurczowe” nie łamie się w środku słowa przy powiększonej czcionce.
+- **W kodzie:** obliczenia cyklu są w `core` (`Cy*.kt`). `CyParityTest` porównuje je z dawnym modułem TypeScript na 80 wymyślonych, losowanych dziennikach (każdy dzień z 180, prognoza, FIGO, STRAW+10, raport, edycja dnia). Z aplikacji zniknęły pliki strony WWW, most JavaScript i jego reguły.
+
 ## 0.33.0-preview
 
 Etap 3: wykresy w wariancie A („Kobaltowa scena”), według zaakceptowanej makiety.

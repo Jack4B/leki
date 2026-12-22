@@ -2,12 +2,6 @@
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Most WebView dla modułu Cykl (CyklScreen.kt -> LekiHost): bez tego R8 usunąłby metody wywoływane z JS
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keepattributes JavascriptInterface
-
 # Widżet i komponenty aplikacji (dodatkowe zabezpieczenie obok reguł AAPT2 z manifestu)
 -keep class pl.asystent.leki.widget.** { *; }
 

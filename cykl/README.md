@@ -18,7 +18,7 @@ Wymaga Node >= 22.18 (natywne wykonywanie TypeScript).
 
 Klucz localStorage `luna_db_v6` jest taki sam jak w poprzedniej wersji, więc dane przechodzą.
 
-## Wersja w aplikacji Asystent leków
-Aplikacja otwiera ten plik w WebView bez dostępu do sieci i dokłada dwa pliki z `app/src/main/assets/cykl/`: `host.js` (zamiast `localStorage` używa pamięci aplikacji, zapisuje pliki i kopiuje do schowka przez system; ustawia `data-host="leki"`) oraz `host.css` (barwy i krój aplikacji). W trybie `data-host` moduł nie pokazuje własnego wyboru motywu ani ostrzeżeń o przeglądarce. Po zmianie źródeł: `npm test`, potem skopiuj `dist/cykl.html` do `app/src/main/assets/cykl/cykl.html` (CI pilnuje, żeby oba pliki były takie same).
+## Rola w aplikacji Asystent leków
+Od wersji 0.34 aplikacja ma własne ekrany i obliczenia (`core/.../Cy*.kt`), a ta strona nie wchodzi do APK. Katalog zostaje jako wzorzec obliczeń: `node parity.mjs` tworzy `core/src/test/resources/fixtures/cykl-parity.json` (80 losowanych, wymyślonych dzienników z wynikami), a `CyParityTest` sprawdza, że Kotlin daje to samo. Po zmianie źródeł: `npm test`, potem `node parity.mjs` (CI pilnuje zgodności pliku).
 
 Dane w testach są wymyślone. Nie dodawaj tu prawdziwych dzienników ani ich fragmentów (daty, długości cykli): to dane zdrowotne, a repozytorium ich nie przyjmuje.

@@ -550,7 +550,6 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
     val undo = LocalUndo.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
-    var incoming by remember { mutableStateOf<Cykl.Incoming?>(null) }
     val on = s.settings.cyklOn
     // dziennik może być własny albo wspólny z inną osobą; zmiany cudzego dziennika odświeżają ekran przez revision
     val rev by store.revision.collectAsStateWithLifecycle()
@@ -561,28 +560,6 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
     val cy = remember(rev, s, activeId) { store.cyklOf(activeId) }
     val sum = remember(cy.db) { Cykl.summary(cy.db) }
     val here = sum?.entries ?: 0
-
-    // wczytanie pliku po stronie aplikacji: nie zależy od okna modułu (WebView), a robi to samo co jego „Import”
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val bytes = withContext(Dispatchers.IO) { runCatching { Platform.readBytesLimited(ctx, uri, Cykl.MAX_CHARS) }.getOrNull() }
-            when {
-                bytes == null -> toast("Nie można otworzyć pliku.")
-                bytes.size > Cykl.MAX_CHARS -> toast("Plik jest za duży na dziennik cyklu.")
-                else -> {
-                    val text = bytes.toString(Charsets.UTF_8)
-                    val r = withContext(Dispatchers.Default) { Cykl.readIncoming(text) }
-                    if (r == null) toast("To nie jest plik z dziennikiem cyklu (potrzebna lista wpisów z typem i datą).") else incoming = r
-                }
-            }
-        }
-    }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            val ok = runCatching { Platform.writeToUri(ctx, uri, Cykl.exportText(store.cyklOf(store.activeId.value).db)) }.isSuccess
-            toast(if (ok) "Zapisano dziennik cyklu" else "Nie udało się zapisać pliku.")
-        }
-    }
 
     LekiCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -625,50 +602,11 @@ private fun CyklSection(s: AppState, store: Store, onOpen: () -> Unit, onOpenRep
                 if (sum == null || sum.entries == 0) "Brak zapisanych wpisów."
                 else "Zapisano ${sum.entries} ${plN(sum.entries, "wpis", "wpisy", "wpisów")}, w tym ${sum.periods} ${plN(sum.periods, "początek okresu", "początki okresu", "początków okresu")}$span.",
             )
-            LekiButton("Wczytaj plik z dziennikiem (JSON)", { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }, Modifier.fillMaxWidth(), tonal = true, icon = Ph.UploadSimple)
-            if (here > 0) LekiButton("Zapisz dziennik cyklu do pliku (JSON)", { saver.launch("cykl-baza-${LocalDate.now()}.json") }, Modifier.fillMaxWidth(), tonal = true, icon = Ph.DownloadSimple)
-            Hint("Plik może pochodzić z modułu (Dane → Pobierz kopię) albo z innej aplikacji do cyklu o tym samym formacie. Przy wczytaniu wybierasz: połączyć z istniejącymi wpisami albo zastąpić." + if (!on) " Po wczytaniu włącz widoczność modułu powyżej." else "")
+            CyklFileTools(store, activeId)
             Hint("To dane zdrowotne. Są tylko na tym urządzeniu i w kopii zapasowej aplikacji (Kopie zapasowe i dane); zaszyfrowana kopia obejmuje także dziennik cyklu.")
             Hint("Eksport CSV nie zawiera dziennika cyklu. Raporty zawierają tylko opcjonalne, opisowe „Podsumowanie cyklu” (domyślnie wyłączone), nigdy wpisów intymnych.")
-            if (cy.prev.isNotEmpty()) LekiButton("Przywróć poprzednią wersję dziennika", {
-                val old = store.cyklOf(activeId)
-                store.updateCykl(activeId) { c -> c.copy(db = c.prev, prev = c.db) }
-                undo("Przywrócono poprzednią wersję dziennika") { store.updateCykl(activeId) { old } }
-            }, Modifier.fillMaxWidth(), tonal = true)
             if (!cy.isEmpty) LinkButton("Usuń dane modułu Cykl", { confirm = true }, danger = true)
         }
-    }
-    incoming?.let { inc ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { incoming = null },
-            title = { Text("Wczytać ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}" + (if (people.size > 1) " do dziennika osoby: " + (people.firstOrNull { it.id == activeId }?.name ?: "") else "") + "?", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    BodyText("Teraz w aplikacji: $here ${plN(here, "wpis", "wpisy", "wpisów")}." + if (inc.skipped > 0) " Pominięto ${inc.skipped} ${plN(inc.skipped, "wpis", "wpisy", "wpisów")} ze złą datą lub bez typu." else "")
-                    LekiButton("Połącz (dodaj brakujące)", {
-                        if (incoming == null) return@LekiButton            // drugie dotknięcie przed zamknięciem okna nic nie robi
-                        val old = store.cyklOf(activeId)
-                        val m = Cykl.merge(old.db, inc.db)
-                        incoming = null
-                        if (m == null || m.db.length > Cykl.MAX_CHARS) toast("Nie udało się połączyć danych (po połączeniu baza byłaby za duża).") else {
-                            store.updateCykl(activeId) { c -> Cykl.merge(c.db, inc.db)?.let { r -> c.copy(db = r.db) } ?: c }
-                            undo("Dodano ${m.added} ${plN(m.added, "nowy wpis", "nowe wpisy", "nowych wpisów")}") { store.updateCykl(activeId) { old } }
-                        }
-                    }, Modifier.fillMaxWidth(), primary = true)
-                    LekiButton("Zastąp wszystko", {
-                        if (incoming == null) return@LekiButton
-                        val old = store.cyklOf(activeId)
-                        incoming = null
-                        // poprzednia baza zostaje jako zapas, tak jak w module
-                        store.updateCykl(activeId) { c -> CyklData(db = inc.db, prev = c.db.ifEmpty { c.prev }) }
-                        undo("Wczytano ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}") { store.updateCykl(activeId) { old } }
-                    }, Modifier.fillMaxWidth(), tonal = true)
-                    LinkButton("Anuluj", { incoming = null })
-                }
-            },
-            confirmButton = {},
-            containerColor = pal.surface,
-        )
     }
     if (confirm) ConfirmDialog(
         "Usunąć dane modułu Cykl?", (if (shared) "Dziennik jest wspólny z inną osobą, więc zniknie także u niej. " else "") + "Znikną wszystkie wpisy dziennika cyklu z tego urządzenia, także poprzednia wersja bazy. Tej operacji nie da się cofnąć, chyba że masz kopię zapasową.",

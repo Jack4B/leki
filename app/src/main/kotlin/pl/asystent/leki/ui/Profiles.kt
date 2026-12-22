@@ -65,10 +65,13 @@ fun PersonAvatar(name: String, modifier: Modifier = Modifier, size: Int = 24) {
  * dodania nowej i przejścia do zarządzania osobami (Ustawienia).
  */
 @Composable
-fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, onManage: () -> Unit, modifier: Modifier = Modifier) {
+fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, onManage: () -> Unit, modifier: Modifier = Modifier, hero: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val name = profiles.firstOrNull { it.id == activeId }?.name ?: profiles.firstOrNull()?.name ?: "Osoba 1"
+    // w nagłówku samo imię, o ile nie myli się z inną osobą; pełna nazwa jest w menu i w opisie dla czytnika ekranu
+    val first = name.substringBefore(' ')
+    val short = if (first.length > 2 && !first.startsWith("Osoba") && profiles.none { it.id != activeId && it.name.substringBefore(' ') == first }) first else name
     Box(modifier) {
         Box(
             Modifier.heightIn(min = 48.dp)
@@ -77,23 +80,23 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(
-                Modifier.clip(CircleShape)
-                    .background(pal.surface)
-                    .border(1.dp, if (profiles.size > 1) pal.accent.copy(alpha = 0.45f) else pal.line, CircleShape)
-                    .padding(start = 5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.heightIn(min = if (hero) 44.dp else 36.dp).clip(CircleShape)
+                    .background(if (hero) pal.heroInk.copy(alpha = 0.14f) else pal.surface)
+                    .border(1.dp, if (hero) pal.heroInk.copy(alpha = 0.28f) else if (profiles.size > 1) pal.accent.copy(alpha = 0.45f) else pal.line, CircleShape)
+                    .padding(start = if (hero) 9.dp else 5.dp, end = if (hero) 13.dp else 10.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PersonAvatar(name, size = 24)
                 Spacer(Modifier.width(7.dp))
                 // wąski ekran z dużą czcionką: sam awatar z inicjałem (pełne imię jest w menu i w opisie dla czytnika ekranu)
                 if (!tightWidth) Text(
-                    name,
-                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink),
+                    short,
+                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (hero) pal.heroInk else pal.ink),
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(4.dp))
-                Icon(Ph.CaretRight, contentDescription = null, tint = pal.ink3, modifier = Modifier.size(13.dp).rotate(90f))
+                Icon(Ph.CaretRight, contentDescription = null, tint = if (hero) pal.heroInk2 else pal.ink3, modifier = Modifier.size(13.dp).rotate(90f))
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = pal.surface) {

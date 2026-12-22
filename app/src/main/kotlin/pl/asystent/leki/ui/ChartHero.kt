@@ -78,9 +78,9 @@ fun ChartHero(
 
 /** Pozycja legendy pod wykresem: znak narysowany tak jak na wykresie (ozdobny dla czytnika ekranu) i podpis. */
 @Composable
-fun LegendMark(label: String, draw: DrawScope.() -> Unit) {
+fun LegendMark(label: String, wide: Boolean = false, draw: DrawScope.() -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.size(14.dp).clearAndSetSemantics { }, onDraw = draw)
+        Canvas(Modifier.size(if (wide) 22.dp else 14.dp, 14.dp).clearAndSetSemantics { }, onDraw = draw)
         Text(label, style = TextStyle(fontSize = 13.sp, color = pal.ink2))
     }
 }

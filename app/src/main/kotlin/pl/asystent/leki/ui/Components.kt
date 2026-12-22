@@ -60,6 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -166,6 +171,14 @@ fun LekiButton(
     }
 }
 
+/** Nazwa pola. Jedno długie słowo („Rozkurczowe”) zmniejsza się zamiast łamać w środku; kilka słów przechodzi do nowego wiersza. */
+@Composable
+private fun FieldLabel(label: String) {
+    if (label.isEmpty()) return
+    val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2)
+    if (' ' in label) Text(label, style = style, modifier = Modifier.padding(bottom = 6.dp)) else FitText(label, style, Modifier.padding(bottom = 6.dp), minSp = 9f, wrap = false)
+}
+
 /**
  * Krótka etykieta (przycisk, segment, pigułka, wartość), która ma się zmieścić w jednym wierszu: gdy jest za szeroka dla dostępnego miejsca,
  * zmniejsza czcionkę (do [minSp]), a dopiero potem łamie wiersze (albo, z [wrap] = false, zostaje w jednym). Dzięki temu na wąskim ekranie
@@ -207,7 +220,7 @@ fun LekiField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier) {
-        if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+        FieldLabel(label)
         OutlinedTextField(
             value = value, onValueChange = onChange,
             modifier = Modifier.fillMaxWidth().semantics { if (label.isNotEmpty()) contentDescription = label },
@@ -234,7 +247,7 @@ fun IntField(label: String, value: Int, onValue: (Int) -> Unit, range: IntRange,
     var text by remember(value) { mutableStateOf(value.toString()) }
     var hadFocus by remember { mutableStateOf(false) }
     Column(modifier) {
-        if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+        FieldLabel(label)
         OutlinedTextField(
             value = text,
             onValueChange = { t ->
@@ -265,7 +278,7 @@ fun IntField(label: String, value: Int, onValue: (Int) -> Unit, range: IntRange,
 fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Wybierz datę") {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+        FieldLabel(label)
         PickerBox(if (date != null) plDate(date) else placeholder, date == null, label) { open = true }
     }
     if (open) {
@@ -288,7 +301,7 @@ fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, mo
 fun TimeField(label: String, time: LocalTime?, onChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+        FieldLabel(label)
         PickerBox(time?.hhmm() ?: "Wybierz godzinę", time == null, label) { open = true }
     }
     if (open) TimeDialog(time ?: LocalTime.now().withSecond(0).withNano(0), onDismiss = { open = false }, onPick = { onChange(it); open = false })
@@ -561,7 +574,7 @@ fun parseDecimal(s: String): Double? = parseNum(s)
 fun DropdownField(label: String, options: List<Pair<String, String>>, selectedId: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        if (label.isNotEmpty()) Text(label, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2), modifier = Modifier.padding(bottom = 6.dp))
+        FieldLabel(label)
         Box {
             val chosen = options.firstOrNull { it.first == selectedId }?.second ?: "Wybierz"
             Row(
@@ -605,9 +618,10 @@ fun Overline(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), modifier = modifier.padding(bottom = 8.dp).semantics { heading() }, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.ink3, letterSpacing = 0.8.sp))
 }
 
-/** Przycisk z samą ikoną (np. kalendarz, wstecz). */
+/** Przycisk z samą ikoną (np. kalendarz, wstecz); [hero]: na kobaltowym polu, w tym samym stylu co przyciski wykresu. */
 @Composable
-fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tonal: Boolean = true, selected: Boolean = false) {
+fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tonal: Boolean = true, selected: Boolean = false, hero: Boolean = false) {
+    if (hero) { HeroIcon(icon, description, modifier, onClick); return }
     Box(
         modifier.size(48.dp).clip(CircleShape).background(if (selected) pal.accent else if (tonal) pal.accentSoft else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description; if (selected) stateDescription = "Otwarte" },
@@ -737,5 +751,25 @@ fun StatusPill(text: String, kind: String = "neutral", modifier: Modifier = Modi
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp), tint = fg)
         Text(text, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = fg))
+    }
+}
+
+/** Dotknięcie z rolą przycisku. */
+internal fun Modifier.clickableButton(onClick: () -> Unit): Modifier = clickable(role = Role.Button, onClick = onClick)
+
+/** Jeden opis zamiast treści pola (np. dzień w kalendarzu), z zachowanym wyborem i dotknięciem dla czytnika ekranu. */
+internal fun Modifier.clearAndSetSemanticsKeepingClick(text: String, selected: Boolean, onClick: () -> Unit): Modifier = clearAndSetSemantics {
+    contentDescription = text; this.selected = selected; role = Role.Button; onClick { onClick(); true }
+}
+
+/** Nagłówek karty, który ją rozwija i zwija. */
+@Composable
+fun ExpandHeader(title: String, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onToggle).semantics { stateDescription = if (open) "rozwinięte" else "zwinięte" }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+        Icon(Ph.CaretRight, null, Modifier.size(16.dp).rotate(if (open) -90f else 90f), tint = pal.ink3)
     }
 }

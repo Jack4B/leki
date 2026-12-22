@@ -34,11 +34,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Moduł Cykl, testy i zgodność pliku w aplikacji ze źródłami
+      - name: Wzorzec obliczeń Cyklu (TypeScript), testy i zgodność danych porównawczych
         working-directory: cykl
         run: |
           npm test
-          cmp dist/cykl.html ../app/src/main/assets/cykl/cykl.html || { echo "::error::app/src/main/assets/cykl/cykl.html nie jest zbudowany z aktualnych źródeł (npm run build w cykl/ i skopiuj dist/cykl.html)"; exit 1; }
+          node parity.mjs
+          git diff --exit-code -- ../core/src/test/resources/fixtures/cykl-parity.json > /dev/null || { echo "::error::cykl-parity.json nie jest wynikiem parity.mjs (uruchom: cd cykl && node parity.mjs)"; exit 1; }
       - name: Android SDK z obrazu runnera, akceptacja licencji, platforma 37.1
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
