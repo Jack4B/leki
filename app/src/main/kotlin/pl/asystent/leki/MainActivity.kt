@@ -146,7 +146,9 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         when (i.action) {
-            ACTION_ADD_BP -> requestedTab = 1
+            // widżet jest przypisany do osoby: otwiera właśnie jej dane, żeby pomiar albo odhaczenie nie trafiły do kogoś innego
+            ACTION_ADD_BP -> { switchPerson(i); requestedTab = 1 }
+            ACTION_OPEN_MEDS -> { switchPerson(i); requestedTab = 0 }
             Intent.ACTION_SEND -> {
                 // EXTRA_TEXT bywa Spanned (aplikacje AI, przeglądarki), więc czytamy jako CharSequence; plik tylko jako content://
                 val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
@@ -157,6 +159,8 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_VIEW -> i.data?.takeIf { it.scheme == "content" }?.let { incoming = IncomingAi(null, it); requestedTab = 3 }
         }
     }
+
+    private fun switchPerson(i: Intent) { i.getStringExtra(EXTRA_PID)?.let { (application as LekiApp).store.switchTo(it) } }
 
     override fun onStart() {
         super.onStart()
@@ -178,6 +182,9 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Skrót na ikonie aplikacji i widżet: otwiera ekran dodawania pomiaru ciśnienia. */
         const val ACTION_ADD_BP = "pl.asystent.leki.ADD_BP"
+        /** Dotknięcie widżetu dawek: plan dnia osoby [EXTRA_PID]. */
+        const val ACTION_OPEN_MEDS = "pl.asystent.leki.OPEN_MEDS"
+        const val EXTRA_PID = "pid"
     }
 }
 

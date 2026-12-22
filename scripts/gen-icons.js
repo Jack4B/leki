@@ -1,4 +1,5 @@
-/* Generuje app/src/main/kotlin/pl/asystent/leki/ui/PhIcons.kt z ikon Phosphor (MIT) jako wektory Compose.
+/* Generuje app/src/main/kotlin/pl/asystent/leki/ui/PhIcons.kt z ikon Phosphor (MIT) jako wektory Compose
+   oraz ikony widżetów (res/drawable/ic_w_*.xml), bo widżet może pokazać tylko zasób albo bitmapę.
    Pliki są w repozytorium, więc zwykłe budowanie tego nie wymaga. Uruchom po zmianie listy ikon:
 
      npm i --no-save @phosphor-icons/core && node scripts/gen-icons.js
@@ -45,3 +46,17 @@ for (const [k, [w, n]] of Object.entries(icons)) {
 out += '}\n';
 fs.writeFileSync(path.join(root, 'app/src/main/kotlin/pl/asystent/leki/ui/PhIcons.kt'), out);
 console.log('Zapisano PhIcons.kt:', Object.keys(icons).length, 'ikon');
+
+/* ikony widżetów: kolor nadaje widżet */
+const widget = { check: ['bold', 'check'], undo: ['bold', 'arrow-counter-clockwise'], plus: ['bold', 'plus'], warning: ['fill', 'warning'], lock: ['regular', 'lock-key'], pill: ['regular', 'pill'], heart: ['regular', 'heart'], user: ['regular', 'user'] };
+for (const [k, [w, n]] of Object.entries(widget)) {
+  const svg = fs.readFileSync(path.join(assets, w, w === 'regular' ? n + '.svg' : n + '-' + w + '.svg'), 'utf8');
+  const paths = [...svg.matchAll(/<path d="([^"]+)"/g)].map(m => m[1]);
+  fs.writeFileSync(path.join(root, 'app/src/main/res/drawable/ic_w_' + k + '.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<!-- Plik wygenerowany przez scripts/gen-icons.js z ikon Phosphor (licencja MIT). Nie edytuj ręcznie. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+${paths.map(d => `    <path android:fillColor="#FFFFFFFF" android:pathData="${d}" />`).join('\n')}
+</vector>
+`);
+}
+console.log('Zapisano ikony widżetów:', Object.keys(widget).length);

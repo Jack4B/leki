@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +60,7 @@ import pl.asystent.leki.ui.SettingsScreen
 import pl.asystent.leki.ui.pal
 import java.io.File
 import pl.asystent.leki.core.markSlot
+import pl.asystent.leki.core.openDoses
 import pl.asystent.leki.core.scheduleFor
 import dev.chrisbanes.haze.hazeSource
 import java.time.LocalDate
@@ -492,4 +494,71 @@ class ScreenshotTest {
     @Test fun szkieletCykl() = shell("szkielet-cykl", 393, 852, st = five(), tab = 5)
     @Test fun szkieletCyklCiemny() = shell("szkielet-cykl-ciemny", 360, 760, 1.15f, five(ThemeMode.Dark), tab = 5)
     @Test fun szkieletCyklPoziomo() = shell("szkielet-cykl-poziomo", 915, 412, st = five(), tab = 5)
+
+    // ---------- widżety ekranu głównego (etap 4): ten sam widok Glance, który trafia na telefon, w rozmiarach typowych dla ekranów głównych ----------
+
+    private val wDay = LocalDate.of(2030, 3, 12)
+    private val wState = AppState(
+        created = wDay.minusDays(9), settings = pl.asystent.leki.core.Settings(lateMin = 60),
+        slots = listOf("rano" to 8, "poludnie" to 13, "wieczor" to 20, "noc" to 22).zip(listOf("Rano", "Południe", "Wieczór", "Na noc")) { (id, h), n -> pl.asystent.leki.core.Slot(id, n, java.time.LocalTime.of(h, 0)) },
+        meds = listOf("A" to listOf("rano", "wieczor"), "B" to listOf("rano"), "C" to listOf("poludnie"), "D" to listOf("wieczor"), "E" to listOf("wieczor"), "F" to listOf("noc")).map { (n, sl) ->
+            pl.asystent.leki.core.Med(n, "Lek $n", phases = listOf(pl.asystent.leki.core.Phase(wDay.minusDays(9), sl.associateWith { 1.0 }, (0..6).toList())))
+        },
+        bp = listOf(131 to 84, 127 to 82, 129 to 80, 124 to 81, 126 to 79, 121 to 77, 122 to 78).mapIndexed { i, (a, b) -> pl.asystent.leki.core.Bp("$i", wDay.minusDays(7L - i), java.time.LocalTime.of(20, 10), a, b, null) },
+    )
+    private class W(val w: Int, val h: Int, val label: String, val content: @Composable () -> Unit)
+    private val wIntents = pl.asystent.leki.widget.WidgetIntents(android.content.Intent(), { android.content.Intent() }, { android.content.Intent() })
+
+    /** Pora odhaczona o [at]; [ticked] = z widżetu przed chwilą. */
+    private fun doses(w: Int, h: Int, at: String, done: List<String> = listOf("rano"), ticked: String? = null, opt: pl.asystent.leki.core.WidgetOptions = pl.asystent.leki.core.WidgetOptions(), st: AppState = wState): W {
+        val now = wDay.atTime(java.time.LocalTime.parse(at))
+        var s = st; val ticks = ArrayList<pl.asystent.leki.core.WidgetTick>()
+        done.forEach { id -> if (id == ticked) ticks.add(pl.asystent.leki.core.WidgetTick(wDay, id, s.openDoses(wDay, id).map { it.key }, now.minusMinutes(1))); s = s.markSlot(wDay, id, wDay, now) }
+        val d = pl.asystent.leki.core.Widgets.doses(s, now, opt, ticks, "Osoba A")
+        return W(w, h, "$w × $h, $at") { pl.asystent.leki.widget.DosesContent(d, pl.asystent.leki.widget.WidgetColors.of(androidx.glance.LocalContext.current, s.settings), wIntents) }
+    }
+    private fun dosesOf(w: Int, h: Int, d: pl.asystent.leki.core.DosesWidget) = W(w, h, "$w × $h, ${d.mood}") { pl.asystent.leki.widget.DosesContent(d, pl.asystent.leki.widget.WidgetColors.of(androidx.glance.LocalContext.current, null), wIntents) }
+    private fun bpW(w: Int, h: Int, show: Boolean, st: AppState = wState) = W(w, h, "$w × $h") {
+        pl.asystent.leki.widget.BpContent(pl.asystent.leki.core.Widgets.bp(st, wDay, show), pl.asystent.leki.widget.WidgetColors.of(androidx.glance.LocalContext.current, null), android.content.Intent(), android.content.Intent())
+    }
+
+    @OptIn(androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi::class)
+    private fun widgets(name: String, dark: Boolean = false, fontScale: Float = 1f, hDp: Int = 1000, list: () -> List<W>) {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(
+            screenWidth = 590, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
+            nightMode = if (dark) com.android.resources.NightMode.NIGHT else com.android.resources.NightMode.NOTNIGHT,
+        ))
+        val ready = list().map { x -> x to kotlinx.coroutines.runBlocking { androidx.glance.appwidget.GlanceRemoteViews().compose(paparazzi.context, androidx.compose.ui.unit.DpSize(x.w.dp, x.h.dp), content = x.content).remoteViews } }
+        paparazzi.snapshot(name) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(if (dark) 0xFF22304A else 0xFFC9D5E6)).padding(10.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            ) {
+                ready.forEach { (x, rv) -> Box(Modifier.size(x.w.dp, x.h.dp)) { androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.FrameLayout(c).also { it.addView(rv.apply(c, it)) } }, Modifier.fillMaxSize()) } }
+            }
+        }
+    }
+
+    private fun widgetSizes() = listOf(doses(358, 76, "13:05"), doses(172, 176, "13:05"), bpW(172, 176, false), doses(358, 176, "13:05"), doses(358, 372, "13:05", ticked = "rano"))
+    @Test fun widzetDawki() = widgets("widzet-dawki") { widgetSizes() }
+    @Test fun widzetDawkiCiemny() = widgets("widzet-dawki-ciemny", dark = true) { widgetSizes() }
+    @Test fun widzetStany() = widgets("widzet-stany", hDp = 1250) { listOf(
+        doses(358, 176, "14:20"), doses(358, 176, "13:06", listOf("rano", "poludnie"), "poludnie"), doses(358, 176, "19:10", listOf("rano", "poludnie"), "poludnie"),
+        doses(358, 176, "22:30", listOf("rano", "poludnie", "wieczor", "noc")), dosesOf(358, 76, pl.asystent.leki.core.Widgets.locked), doses(358, 76, "14:20"), dosesOf(172, 176, pl.asystent.leki.core.Widgets.locked), doses(172, 176, "14:20"),
+    ) }
+    @Test fun widzetStanyMale() = widgets("widzet-stany-male") { listOf(
+        doses(172, 176, "13:06", listOf("rano", "poludnie"), "poludnie"), doses(172, 176, "15:00", listOf("rano", "poludnie")), doses(172, 176, "22:30", listOf("rano", "poludnie", "wieczor", "noc")), doses(140, 140, "13:05"),
+        doses(358, 110, "13:05"), doses(172, 76, "13:05"), doses(172, 76, "13:06", listOf("rano", "poludnie"), "poludnie"), doses(358, 76, "13:06", listOf("rano", "poludnie"), "poludnie"),
+        doses(358, 76, "22:30", listOf("rano", "poludnie", "wieczor", "noc")), doses(358, 176, "10:00", emptyList(), st = wState.copy(meds = emptyList())),
+    ) }
+    @Test fun widzetNazwy() = pl.asystent.leki.core.WidgetOptions(names = true, person = true).let { o -> widgets("widzet-nazwy", hDp = 1100) { listOf(doses(358, 372, "13:05", ticked = "rano", opt = o), doses(358, 176, "20:05", listOf("rano", "poludnie"), opt = o), doses(358, 280, "13:05", opt = o), doses(172, 176, "13:05", opt = o)) } }
+    @Test fun widzetDuzaCzcionka() = widgets("widzet-duza-czcionka", fontScale = 1.3f, hDp = 1300) { widgetSizes() + listOf(doses(358, 176, "14:20"), bpW(358, 76, true), bpW(172, 176, true)) }
+    @Test fun widzetCisnienie() = widgets("widzet-cisnienie", hDp = 560) { listOf(bpW(358, 76, false), bpW(358, 76, true), bpW(172, 176, false), bpW(172, 176, true), bpW(172, 60, false), bpW(172, 60, true)) }
+    @Test fun widzetCisnienieCiemny() = widgets("widzet-cisnienie-ciemny", dark = true, hDp = 560) { listOf(bpW(358, 76, false), bpW(358, 76, true), bpW(172, 176, false), bpW(172, 176, true)) }
+
+    private fun widgetSetup(name: String, bp: Boolean, mode: ThemeMode = ThemeMode.Light) = shot(name, mode) {
+        pl.asystent.leki.widget.WidgetConfigScreen(bp, listOf(ProfileInfo("p1", "Osoba A"), ProfileInfo("p2", "Osoba B")), "p1", pl.asystent.leki.widget.WidgetConfig(), { wState }, wDay.atTime(13, 5), preview = false) {}
+    }
+    @Test fun widzetUstawienia() = widgetSetup("widzet-ustawienia", false)
+    @Test fun widzetUstawieniaCiemny() = widgetSetup("widzet-ustawienia-ciemny", true, ThemeMode.Dark)
 }

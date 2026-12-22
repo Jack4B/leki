@@ -118,4 +118,6 @@ dependencies {
     // efekt szkła: rozmycie treści pod paskiem nawigacji i pigułkami (Apache-2.0, bez sieci; etap 2b, docs/plan-wyglad.md)
     implementation(libs.haze.blur)
     implementation(libs.androidx.core.splashscreen)
+    // widżety na ekran główny w Compose (Apache-2.0, bez sieci; WorkManager z tej biblioteki jest wyłączony w manifeście)
+    implementation(libs.androidx.glance.appwidget)
 }

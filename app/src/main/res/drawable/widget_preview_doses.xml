@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Obrazek widżetu w wyborze na Androidzie 11 i starszych (nowsze pokazują układ podglądu) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_bg" />
+            <corners android:radius="28dp" />
+            <size android:width="358dp" android:height="130dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/widget_preview_arc" android:gravity="center" />
+</layer-list>

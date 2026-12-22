@@ -7,7 +7,12 @@
     <string name="channel_bp_alert">Ostrzeżenia ciśnienia (180/110 i bardzo niskie)</string>
     <string name="widget_desc">Szybkie dodanie pomiaru ciśnienia</string>
     <string name="widget_title">Ciśnienie</string>
-    <string name="widget_add_bp">+ Dodaj pomiar</string>
+    <string name="widget_doses_title">Dzisiejsze dawki</string>
+    <string name="widget_doses_desc">Łuk dnia i odhaczanie leków bez otwierania aplikacji</string>
+    <string name="widget_last">Ostatni pomiar</string>
+    <string name="widget_taken">Wzięte</string>
+    <string name="widget_sample_slot">Południe, 13:00</string>
+    <string name="widget_sample_sub">teraz, 1 lek</string>
     <string name="shortcut_add_bp">Dodaj pomiar ciśnienia</string>
     <string name="shortcut_add_bp_long">Dodaj pomiar ciśnienia krwi</string>
 </resources>
