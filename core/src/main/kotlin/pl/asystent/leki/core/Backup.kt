@@ -149,6 +149,8 @@ object Backup {
             remindLead = intOr(rmIn["lead"], 0, 0, 120),
             stockWarnDays = intOr(rmIn["stock"], D.stockWarnDays, 0, 60),
             backupRemindDays = intOr(rmIn["backup"], D.backupRemindDays, 0, 365),
+            expiryWarnDays = intOr(rmIn["expiry"], D.expiryWarnDays, 0, 90),
+            printBw = st["printBw"].bool(false),
             cyklOn = st["cyklOn"].bool(false),
             cyklFrom = st["cyklFrom"].str()?.takeIf { Regex("p\\d{1,2}|#\\d").matches(it) } ?: "",
             bpOn = st["bpOn"].bool(true),
@@ -193,6 +195,7 @@ object Backup {
                 bpRelated = o["bpRelated"].bool(false),
                 prn = o["prn"].bool(false),
                 prnDose = (o["prnDose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0),
+                expires = o["expires"].date(), rxUntil = o["rxUntil"].date(),
             ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
         }
 
@@ -414,7 +417,8 @@ object Backup {
             put("lateMin", c.lateMin); put("waterGoal", c.waterGoal); put("glassMl", c.glassMl)
             put("hiSys", c.hiSys); put("hiDia", c.hiDia); put("loSys", c.loSys); put("loDia", c.loDia)
             put("theme", c.theme.id); put("reportNote", c.reportNote)
-            putJsonObject("remind") { put("on", c.remindOn); put("lead", c.remindLead); put("stock", c.stockWarnDays); put("backup", c.backupRemindDays) }
+            putJsonObject("remind") { put("on", c.remindOn); put("lead", c.remindLead); put("stock", c.stockWarnDays); put("backup", c.backupRemindDays); if (c.expiryWarnDays != Settings().expiryWarnDays) put("expiry", c.expiryWarnDays) }
+            if (c.printBw) put("printBw", true)
             if (c.cyklOn) put("cyklOn", true)
             if (c.cyklFrom.isNotEmpty()) put("cyklFrom", c.cyklFrom)
             if (!c.bpOn) put("bpOn", false)
@@ -439,6 +443,8 @@ object Backup {
                         put("prn", true)
                         if (m.prnDose != 1.0) put("prnDose", numberOrInt(m.prnDose))
                     }
+                    if (m.expires != null) put("expires", m.expires.toString())
+                    if (m.rxUntil != null) put("rxUntil", m.rxUntil.toString())
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {

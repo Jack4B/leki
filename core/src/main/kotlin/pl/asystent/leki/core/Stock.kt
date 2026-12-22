@@ -15,7 +15,12 @@ data class StockForecast(
     /** Za ile dni zabraknie pełnej dawki (0 = już dziś); null, gdy według planu lek nie jest brany w najbliższym roku. */
     val daysLeft: Int?,
     val runsOutOn: LocalDate?,
+    /** Prognoza leku doraźnego: z przeciętnego zużycia z ostatnich dni ([PRN_WINDOW_DAYS]), a nie z planu. */
+    val estimated: Boolean = false,
 )
+
+/** Okno, z którego liczymy przeciętne zużycie leku doraźnego do prognozy zapasu. */
+const val PRN_WINDOW_DAYS = 30
 
 /** Suma dawek [m] odhaczonych (oraz przyjętych doraźnie) w dniach od [from] do [to] włącznie, według dawkowania obowiązującego tego dnia. */
 fun AppState.takenUnits(m: Med, from: LocalDate, to: LocalDate): Double {
@@ -50,6 +55,7 @@ fun Med.withoutStock(): Med = copy(stock = null, stockDate = null)
  */
 fun AppState.stockForecast(m: Med, today: LocalDate, horizonDays: Int = 400): StockForecast? {
     val now = stockLeft(m, today) ?: return null
+    if (m.prn) return prnForecast(m, now, today, horizonDays)
     var left = now
     val r0 = day(today)
     for (i in 0..horizonDays) {
@@ -64,11 +70,28 @@ fun AppState.stockForecast(m: Med, today: LocalDate, horizonDays: Int = 400): St
     return StockForecast(now, null, null)
 }
 
+/**
+ * Lek doraźny nie ma planu, więc prognoza wynika z przeciętnego zużycia z ostatnich [PRN_WINDOW_DAYS] dni (krócej, gdy lek dodano niedawno).
+ * Gdy nie starcza już na jedną dawkę, zapas jest „na dziś” (0 dni); bez przyjęć w tym czasie prognozy nie ma.
+ */
+private fun AppState.prnForecast(m: Med, now: Double, today: LocalDate, horizonDays: Int): StockForecast {
+    if (now + 1e-9 < m.prnDose) return StockForecast(now, 0, today, estimated = true)
+    val start = m.phases.firstOrNull()?.from ?: today
+    val from = maxOf(today.minusDays(PRN_WINDOW_DAYS - 1L), minOf(start, today))
+    val span = java.time.temporal.ChronoUnit.DAYS.between(from, today) + 1
+    var used = 0.0
+    for (d in dayList(from, today)) for (p in days[d]?.prn.orEmpty()) if (p.medId == m.id) used += p.dose
+    if (used <= 0.0) return StockForecast(now, null, null, estimated = true)
+    val days = ((now - m.prnDose) / (used / span)).toInt() + 1
+    if (days > horizonDays) return StockForecast(now, null, null, estimated = true)
+    return StockForecast(now, days, today.plusDays(days.toLong()), estimated = true)
+}
+
 fun stockText(f: StockForecast, unit: String): String {
     val daysTxt = when (f.daysLeft) {
         null -> ""
-        0 -> ", nie starczy już na dzisiejsze dawki"
-        else -> ", starczy na około ${f.daysLeft} ${plN(f.daysLeft, "dzień", "dni", "dni")}"
+        0 -> if (f.estimated) ", nie starczy na kolejną dawkę" else ", nie starczy już na dzisiejsze dawki"
+        else -> ", starczy na około ${f.daysLeft} ${plN(f.daysLeft, "dzień", "dni", "dni")}" + if (f.estimated) " (przy zużyciu z ostatnich tygodni)" else ""
     }
     return "zostało " + num(f.left) + " " + unit + daysTxt
 }
@@ -104,14 +127,25 @@ fun AppState.stockOverview(today: LocalDate): List<StockRow> =
 
 const val REMINDER_BACKUP = 3
 const val REMINDER_STOCK = 4
+/** Termin ważności opakowania lub recepty (Expiry.kt). Id 5 i 2 zajmuje test powiadomień w aplikacji. */
+const val REMINDER_EXPIRY = 6
+
+/** Czy przypomnienie o tym identyfikatorze (bez przesunięcia osoby) to sprawa „porządkowa” (zapas, terminy, kopia), a nie dawka leku. */
+fun isHousekeepingReminder(id: Int): Boolean = id == REMINDER_BACKUP || id == REMINDER_STOCK || id == REMINDER_EXPIRY
+
+/** Godzina przypomnień o zapasie i terminach. */
+private val REMIND_AT: LocalTime = LocalTime.of(9, 0)
 
 private fun at(date: LocalDate, time: LocalTime, zone: ZoneId) = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
 
 /** Pierwsza chwila o [time] nie wcześniejsza niż dzień [from] i późniejsza niż teraz. */
-private fun nextAt(from: LocalDate, time: LocalTime, zone: ZoneId, nowMillis: Long): Long {
+private fun nextAt(from: LocalDate, time: LocalTime, zone: ZoneId, nowMillis: Long): Long = at(nextDay(from, time, zone, nowMillis), time, zone)
+
+/** Dzień, w którym przypada [nextAt] (po godzinie [time] dzisiaj to już jutro: tekst przypomnienia musi być liczony na ten dzień). */
+private fun nextDay(from: LocalDate, time: LocalTime, zone: ZoneId, nowMillis: Long): LocalDate {
     var d = from
     while (at(d, time, zone) <= nowMillis + 5000) d = d.plusDays(1)
-    return at(d, time, zone)
+    return d
 }
 
 /**
@@ -130,12 +164,26 @@ fun AppState.housekeepingReminders(zone: ZoneId, nowMillis: Long, today: LocalDa
         }
         val first = due.minOfOrNull { it.third }
         if (first != null) {
-            val date = today.plusDays(first.toLong())
-            val lines = due.filter { it.third <= first }.joinToString("; ") { (m, f, _) ->
-                val left = f.daysLeft!! - first
+            // dzień dzwonka: po 9:00 to już jutro, więc „starczy na N dni” liczymy względem tego dnia (wcześniej tekst był o dzień za długi)
+            val date = nextDay(today.plusDays(first.toLong()), REMIND_AT, zone, nowMillis)
+            val shift = java.time.temporal.ChronoUnit.DAYS.between(today, date).toInt()
+            val lines = due.filter { it.third <= shift }.joinToString("; ") { (m, f, _) ->
+                val left = f.daysLeft!! - shift
                 m.name + ": " + if (left <= 0) "zapas się kończy" else "starczy na około $left ${plN(left, "dzień", "dni", "dni")}"
             }
-            out.add(Reminder(REMINDER_STOCK, "Kończą się leki", lines + ". Pora na receptę lub zakup.", nextAt(date, LocalTime.of(9, 0), zone, nowMillis)))
+            out.add(Reminder(REMINDER_STOCK, "Kończą się leki", lines + ". Pora na receptę lub zakup.", at(date, REMIND_AT, zone)))
+        }
+    }
+    if (settings.expiryWarnDays > 0) {
+        val first = expiryWatchFrom(today)
+        if (first != null) {
+            // tekst liczony na dzień dzwonka (terminy przesuwają się z każdym dniem)
+            val date = nextDay(first, REMIND_AT, zone, nowMillis)
+            val lines = expiryAlerts(date)
+            if (lines.isNotEmpty()) {
+                val title = if (lines.all { it.kind == ExpiryKind.Prescription }) "Kończy się ważność recepty" else if (lines.all { it.kind == ExpiryKind.Package }) "Termin ważności leku" else "Terminy ważności leków i recept"
+                out.add(Reminder(REMINDER_EXPIRY, title, lines.joinToString("; ") { it.med.name + ": " + expiryText(it) } + ".", at(date, REMIND_AT, zone)))
+            }
         }
     }
     val bd = settings.backupRemindDays

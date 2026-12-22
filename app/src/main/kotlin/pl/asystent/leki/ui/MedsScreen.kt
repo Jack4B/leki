@@ -86,6 +86,8 @@ import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.core.skipDose
 import pl.asystent.leki.core.lowStock
+import pl.asystent.leki.core.expiryAlerts
+import pl.asystent.leki.core.expiryText
 import pl.asystent.leki.core.stockForecast
 import pl.asystent.leki.core.stockOverview
 import pl.asystent.leki.core.stockText
@@ -160,6 +162,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
         // Karta podsumowania wybranego dnia (koło postępu, najbliższa pora, potas/woda i zwarty alert zapasu)
         item {
             val low = s.lowStock(today)
+            val expiring = s.expiryAlerts(today)
             val nextSlot = s.sortedSlots().firstOrNull { sl ->
                 st.items.any { it.slot.id == sl.id && it.key !in rec.taken && it.key !in rec.skipped }
             }
@@ -214,6 +217,20 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 Text(low.joinToString("; ") { (m, f) -> m.name + ": " + stockText(f, m.unit) }, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 2)
                             }
                             Text("Uzupełnij ›", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                        }
+                    }
+                    if (expiring.isNotEmpty()) {
+                        // termin ważności opakowania lub recepty (Expiry.kt): ten sam wygląd co zapas, dotknięcie otwiera listę leków
+                        Row(
+                            Modifier.fillMaxWidth().clip(CtlShape).background(pal.warnBg).border(1.dp, pal.warnLine, CtlShape).clickable(role = Role.Button, onClick = nav.showMeds).padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            PhIcon(Ph.Warning, size = 18.dp, tint = pal.warn)
+                            Column(Modifier.weight(1f)) {
+                                Text("Terminy leków i recept (${expiring.size})", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
+                                Text(expiring.joinToString("; ") { it.med.name + ": " + expiryText(it) }, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 3)
+                            }
+                            Text("Sprawdź ›", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn))
                         }
                     }
                 }

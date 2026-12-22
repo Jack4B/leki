@@ -52,6 +52,7 @@ import pl.asystent.leki.core.MedScan
 import pl.asystent.leki.ocr.ScanPhoto
 import androidx.compose.ui.focus.onFocusChanged
 import pl.asystent.leki.core.saveMed
+import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.stockLeft
 import pl.asystent.leki.core.shortDate
 import java.time.LocalDate
@@ -88,6 +89,9 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     var target by remember { mutableStateOf(0) }
     var pickPhoto by remember { mutableStateOf(false) }
     var end by remember(medId, replaces) { mutableStateOf(m?.end) }
+    // nowe opakowanie w miejsce starego leku: recepta zwykle ta sama, termin ważności już nie
+    var expires by remember(medId, replaces) { mutableStateOf(m?.expires) }
+    var rxUntil by remember(medId, replaces) { mutableStateOf(m?.rxUntil ?: oldMed?.rxUntil) }
     var from by remember(medId, replaces) { mutableStateOf(init.first) }
     val doses = remember(medId, replaces) { mutableStateMapOf<String, Double>().also { it.putAll(init.second) } }
     val dow = remember(medId, replaces) { mutableStateListOf<Int>().also { it.addAll(init.third) } }
@@ -107,7 +111,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
         id = medId, name = name, substance = substance, note = note, unit = unit, timerMin = timer.toIntOrNull() ?: 0, mmol = parseNum(mmol) ?: 0.0,
         end = if (useEnd) endOverride else end, from = from, doses = doses.toMap(), dow = dow.toList(), replaces = replaces,
         stockLeft = parseNum(stock)?.takeIf { it >= 0 }, stockEdited = stock.trim() != stockInit, today = today, bpRelated = bpRelated,
-        prn = prn, prnDose = prnDose,
+        prn = prn, prnDose = prnDose, expires = expires, rxUntil = rxUntil,
     )
 
     fun save(endOverride: LocalDate? = null, useEnd: Boolean = false, message: String? = null) {
@@ -251,7 +255,22 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                 Text("3. Zapas i opcje dodatkowe", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                 Column {
                     LekiField("Ile zostało w opakowaniu, ${unit.ifEmpty { "tabl." }} (opcjonalnie)", stock, { stock = it }, keyboard = KeyboardType.Decimal, mono = true, placeholder = "np. 28")
-                    Hint("Aplikacja odlicza odhaczone dawki i ostrzega, gdy zapasu zostanie na kilka dni. Puste pole wyłącza śledzenie.", Modifier.padding(top = 6.dp))
+                    Hint(if (prn) "Aplikacja odlicza zapisane przyjęcia i z przeciętnego zużycia z ostatnich tygodni szacuje, na ile dni starczy. Puste pole wyłącza śledzenie."
+                        else "Aplikacja odlicza odhaczone dawki i ostrzega, gdy zapasu zostanie na kilka dni. Puste pole wyłącza śledzenie.", Modifier.padding(top = 6.dp))
+                }
+                Column {
+                    DateField("Termin ważności opakowania (opcjonalnie)", expires, { expires = it; err = "" }, placeholder = "nie podano")
+                    if (expires != null) LinkButton("Usuń termin ważności", { expires = null })
+                }
+                Column {
+                    DateField("Recepta ważna do (opcjonalnie)", rxUntil, { rxUntil = it; err = "" }, placeholder = "nie podano")
+                    val warn = s.settings.expiryWarnDays
+                    Hint(
+                        if (warn > 0) "Przypomnienie przyjdzie $warn ${plN(warn, "dzień", "dni", "dni")} przed terminem (zmienisz to w Ustawieniach, w części o przypomnieniach)."
+                        else "Przypomnienia o terminach są wyłączone w Ustawieniach.",
+                        Modifier.padding(top = 6.dp),
+                    )
+                    if (rxUntil != null) LinkButton("Usuń datę recepty", { rxUntil = null })
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ToggleChip("Lek na ciśnienie", bpRelated) { bpRelated = !bpRelated }

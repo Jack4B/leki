@@ -225,7 +225,7 @@ object Trend {
                 if (it.diaMin - it.diaMax >= 0.5f) sb.append("<line class=\"rng-dia\" x1=\"${f1(it.x)}\" x2=\"${f1(it.x)}\" y1=\"${f1(it.diaMin)}\" y2=\"${f1(it.diaMax)}\" stroke-width=\"${f1(bw)}\"/>")
             }
             g.dayRuns.forEach { r -> val l = g.days.slice(r); lines(l.map { it.x to it.sys }, l.map { it.x to it.dia }) }
-            // dni ze średnią na progu lub powyżej: czerwony punkt; pojedynczy dzień między lukami też dostaje punkt, żeby był widoczny
+            // dni ze średnią na progu lub powyżej: puste kółko z czerwonym (w druku cz.-b. czarnym) obramowaniem; pojedynczy dzień między lukami też dostaje punkt, żeby był widoczny
             val lone = g.dayRuns.filter { it.first == it.last }.map { it.first }.toSet()
             g.days.forEachIndexed { i, d ->
                 if (d.diaHigh || i in lone) sb.append("<circle class=\"p-dia${if (d.diaHigh) " out" else ""}\" cx=\"${f1(d.x)}\" cy=\"${f1(d.dia)}\" r=\"2.4\"/>")

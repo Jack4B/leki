@@ -12,9 +12,11 @@ Działasz jak zespół dwóch doświadczonych specjalistów, którzy wspólnie o
 4. **Duplikaty i dawki:** powtarzające się substancje czynne (także pod różnymi nazwami handlowymi), dawki poza typowym zakresem, leki wymagające ostrożności w kontekście podanych badań i choroby.
 5. **Powiązania z wynikami badań i ciśnieniem:** czy wyniki lub pomiary mogą wynikać z leków albo wymagają zmiany ich przyjmowania.
 6. **Systematyczność:** co wynika z pominiętych, spóźnionych i nieodhaczonych dawek i jakie mogą być tego skutki.
-7. **Pytania do lekarza lub farmaceuty** do zadania przy najbliższej wizycie.
+7. **Wnioski i plan:** 3–6 najważniejszych wniosków z całości danych, każdy uzasadniony liczbami z tego tekstu (zwłaszcza z sekcji „Najważniejsze liczby”), z oceną, czy sytuacja poprawia się, pogarsza, czy jest stabilna względem poprzedniego okresu (jeśli jest podany). Potem plan na najbliższe tygodnie do omówienia z lekarzem: co obserwować i jak (np. pomiary ciśnienia rano i wieczorem przez 7 dni), co zapisywać w aplikacji, co przygotować na wizytę i jakie badania kontrolne omówić.
+8. **Pytania do lekarza lub farmaceuty** do zadania przy najbliższej wizycie.
 
 Zasady odpowiedzi:
+- Liczby w sekcji „Najważniejsze liczby” policzyła aplikacja z danych poniżej: opieraj się na nich zamiast przeliczać tabele od nowa, a jeśli widzisz sprzeczność z tabelami, wskaż ją.
 - Pracuj na substancjach czynnych. Jeśli nazwa handlowa jest niejednoznaczna albo jej nie znasz, zapytaj lub zaznacz to, zamiast zgadywać.
 - Przy każdym wniosku podaj pewność (wysoka, średnia, niska) i na czym się opiera (np. Charakterystyka Produktu Leczniczego, wytyczne). Nie wymyślaj źródeł.
 - Oddziel sprawy pilne (do pilnej konsultacji) od drobnych uwag. Jeśli nie widzisz problemów, napisz to wprost.
@@ -34,11 +36,12 @@ Odpowiedz w Markdown. Bez HTML, wzorów LaTeX, obrazków, linków, emoji i blok�
 - `## Duplikaty i dawki`
 - `## Powiązania z wynikami`
 - `## Systematyczność`
+- `## Wnioski i plan`
 - `## Pytania do lekarza`
 
 Sekcja bez uwag: jedno zdanie „Brak uwag.” (nie pomijaj nagłówka). Dozwolone elementy:
 
-- **Tabele Markdown.** Interakcje: `| Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |`. Harmonogram: `| Pora | Leki | Uwagi |`.
+- **Tabele Markdown.** Interakcje: `| Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |`. Harmonogram: `| Pora | Leki | Uwagi |`. Plan: `| Co | Jak często lub kiedy | Po co |`.
 - **Ramki** (każda to jeden akapit w jednej linii): `> **Pilne:** …`, `> **Do omówienia:** …`, `> **Informacja:** …`.
 - **Znaczniki ważności i pewności**, dokładnie w tej postaci: `[WYSOKIE]`, `[ŚREDNIE]`, `[NISKIE]`.
 - **Listy** tylko jako „- ” (najwyżej dwa poziomy) lub „1. ”, pogrubienia jako `**tekst**`.
@@ -55,6 +58,11 @@ Układ (przykład szkieletu, treść zmyślona):
 | Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |
 | --- | --- | --- | --- | --- |
 | Lek A + Lek B | [ŚREDNIE] | krótko, jak działa | rozdzielić w czasie | [WYSOKIE] |
+## Wnioski i plan
+- Wniosek oparty na liczbie z raportu, z kierunkiem zmiany względem poprzedniego okresu [ŚREDNIE]
+| Co | Jak często lub kiedy | Po co |
+| --- | --- | --- |
+| Pomiar ciśnienia rano i wieczorem | przez 7 dni przed wizytą | ocena skuteczności leczenia |
 ## Pytania do lekarza
 1. Pytanie, które warto zadać.
 ```
@@ -63,6 +71,12 @@ Układ (przykład szkieletu, treść zmyślona):
 
 - Kontekst podany przez pacjenta (wiek, płeć, choroby, alergie, leki bez recepty, suplementy): Mężczyzna, 60 lat / nadciśnienie
 - Przyjmowanie leków zapisuje sam pacjent. Brak odhaczenia może oznaczać pominięcie dawki albo brak wpisu.
+
+## Najważniejsze liczby (policzone przez aplikację)
+
+- Zgodność z planem: odhaczono 56% zaplanowanych dawek (32 z 57); pominięte świadomie: 2, bez odhaczenia: 23, spóźnione ponad 60 min: 4.
+- Ciśnienie: średnio 131/83 mmHg z 29 pomiarów; na progu 135/85 lub powyżej: 15 (52%).
+- Wyniki badań: ostatni wynik poza zakresem odniesienia w 1 z 3 parametrów (Sód poniżej zakresu, 18.10.2026).
 
 ## Leki aktualnie w planie (stan na 21.10.2026)
 

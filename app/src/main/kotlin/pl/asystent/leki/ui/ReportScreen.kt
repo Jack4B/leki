@@ -159,6 +159,8 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                 ToggleChip("Badania tylko z wybranego okresu", rp.labsPeriod) { setRp { it.copy(labsPeriod = !it.labsPeriod) } }
                                 Hint("Bez tego raport pokazuje całą historię wyników do końca okresu.")
                             }
+                            ToggleChip("Druk czarno-biały (drukarka laserowa)", s.settings.printBw) { store.update { it.copy(settings = it.settings.copy(printBw = !it.settings.printBw)) } }
+                            Hint("Czarne linie i obramowania zamiast kolorów i teł: mniej tonera i ostrzejszy wydruk. Wartości poza zakresem zawsze są wyróżnione kształtem (puste kółko lub słupek), więc wykres da się czytać także bez koloru.")
                         }
                     }
                     if (rp.ecg) EcgPicker(s, rp, per, today, now, ctx, EcgSelection.AUTO_DOCTOR) { f -> setRp(f) }
@@ -187,7 +189,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                         LekiButton("Podgląd", { preview = true }, Modifier.weight(1f), tonal = true, enabled = rp.any)
                         LekiButton("Drukuj / PDF", {
                             val title = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
-                            ctx.findActivity()?.let { a -> Platform.printHtml(a, title, DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now))) }
+                            ctx.findActivity()?.let { a -> Platform.printHtml(a, title, DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now), bw = s.settings.printBw)) }
                         }, Modifier.weight(1.25f), primary = true, enabled = rp.any, icon = Ph.Printer)
                     }
                 }
@@ -246,7 +248,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
 
     if (preview) {
         val html = remember(s, per, today, now.toLocalTime().hour, now.toLocalTime().minute, activeId, revision) {
-            DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now))
+            DoctorReport.document(DoctorReport.html(store.withSharedCykl(s, activeId), per, today, now), bw = s.settings.printBw)
         }
         val printTitle = listOf("Raport", s.patient.trim(), today.toString()).filter { it.isNotEmpty() }.joinToString(" ")
         FullScreenDialog("Podgląd raportu", { preview = false }) {

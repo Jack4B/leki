@@ -48,9 +48,11 @@ object AiReport {
         else "5. **Powiązania z wynikami badań, ciśnieniem i EKG z zegarka:** czy wyniki, pomiary lub rytm serca mogą wynikać z leków (np. wydłużających odstęp QT, wpływających na rytm albo na stężenie potasu i magnezu) albo wymagają zmiany ich przyjmowania.")
         if (watch) p("5a. **Dane z zegarka:** czy tętno spoczynkowe, saturacja, oddech i HRV (dzienne podsumowania i spostrzeżenia z możliwymi przyczynami) układają się w zależności z ciśnieniem, lekami, porami dnia i zmianami w czasie, i jakie badania warto rozważyć z lekarzem.")
         p("6. **Systematyczność:** co wynika z pominiętych, spóźnionych i nieodhaczonych dawek i jakie mogą być tego skutki.")
-        p("7. **Pytania do lekarza lub farmaceuty** do zadania przy najbliższej wizycie.")
+        p("7. **Wnioski i plan:** 3–6 najważniejszych wniosków z całości danych, każdy uzasadniony liczbami z tego tekstu (zwłaszcza z sekcji „Najważniejsze liczby”), z oceną, czy sytuacja poprawia się, pogarsza, czy jest stabilna względem poprzedniego okresu (jeśli jest podany). Potem plan na najbliższe tygodnie do omówienia z lekarzem: co obserwować i jak (np. pomiary ciśnienia rano i wieczorem przez 7 dni), co zapisywać w aplikacji, co przygotować na wizytę i jakie badania kontrolne omówić.")
+        p("8. **Pytania do lekarza lub farmaceuty** do zadania przy najbliższej wizycie.")
         p()
         p("Zasady odpowiedzi:")
+        p("- Liczby w sekcji „Najważniejsze liczby” policzyła aplikacja z danych poniżej: opieraj się na nich zamiast przeliczać tabele od nowa, a jeśli widzisz sprzeczność z tabelami, wskaż ją.")
         p("- Pracuj na substancjach czynnych. Jeśli nazwa handlowa jest niejednoznaczna albo jej nie znasz, zapytaj lub zaznacz to, zamiast zgadywać.")
         p("- Przy każdym wniosku podaj pewność (wysoka, średnia, niska) i na czym się opiera (np. Charakterystyka Produktu Leczniczego, wytyczne). Nie wymyślaj źródeł.")
         p("- Oddziel sprawy pilne (do pilnej konsultacji) od drobnych uwag. Jeśli nie widzisz problemów, napisz to wprost.")
@@ -75,11 +77,12 @@ object AiReport {
         if (studies.isNotEmpty()) p("- `## Badania opisowe i obrazowe`")
         if (watch) p("- `## Dane z zegarka`")
         p("- `## Systematyczność`")
+        p("- `## Wnioski i plan`")
         p("- `## Pytania do lekarza`")
         p()
         p("Sekcja bez uwag: jedno zdanie „Brak uwag.” (nie pomijaj nagłówka). Dozwolone elementy:")
         p()
-        p("- **Tabele Markdown.** Interakcje: `| Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |`. Harmonogram: `| Pora | Leki | Uwagi |`.")
+        p("- **Tabele Markdown.** Interakcje: `| Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |`. Harmonogram: `| Pora | Leki | Uwagi |`. Plan: `| Co | Jak często lub kiedy | Po co |`.")
         p("- **Ramki** (każda to jeden akapit w jednej linii): `> **Pilne:** …`, `> **Do omówienia:** …`, `> **Informacja:** …`.")
         p("- **Znaczniki ważności i pewności**, dokładnie w tej postaci: `[WYSOKIE]`, `[ŚREDNIE]`, `[NISKIE]`.")
         p("- **Listy** tylko jako „- ” (najwyżej dwa poziomy) lub „1. ”, pogrubienia jako `**tekst**`.")
@@ -96,6 +99,11 @@ object AiReport {
         p("| Leki | Nasilenie | Mechanizm | Co zrobić | Pewność |")
         p("| --- | --- | --- | --- | --- |")
         p("| Lek A + Lek B | [ŚREDNIE] | krótko, jak działa | rozdzielić w czasie | [WYSOKIE] |")
+        p("## Wnioski i plan")
+        p("- Wniosek oparty na liczbie z raportu, z kierunkiem zmiany względem poprzedniego okresu [ŚREDNIE]")
+        p("| Co | Jak często lub kiedy | Po co |")
+        p("| --- | --- | --- |")
+        p("| Pomiar ciśnienia rano i wieczorem | przez 7 dni przed wizytą | ocena skuteczności leczenia |")
         p("## Pytania do lekarza")
         p("1. Pytanie, które warto zadać.")
         p("```")
@@ -107,6 +115,11 @@ object AiReport {
         val ctx = A.context.trim()
         p("- Kontekst podany przez pacjenta (wiek, płeć, choroby, alergie, leki bez recepty, suplementy): " + if (ctx.isNotEmpty()) ctx.replace(Regex("""\s*\n\s*"""), " / ") else "brak, nie podano")
         p("- Przyjmowanie leków zapisuje sam pacjent. Brak odhaczenia może oznaczać pominięcie dawki albo brak wpisu.")
+        val facts = AiFacts.lines(s, per, today, now, A)
+        if (facts.isNotEmpty()) {
+            p(); p("## Najważniejsze liczby (policzone przez aplikację)"); p()
+            facts.forEach { p("- $it") }
+        }
 
         val ms = s.meds.filter { it.phases.isNotEmpty() && it.isActive(today) }
         val future = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from > today }

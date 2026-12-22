@@ -337,6 +337,9 @@ data class MedEdit(
     val bpRelated: Boolean = false,
     val prn: Boolean = false,
     val prnDose: Double = 1.0,
+    /** Termin ważności opakowania i ważność recepty (null = nie podano). */
+    val expires: LocalDate? = null,
+    val rxUntil: LocalDate? = null,
 )
 
 sealed class MedSave {
@@ -400,6 +403,7 @@ fun AppState.saveMed(e: MedEdit): MedSave {
         name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
         timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end,
         bpRelated = e.bpRelated, prn = e.prn, prnDose = if (e.prn) e.prnDose else 1.0,
+        expires = e.expires, rxUntil = e.rxUntil,
     )
     m = m.upsertPhase(e.from, doses, if (e.prn) Defaults.allDow else e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })

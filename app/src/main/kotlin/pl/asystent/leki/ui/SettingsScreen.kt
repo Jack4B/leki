@@ -49,8 +49,10 @@ import pl.asystent.leki.LocalLock
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppLock
 import pl.asystent.leki.core.Csv
-import pl.asystent.leki.core.REMINDER_BACKUP
-import pl.asystent.leki.core.REMINDER_STOCK
+import pl.asystent.leki.core.isHousekeepingReminder
+import pl.asystent.leki.core.ExpiryKind
+import pl.asystent.leki.core.expiryAlerts
+import pl.asystent.leki.core.expiryText
 import pl.asystent.leki.core.Licenses
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Backup
@@ -358,6 +360,16 @@ private fun MedRow(s: AppState, m: Med, today: LocalDate, onClick: () -> Unit) {
                 Text("Zapas: " + stockLine(f, m.unit), style = TextStyle(fontSize = 12.5.sp, fontWeight = if (level == StockLevel.Ok) FontWeight.Normal else FontWeight.SemiBold, color = if (level == StockLevel.Ok) pal.ink2 else stockColor(level)), modifier = Modifier.padding(top = 4.dp))
                 StockBar(f, s.settings.stockWarnDays, Modifier.padding(top = 6.dp))
             }
+            if (!finished) {
+                // terminy w ostrzeżeniu wyróżnione, pozostałe podane zwykłym tekstem (żeby było widać, że są wpisane)
+                val alerts = s.expiryAlerts(today).filter { it.med.id == m.id }
+                alerts.forEach { a -> Text(expiryText(a).replaceFirstChar { it.uppercase() }, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 4.dp)) }
+                val quiet = listOfNotNull(
+                    m.expires?.takeIf { alerts.none { a -> a.kind == ExpiryKind.Package } }?.let { "ważny do ${plDate(it)}" },
+                    m.rxUntil?.takeIf { alerts.none { a -> a.kind == ExpiryKind.Prescription } }?.let { "recepta do ${plDate(it)}" },
+                )
+                if (quiet.isNotEmpty()) Text(quiet.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 4.dp))
+            }
         }
         PhIcon(Ph.CaretRight, size = 16.dp)
     }
@@ -658,7 +670,7 @@ private fun ReminderSection(s: AppState, store: Store) {
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else enable()
     }
-    val planned = if (c.remindOn) s.reminders(ZoneId.systemDefault(), System.currentTimeMillis(), LocalDate.now()).count { it.id != REMINDER_BACKUP && it.id != REMINDER_STOCK } else 0
+    val planned = if (c.remindOn) s.reminders(ZoneId.systemDefault(), System.currentTimeMillis(), LocalDate.now()).count { !isHousekeepingReminder(it.id) } else 0
     LekiCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BodyText("Powiadomienie o porach dawek z Twojego planu, także przy zamkniętej aplikacji. Pomija pory, które są już odhaczone.")
@@ -684,11 +696,12 @@ private fun ReminderSection(s: AppState, store: Store) {
         }
     }
     Spacer(Modifier.height(18.dp))
-    Overline("Zapas leków i kopia zapasowa")
+    Overline("Zapas, terminy ważności i kopia zapasowa")
     LekiCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BodyText("Te powiadomienia działają niezależnie od przypomnień o dawkach (wystarczy zgoda na powiadomienia). Zapas leków aplikacja liczy, gdy wpiszesz w edycji leku, ile zostało w opakowaniu.")
+            BodyText("Te powiadomienia działają niezależnie od przypomnień o dawkach (wystarczy zgoda na powiadomienia) i przychodzą rano (zapas i terminy o 9:00, kopia o 10:00) w osobnym, cichszym kanale. Zapas leków aplikacja liczy, gdy wpiszesz w edycji leku, ile zostało w opakowaniu; terminy, gdy podasz termin ważności opakowania albo datę ważności recepty.")
             IntField("Ostrzegaj o kończącym się leku, gdy starczy na tyle dni lub mniej (0 = wyłączone)", c.stockWarnDays, { v -> store.update { it.copy(settings = it.settings.copy(stockWarnDays = v)) } }, 0..60)
+            IntField("Ostrzegaj o terminie ważności opakowania i recepty tyle dni wcześniej (0 = wyłączone)", c.expiryWarnDays, { v -> store.update { it.copy(settings = it.settings.copy(expiryWarnDays = v)) } }, 0..90)
             IntField("Przypominaj o kopii zapasowej, gdy ostatnia jest starsza niż tyle dni (0 = wyłączone)", c.backupRemindDays, { v -> store.update { it.copy(settings = it.settings.copy(backupRemindDays = v)) } }, 0..365)
             if (!Reminders.canNotify(ctx)) {
                 Hint("Powiadomienia są wyłączone w ustawieniach telefonu, więc te przypomnienia się nie pokażą.")

@@ -62,7 +62,7 @@ li{margin-bottom:6px;break-inside:avoid}
 .sw{width:10px;height:10px;border-radius:50%;display:inline-block}
 .sw.sys{background:var(--accent)}
 .sw.dia{border:2px solid var(--ink-3);background:#fff}
-.sw.hi{background:var(--danger)}
+.sw.hi{background:#fff;border:2px solid var(--danger)}
 .sw.ref{width:16px;height:0;border-radius:0;border-top:2px dashed #b07000}
 .sw.gapsw{width:14px;height:10px;border-radius:2px;background:#f3f3f3;border:1px solid #ddd}
 .chart{width:100%;height:auto;display:block}
@@ -75,23 +75,23 @@ li{margin-bottom:6px;break-inside:avoid}
 .chart .ax{fill:var(--ink-3);font:10px var(--mono)}
 .chart .l-sys{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .fill{fill:var(--accent-soft);opacity:.55}
-.chart .p-sys.out{fill:var(--danger)}
-.chart .l-dia{fill:none;stroke:var(--ink-3);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.chart .p-sys.out{fill:#fff;stroke:var(--danger);stroke-width:2.4}
+.chart .l-dia{fill:none;stroke:var(--ink-3);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:6 3}
 .chart .p-sys{fill:var(--accent);stroke:#fff;stroke-width:1.5}
 .chart .p-dia{fill:#fff;stroke:var(--ink-3);stroke-width:1.8}
-.chart .p-dia.out{stroke:var(--danger);stroke-width:2.2}
+.chart .p-dia.out{stroke:var(--danger);stroke-width:2.8}
 .chart .band{fill:var(--accent-soft)}
 .chart .bl{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
 .chart .l-lab{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
 .chart .p-lab{fill:var(--accent);stroke:#fff;stroke-width:1.5}
-.chart .p-lab.out{fill:var(--danger)}
+.chart .p-lab.out{fill:#fff;stroke:var(--danger);stroke-width:2.4}
 .chart .vl{fill:#000;font:600 10px var(--mono)}
 .chart .bar{fill:var(--accent)}
-.chart .bar.out{fill:var(--danger)}
+.chart .bar.out{fill:#fff;stroke:var(--danger);stroke-width:1.6}
 .chart .zero{stroke:#555;stroke-width:1}
 .sw.bandsw{background:var(--accent-soft);border:1px solid var(--accent);border-radius:2px}
 .sw.barsw{background:var(--accent);border-radius:2px}
-.sw.outsw{background:var(--danger);border-radius:2px}
+.sw.outsw{background:#fff;border:2px solid var(--danger);border-radius:2px}
 .chart .ref{stroke:#b07000;stroke-width:1.1;stroke-dasharray:5 4;opacity:.75}
 .chart .rng-sys{stroke:var(--accent);opacity:.3;stroke-linecap:round}
 .chart .rng-dia{stroke:var(--ink-3);opacity:.3;stroke-linecap:round}
@@ -117,13 +117,36 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
 .card-ask{border-color:var(--accent);background:#f5f8fe}
 .card-sum{background:#fafafa}
 .card h4{margin-top:8px}
+body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#999}
+.bw h3{border-bottom-color:#000}
+.bw .rp-sum>div,.bw .card-sum,.bw .card-urgent,.bw .card-ask,.bw pre{background:#fff}
+.bw .card-urgent{border:2px solid #000}
+.bw .co{background:#fff;border-color:#000}
+.bw .co-urgent{border-left-width:7px;font-weight:600}
+.bw .bd{background:#fff;color:#000;border-color:#000}
+.bw .bd-hi{border-width:2px;font-weight:800}
+.bw pre{border:1px solid #999}
+.bw .chart .fill{fill:#efefef;opacity:1}
+.bw .chart .band{fill:#ececec}
+.bw .chart .l-dia,.bw .chart .p-dia{stroke:#555}
+.bw .chart .p-dia.out{stroke:#000}
+.bw .chart .ref{stroke:#000;opacity:1}
+.bw .chart .axref{fill:#000}
+.bw .chart .gap{fill:#f6f6f6}
+.bw .chart .rng-sys,.bw .chart .rng-dia{stroke:#000;opacity:.22}
+.bw .sw.ref{border-top-color:#000}
+.bw .sw.dia{border-color:#555}
 @media screen and (max-width:600px){.fig{overflow-x:auto}.fig .chart{min-width:600px}}
 @page{size:A4;margin:14mm 12mm 16mm}
 @media print{body{padding:0;font-size:12px}.tbl{overflow-x:visible}th{white-space:normal}td{overflow-wrap:anywhere}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
 """
 
-    fun document(body: String): String =
-        "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$CSS</style></head><body>$body</body></html>"
+    /**
+     * [bw]: wersja do druku czarno-białego (drukarka laserowa, [Settings.printBw]): czarne linie i obramowania zamiast kolorów i teł.
+     * Wartości poza zakresem są zawsze wyróżnione kształtem (puste kółko, pusty słupek), a rozkurczowe linią przerywaną, więc wykres jest czytelny i bez koloru.
+     */
+    fun document(body: String, bw: Boolean = false): String =
+        "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>$CSS</style></head>" + (if (bw) "<body class=\"bw\">" else "<body>") + "$body</body></html>"
 
     internal fun bpSourceLabel(r: Bp): String? {
         val src = r.source.trim()
@@ -177,7 +200,7 @@ pre{margin:6px 0 10px;padding:6px 10px;background:#f4f4f4;border-radius:6px;font
                         Trend.build(list, a, b, 720f, c.hiSys, c.hiDia, 230f, aggregate = true, dayWidthOverride = dwSeg)?.let { "${plDate(a)} – ${plDate(b)}" to it }
                     }.toList()
                 }
-                h.append("<div class=\"legend\"><span><i class=\"sw sys\"></i>skurczowe</span><span><i class=\"sw dia\"></i>rozkurczowe</span><span><i class=\"sw hi\"></i>na progu lub powyżej</span>")
+                h.append("<div class=\"legend\"><span><i class=\"sw sys\"></i>skurczowe</span><span><i class=\"sw dia\"></i>rozkurczowe (linia przerywana)</span><span><i class=\"sw hi\"></i>na progu lub powyżej</span>")
                 if (figs.any { it.second.refs.isNotEmpty() }) h.append("<span><i class=\"sw ref\"></i>próg ${c.hiSys}/${c.hiDia} (wyróżniony na osi)</span>")
                 if (figs.any { it.second.gaps.isNotEmpty() }) h.append("<span><i class=\"sw gapsw\"></i>brak pomiarów (${Trend.GAP_DAYS}+ dni)</span>")
                 h.append(if (detail) "<span>mmHg</span></div>" else "<span>linia: średnia dzienna, kreska: zakres dnia (min–max), mmHg</span></div>")

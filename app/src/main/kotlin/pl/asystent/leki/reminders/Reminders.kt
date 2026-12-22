@@ -16,8 +16,7 @@ import pl.asystent.leki.MainActivity
 import pl.asystent.leki.R
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
-import pl.asystent.leki.core.REMINDER_BACKUP
-import pl.asystent.leki.core.REMINDER_STOCK
+import pl.asystent.leki.core.isHousekeepingReminder
 import pl.asystent.leki.core.clearTimer
 import pl.asystent.leki.core.markSlot
 import pl.asystent.leki.core.unmarkDoses
@@ -30,6 +29,8 @@ import java.time.ZoneId
 
 object Reminders {
     private const val CHANNEL = "reminders"
+    /** Sprawy „porządkowe” (zapas, terminy ważności, kopia): osobny kanał o zwykłej ważności, bez wyskakującego okna i z osobnym dźwiękiem do ustawienia w systemie. */
+    private const val CHANNEL_INFO = "housekeeping"
     private const val PREFS = "reminders"
     private const val KEY_IDS = "ids"
     const val ACTION = "pl.asystent.leki.REMIND"
@@ -61,6 +62,9 @@ object Reminders {
             val ch = NotificationChannel(CHANNEL, ctx.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH)
             ch.enableVibration(true)
             nm.createNotificationChannel(ch)
+        }
+        if (nm.getNotificationChannel(CHANNEL_INFO) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_INFO, ctx.getString(R.string.channel_housekeeping), NotificationManager.IMPORTANCE_DEFAULT))
         }
     }
 
@@ -190,14 +194,16 @@ object Reminders {
         if (!canNotify(ctx)) return
         ensureChannel(ctx)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val housekeeping = isHousekeepingReminder(id % OFFSET)
+        val channel = if (housekeeping) CHANNEL_INFO else CHANNEL
         // nazwa leku to dane zdrowotne: na zablokowanym ekranie (gdy użytkownik ukrywa wrażliwą treść) pokazujemy wersję neutralną
-        val publicVersion = NotificationCompat.Builder(ctx, CHANNEL)
+        val publicVersion = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_pill)
             .setColor(0xFF1E4DB7.toInt())
             .setContentTitle("Asystent leków")
-            .setContentText(if (id % OFFSET == REMINDER_BACKUP || id % OFFSET == REMINDER_STOCK) "Przypomnienie z aplikacji" else if (id % OFFSET == 1) "Minął czas stopera po dawce" else "Czas na przyjęcie leku")
+            .setContentText(if (housekeeping) "Przypomnienie z aplikacji" else if (id % OFFSET == 1) "Minął czas stopera po dawce" else "Czas na przyjęcie leku")
             .build()
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
+        val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_pill)
             .setColor(0xFF1E4DB7.toInt())
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -208,7 +214,7 @@ object Reminders {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (housekeeping) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
             .apply {
                 if (date != null && slot != null) {
                     addAction(0, "Wzięte", actionIntent(ctx, ACTION_TAKEN, id, title, body, date, slot, pid, who))
