@@ -146,6 +146,6 @@ object EcgReport {
         b.append(entry(e, r, heading = false, trueScale = true, qt = EcgQt.evaluate(e, r, EcgQt.previousQtc(s, e))))
         b.append("<p class=\"muted\" style=\"margin:8px 0 0\">Metoda: ${esc(EcgInfo.SHORT)}</p>")
         b.append("<p class=\"rp-foot\">Wygenerowano ${plDate(today)} ${now.toLocalTime().hhmm()}. Przebieg odtworzony przez aplikację z wydruku PDF zegarka (przybliżenie z błędem rzędu 0,05 mV); to nie jest badanie EKG ani diagnoza.</p>")
-        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${DoctorReport.CSS}.ecg-e{break-inside:auto}@page{size:A4 landscape;margin:10mm}</style></head><body>$b</body></html>"
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>${DoctorReport.CSS}.ecg-e{break-inside:auto}@page{size:A4 landscape;margin:10mm}</style></head>" + (if (s.settings.printBw) "<body class=\"bw\">" else "<body>") + "$b</body></html>"
     }
 }

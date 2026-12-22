@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.26.0-preview
+
+Terminy ważności i recepty, cichszy kanał przypomnień, raporty do druku czarno-białego, tekst dla AI z gotowymi liczbami i planem, propozycja nowego wyglądu.
+
+- **Termin ważności opakowania i ważność recepty** w edycji leku (`Med.expires`, `Med.rxUntil`; kopia: pola `expires`, `rxUntil`, zapisywane tylko gdy podane). Ostrzeżenie na ekranie Leki, przy leku w Ustawienia → Leki i powiadomienie o 9:00, gdy zostaje 14 dni lub mniej (`Settings.expiryWarnDays`, kopia: `remind.expiry`, 0 = wyłączone); opakowanie po terminie do skutku, recepta jeszcze 7 dni po utracie ważności; leki zakończone pomijane (`core/.../Expiry.kt`, testy `ExpiryTest`).
+- **Zapas leków doraźnych:** prognoza z przeciętnego zużycia z ostatnich 30 dni i ostrzeżenie, gdy nie starcza na kolejną dawkę (wcześniej lek doraźny nigdy nie dostawał ostrzeżenia).
+- **Poprawka:** przypomnienie o zapasie zaplanowane po 9:00 na jutro podawało liczbę dni liczoną na dziś (o dzień za dużo); teraz tekst jest liczony na dzień dzwonka.
+- **Osobny kanał powiadomień** „Zapas, terminy ważności i kopie zapasowe” o zwykłej ważności (bez wyskakującego okna); przypomnienia o dawkach zostają w kanale o wysokiej ważności.
+- **Raporty czytelne bez koloru:** wartości poza zakresem jako puste kółka i puste słupki z obramowaniem, ciśnienie rozkurczowe linią przerywaną, opisy legend bez „czerwone”. Nowa pigułka **„Druk czarno-biały (drukarka laserowa)”** (`Settings.printBw`, kopia: `printBw`): czarne linie i obramowania zamiast kolorów i teł (mniej tonera), także w wydruku zapisu EKG.
+- **Tekst dla AI:** sekcja „Najważniejsze liczby (policzone przez aplikację)” (`AiFacts`: zgodność z planem, ciśnienie z odsetkiem pomiarów na progu, leki doraźne, zapas, terminy, wyniki poza zakresem; porównanie z poprzednim okresem tej samej długości), nowy punkt polecenia i nagłówek odpowiedzi `## Wnioski i plan` (wnioski uzasadnione liczbami, kierunek zmian, plan obserwacji i badań do omówienia z lekarzem), wyróżniony w raporcie jak Podsumowanie. Wzorce `ai-*.md` i `report-*.html` odtworzone świadomie.
+- **Propozycja przeprojektowania** wyglądu i doboru bibliotek (Material 3 Expressive, nawigacja adaptacyjna, Glance, czcionka w APK, wykresy, etapy i ryzyka): `docs/plan-wyglad.md`.
+
 ## 0.25.2-preview
 
 Poprawki z przeglądu kodu (QT, wykresy, pobieranie z zegarka).

@@ -28,6 +28,10 @@ data class Med(
     val prn: Boolean = false,
     /** Domyślna jednorazowa dawka leku doraźnego (w [unit]). */
     val prnDose: Double = 1.0,
+    /** Termin ważności opakowania w użyciu (z pudełka); null = nie podano. Patrz Expiry.kt. */
+    val expires: LocalDate? = null,
+    /** Do kiedy można zrealizować receptę na ten lek; null = nie podano. */
+    val rxUntil: LocalDate? = null,
 )
 
 data class Event(
@@ -173,6 +177,10 @@ data class Settings(
     val stockWarnDays: Int = 7,
     /** Przypomnienie o kopii zapasowej, gdy ostatnia jest starsza niż tyle dni (0 = wyłączone). */
     val backupRemindDays: Int = 30,
+    /** Ostrzeżenie o terminie ważności opakowania i recepty, gdy zostało tyle dni lub mniej (0 = wyłączone). */
+    val expiryWarnDays: Int = 14,
+    /** Raporty w wersji do druku czarno-białego (drukarka laserowa): bez kolorów i teł, różnice tylko kształtem i kreską. */
+    val printBw: Boolean = false,
     /** Moduł „Cykl” (dziennik cyklu) jest opcjonalny: domyślnie ukryty, dane zostają po jego ukryciu. */
     val cyklOn: Boolean = false,
     /** Dziennik cyklu wspólny z inną osobą: jej identyfikator w aplikacji (w pliku kopii: „#numer” osoby); puste = własny dziennik. */

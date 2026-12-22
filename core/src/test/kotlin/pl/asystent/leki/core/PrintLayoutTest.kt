@@ -38,6 +38,20 @@ class PrintLayoutTest {
         assertTrue("Content-Security-Policy" in DoctorReport.document("<p>ok</p>"))
     }
 
+    @Test fun `druk czarno-bialy i wyroznienie ksztaltem zamiast samego koloru`() {
+        val css = DoctorReport.CSS
+        // poza zakresem: puste kółko i pusty słupek z obramowaniem, rozkurczowe linią przerywaną (czytelne także bez koloru)
+        assertTrue(".chart .p-sys.out{fill:#fff;" in css && ".chart .bar.out{fill:#fff;" in css && ".chart .p-lab.out{fill:#fff;" in css)
+        assertTrue("stroke-dasharray:6 3" in css.substringAfter(".chart .l-dia{").substringBefore("}"))
+        // tryb czarno-biały: czarne zamiast kolorów, bez teł w ramkach
+        assertTrue("body.bw{--accent:#000;" in css && "--danger:#000" in css.substringAfter("body.bw{").substringBefore("}"))
+        assertTrue(".bw .co{background:#fff" in css)
+        assertTrue("<body class=\"bw\">" in DoctorReport.document("<p>ok</p>", bw = true))
+        assertFalse("class=\"bw\"" in DoctorReport.document("<p>ok</p>"))
+        val s = AppState(settings = Settings(printBw = true), ecgs = emptyList())
+        assertTrue("rozkurczowe (linia przerywana)" in DoctorReport.html(s.copy(bp = readings(10)), Period(end.minusDays(9), end), end, end.atTime(10, 0)))
+    }
+
     private fun readings(days: Int, high: Boolean = true) = (0 until days).map { i ->
         val d = end.minusDays((days - 1 - i).toLong())
         Bp("b$i", d, java.time.LocalTime.of(8, 0), if (high && i == days - 1) 150 else 120, 80, 70)

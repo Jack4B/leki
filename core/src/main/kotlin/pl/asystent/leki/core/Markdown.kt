@@ -164,13 +164,13 @@ object Markdown {
         else -> "co-info"
     }
 
-    /** Sekcje raportu AI wyróżniane ramką: podsumowanie, sprawy pilne i pytania do lekarza (po słowie w nagłówku). */
+    /** Sekcje raportu AI wyróżniane ramką: podsumowanie, wnioski i plan, sprawy pilne i pytania do lekarza (po słowie w nagłówku). */
     private fun cardFor(heading: String): String? {
         val h = heading.lowercase(java.util.Locale.ROOT)
         return when {
             "pilne" in h || "pilna" in h -> "card-urgent"
             "pytani" in h -> "card-ask"
-            "podsumowan" in h -> "card-sum"
+            "podsumowan" in h || "wnioski" in h -> "card-sum"
             else -> null
         }
     }

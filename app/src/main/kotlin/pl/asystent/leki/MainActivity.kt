@@ -77,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pl.asystent.leki.core.clearTimer
 import pl.asystent.leki.core.lowStock
+import pl.asystent.leki.core.expiryAlerts
 import pl.asystent.leki.core.needBackup
 import pl.asystent.leki.core.scheduleFor
 import pl.asystent.leki.ui.AnalysisEditor
@@ -248,7 +249,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 }
             }
             val hasSettingsNotice = remember(s, today) {
-                s.lowStock(today).isNotEmpty() || s.needBackup(today) != null
+                s.lowStock(today).isNotEmpty() || s.expiryAlerts(today).isNotEmpty() || s.needBackup(today) != null
             }
             BackHandler(enabled = tab != 0) { setTab(0) }
 

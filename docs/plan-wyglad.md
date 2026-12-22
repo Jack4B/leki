@@ -1,0 +1,88 @@
+# Plan: nowocześniejszy wygląd i wygoda (propozycja do decyzji)
+
+Stan na 0.26.0. Ten dokument to propozycja, nie zakres wydania. Każdy etap jest osobnym PR z testami (`core`) i zrzutami (Paparazzi), a na telefonie sprawdza się go według listy z README.
+
+## Ograniczenia, które decydują o wyborze bibliotek
+
+- **Bez sieci.** Aplikacja nie ma uprawnienia INTERNET: czcionki, ikony i animacje muszą być w APK (bez Google Fonts na żywo, bez Lottie z sieci, bez analityki).
+- **compileSdk 35 i AGP 8.7.3.** Trzymają nas przy nich Health Connect (`connect-client` 1.1.0-beta01; nowsze wymagają compileSdk 36 i AGP 8.9.1) i obecny Compose BOM 2024.12.01 (Material 3 1.3.x). Najnowsze komponenty Material 3 (Expressive) i nowsze Health Connect wymagają najpierw przejścia na compileSdk 36. To jest **etap 0** poniżej.
+- **Druk i raporty** powstają w `core` jako HTML/SVG (bez zależności od Androida); to zostaje, bo działa offline, ma testy i drukuje się wektorowo.
+- **Dostępność:** duża czcionka (130%), TalkBack, kontrast WCAG AA (paleta Kobalt i Łupek już go spełnia).
+
+## Etap 0: aktualizacja narzędzi (warunek reszty)
+
+| Co | Z | Na | Po co |
+| --- | --- | --- | --- |
+| AGP / compileSdk | 8.7.3 / 35 | 8.9+ / 36 (targetSdk bez zmian na początek) | nowsze biblioteki AndroidX |
+| Compose BOM | 2024.12.01 | aktualny stabilny 2025.x | Material 3 1.4 (Expressive), poprawki wydajności list |
+| Health Connect | 1.1.0-beta01 | aktualny 1.1.x | poprawki odczytu, mniej obejść |
+| Kotlin | 2.0.21 | 2.1.x / 2.2.x | szybsza kompilacja Compose |
+
+Ryzyko: średnie (zmiany w API Compose, lint). Sprawdzenie: CI (build, zrzuty), pełna lista „Do sprawdzenia na telefonie” w skrócie.
+
+## Etap 1: szkielet i nawigacja
+
+- **`material3-adaptive-navigation-suite`** (`NavigationSuiteScaffold`): jedna deklaracja zakładek, a biblioteka sama wybiera dolny pasek, pasek boczny (poziomo, tablet) albo szufladę. Zastępuje ręczną logikę z 0.25 (`rail` w `MainActivity`).
+- **Przewidywany gest Wstecz (predictive back)** w pełnoekranowych oknach (edycja leku, wykres na cały ekran): podgląd poprzedniego ekranu w trakcie gestu.
+- **`core-splashscreen`**: spójny ekran startowy z ikoną (zamiast białego mignięcia przy zimnym starcie).
+- **Kolory z tapety (Material You)** jako opcja obok palety Kobalt: Ustawienia → Wygląd → „Kolory z tapety (Android 12+)”. Raporty zostają w palecie Kobalt (spójny wydruk).
+
+## Etap 2: ekran „Dziś” i karty
+
+- **Oś dnia:** pory jako pionowa oś czasu z dużymi przyciskami „Wzięte” (cel dotyku ≥ 48 dp), przesunięcie karty w prawo = odhacz, w lewo = pomiń z powodem; licznik postępu na górze (jest `ProgressRing`).
+- **Skrzynka „Do załatwienia”:** jedna karta zbierająca zapas, terminy ważności i recepty (0.26), kopię zapasową i spóźnione dawki, z akcjami w jednym dotyku („Kupione: uzupełnij zapas”, „Nowa recepta”, „Zrób kopię”).
+- **Przejścia współdzielonych elementów** (Compose `SharedTransitionLayout`, stabilne od 1.7): karta leku płynnie przechodzi w edytor.
+- **Kształty i ruch Material 3 Expressive** (po etapie 0): `MotionScheme` (sprężyste przejścia), większe zaokrąglenia przycisków głównych, grupy przycisków (`ButtonGroup`) zamiast rzędów pigułek tam, gdzie wybór jest jeden.
+- **Haptyka:** krótkie potwierdzenie przy odhaczeniu dawki i przy „Cofnij”.
+- **Czcionka w APK:** zmienna czcionka Inter albo Roboto Flex (licencja OFL, w `res/font`, ok. 300–800 KB) z cyframi o stałej szerokości do tabel; dziś używamy czcionki systemowej, która na Realme/Oppo bywa inna niż na Pixelu.
+
+## Etap 3: wykresy w aplikacji
+
+Proponuję **zostać przy własnym `ZoomChart`** (gesty, poziomy szczegółowości, krzywa monotoniczna i testy w `ChartMath`) zamiast przechodzić na bibliotekę, i dopracować wygląd:
+
+- gradient pod krzywą zanikający do przezroczystości, zaokrąglone górne rogi słupków, cieńsze linie siatki,
+- **celownik z dymkiem** przy przytrzymaniu palca (wartość, godzina, dawki w oknie ±60 min) z wyczuwalnym „skokiem” na punkt (haptyka),
+- animacja przejścia między poziomami (dzień → tydzień → miesiąc) zamiast przeskoku,
+- puste kółko dla wartości poza zakresem (jak w raportach od 0.26), żeby kolor nie był jedynym nośnikiem informacji,
+- opis wykresu dla TalkBack z trendem („średnio 131/83, w ostatnim tygodniu spadek o 4 mmHg”).
+
+Alternatywa: biblioteka **Vico** (Apache-2.0, natywna dla Compose, bez sieci). Mniej własnego kodu rysowania, ale trzeba by od nowa zrobić przybliżanie, poziomy i znaczniki leków, a rozmiar APK wzrośnie o kilkaset KB. Warto tylko, gdyby doszło dużo nowych typów wykresów.
+
+## Etap 4: widżety (Glance)
+
+- **`glance-appwidget`**: przepisanie widżetu ciśnienia na Compose (Glance) i nowy **widżet „Dzisiejsze dawki”** z odhaczaniem pory z ekranu głównego (to samo co „Wzięte” w powiadomieniu, z „Cofnij”).
+- Wygląd widżetów dopasowany do motywu (jasny, ciemny, kolory z tapety).
+
+## Etap 5: raporty (część zrobiona w 0.26)
+
+Zrobione w 0.26: wyróżnianie kształtem i kreską (czytelne w odcieniach szarości), tryb **druku czarno-białego** dla drukarki laserowej, w tekście dla AI „Najważniejsze liczby” z porównaniem z poprzednim okresem i sekcja „Wnioski i plan”.
+
+Dalej:
+
+- **Strona tytułowa „w skrócie”** (jedna strona A4): najważniejsze liczby, alerty, leki z porami, z miejscem na notatki lekarza; reszta raportu jako załącznik.
+- **Tryb oszczędny** (mniej stron): tabele pomiarów jako dni z min/max zamiast każdego pomiaru, gdy okres jest długi.
+- **Wspólny styl wykresów** w raporcie i w aplikacji (te same proporcje, opisy osi, oznaczenia).
+
+## Przypomnienia i powiadomienia (dalsze kroki po 0.26)
+
+- Akcje w powiadomieniu o zapasie: „Kupione” (otwiera uzupełnianie zapasu) i „Przypomnij jutro”.
+- Akcja w powiadomieniu o recepcie: „Mam nową receptę” (otwiera datę w edycji leku).
+- Grupowanie powiadomień kilku osób (jedno zbiorcze z podziałem na osoby).
+- Przeniesienie automatycznej kopii do WorkManagera (już na liście uwag z przeglądu).
+
+## Czego nie proponuję
+
+- Bibliotek wymagających sieci (czcionki z Google Fonts na żywo, Lottie z URL, crashlytics, analityka).
+- Przepisywania raportów na PDF generowany natywnie (np. iText): HTML/SVG z `core` drukuje się wektorowo, ma testy i działa bez Androida.
+- Zmiany palety bez kontroli kontrastu (WCAG AA) i bez zrzutów jasny/ciemny.
+
+## Kolejność i szacunek
+
+| Etap | Zakres | Ryzyko | Szacunek |
+| --- | --- | --- | --- |
+| 0 | narzędzia i biblioteki | średnie | 1 PR |
+| 1 | nawigacja, wstecz, ekran startowy, kolory z tapety | niskie | 1–2 PR |
+| 2 | ekran „Dziś”, skrzynka „Do załatwienia”, czcionka, ruch | średnie | 2–3 PR |
+| 3 | wykresy w aplikacji | niskie | 1–2 PR |
+| 4 | widżety Glance | średnie | 1 PR |
+| 5 | strona „w skrócie” w raporcie, tryb oszczędny | niskie | 1 PR |

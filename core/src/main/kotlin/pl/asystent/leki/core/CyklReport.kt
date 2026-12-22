@@ -57,7 +57,7 @@ object CyklReport {
         }
     }
 
-    /** Długość kolejnych cykli (słupki) na tle zakresu 24–38 dni, z medianą. Słupki poza zakresem są czerwone. */
+    /** Długość kolejnych cykli (słupki) na tle zakresu 24–38 dni, z medianą. Słupki poza zakresem są puste (z obramowaniem), czytelne też w druku czarno-białym. */
     fun lengthChart(rows: List<Cycle>): String {
         val g = Geo()
         val ymax = maxOf(45.0, (rows.maxOf { it.days } + 6).toDouble()).let { Math.ceil(it / 10) * 10 }
@@ -101,7 +101,7 @@ object CyklReport {
         return sb.append("</svg>").toString()
     }
 
-    /** Różnica długości względem poprzedniego cyklu (dni); linie ±7 dni, słupki o większej różnicy są czerwone. */
+    /** Różnica długości względem poprzedniego cyklu (dni); linie ±7 dni, słupki o większej różnicy są puste (z obramowaniem). */
     fun deltaChart(rows: List<Cycle>): String {
         val d = rows.zipWithNext { a, b -> b.days - a.days }
         val g = Geo()
@@ -155,10 +155,10 @@ object CyklReport {
             h.append("<div class=\"fig\"><div class=\"rp-lab\">Długość cyklu (dni)</div><div class=\"legend\"><span><i class=\"sw bandsw\"></i>zakres $NORM_LO–$NORM_HI d</span><span><i class=\"sw barsw\"></i>w zakresie</span><span><i class=\"sw outsw\"></i>poza zakresem</span><span>linia przerywana: mediana ${fmtNum(med, 1)} d</span></div>")
             h.append(lengthChart(rows)).append("</div>")
             if (rows.any { it.bleed != null }) {
-                h.append("<div class=\"fig\"><div class=\"rp-lab\">Czas krwawienia (dni)</div><div class=\"legend\"><span>linia przerywana: $BLEED_MAX dni (górna granica zakresu), słupki powyżej są czerwone</span></div>")
+                h.append("<div class=\"fig\"><div class=\"rp-lab\">Czas krwawienia (dni)</div><div class=\"legend\"><span>linia przerywana: $BLEED_MAX dni (górna granica zakresu), słupki powyżej są wyróżnione (puste, z obramowaniem)</span></div>")
                 h.append(bleedChart(rows)).append("</div>")
             }
-            h.append("<div class=\"fig\"><div class=\"rp-lab\">Zmiana względem poprzedniego cyklu (dni)</div><div class=\"legend\"><span>linie przerywane: ±$JUMP dni, słupki o większej zmianie są czerwone</span></div>")
+            h.append("<div class=\"fig\"><div class=\"rp-lab\">Zmiana względem poprzedniego cyklu (dni)</div><div class=\"legend\"><span>linie przerywane: ±$JUMP dni, słupki o większej zmianie są wyróżnione (puste, z obramowaniem)</span></div>")
             h.append(deltaChart(rows)).append("</div>")
         }
         val rowsHtml = rows.mapIndexed { i, c ->
