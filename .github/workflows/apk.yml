@@ -39,8 +39,11 @@ jobs:
         run: |
           npm test
           cmp dist/cykl.html ../app/src/main/assets/cykl/cykl.html || { echo "::error::app/src/main/assets/cykl/cykl.html nie jest zbudowany z aktualnych źródeł (npm run build w cykl/ i skopiuj dist/cykl.html)"; exit 1; }
-      - name: Android SDK z obrazu runnera, akceptacja licencji
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Android SDK z obrazu runnera, akceptacja licencji, platforma 37.1
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          # compileSdk 37.1 (Compose UI 1.13, Material 3 1.5): platforma i narzędzia jawnie, bez polegania na pobieraniu przez AGP
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
       - name: Klucz podpisu (klucz release z sekretów, inaczej stały klucz debug z DEBUG_KEYSTORE_BASE64, inaczej tymczasowy)
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -259,8 +262,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Android SDK z obrazu runnera, akceptacja licencji
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Android SDK z obrazu runnera, akceptacja licencji, platforma 37.1
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          # compileSdk 37.1 (Compose UI 1.13, Material 3 1.5): platforma i narzędzia jawnie, bez polegania na pobieraniu przez AGP
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
       - name: Wygeneruj zrzuty ekranów
         run: ./gradlew :app:recordPaparazziDebug --no-daemon
       - name: Opublikuj zrzuty

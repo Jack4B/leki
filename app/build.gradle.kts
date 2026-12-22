@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.paparazzi)
 }
@@ -16,7 +15,10 @@ val appVersionCode: Int = providers.gradleProperty("versionCode").map { it.toInt
 
 android {
     namespace = "pl.asystent.leki"
-    compileSdk = 36
+    // Compose UI 1.13 i Material 3 1.5 wymagają API 37.1 (minCompileSdk=37, minCompileMinorSdk=1)
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "pl.asystent.leki"

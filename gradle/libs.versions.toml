@@ -1,19 +1,19 @@
 [versions]
-agp = "8.13.2"
-kotlin = "2.3.21"
+agp = "9.5.3"
+kotlin = "2.4.21"
 serialization = "1.10.0"
-composeBom = "2026.06.00"
+composeBom = "2026.12.00"
 activityCompose = "1.13.1"
-lifecycle = "2.10.0"
-coreKtx = "1.18.0"
+lifecycle = "2.11.1"
+coreKtx = "1.20.0"
 mlkitText = "16.0.1"
 exifinterface = "1.4.2"
-paparazzi = "2.0.0-alpha02"
+paparazzi = "2.0.0-alpha06"
 junit = "4.13.2"
 biometric = "1.1.0"
-fragment = "1.8.9"
+fragment = "1.9.2"
 coroutines = "1.10.2"
-# Etap 0a (0.27): compileSdk 36 i AGP 8.13. Nowsze wydania (Compose BOM 2026.07+, Material 3 1.5, core 1.19+, lifecycle 2.11+) wymagają compileSdk 37 i AGP 9.1 (etap 0b).
+# Etap 0b (0.28): AGP 9 (Kotlin wbudowany w AGP), compileSdk 37.1, Compose BOM 2026.12 (Material 3 1.5). Przed podniesieniem wersji sprawdź minCompileSdk w aar-metadata.properties.
 healthConnect = "1.1.0"
 
 [libraries]
@@ -39,7 +39,6 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref 
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
