@@ -1,14 +1,9 @@
 package pl.asystent.leki.ui
 
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -617,15 +612,14 @@ fun Overline(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), modifier = modifier.padding(bottom = 8.dp).semantics { heading() }, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.ink3, letterSpacing = 0.8.sp))
 }
 
-/** Przycisk z samą ikoną (np. kalendarz, wstecz); [hero]: na kobaltowym polu, w tym samym stylu co przyciski wykresu. */
+/** Przycisk z samą ikoną (np. kalendarz, wstecz); na kobaltowym polu używaj [HeroIcon]. */
 @Composable
-fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tonal: Boolean = true, selected: Boolean = false, hero: Boolean = false) {
-    if (hero) { HeroIcon(icon, description, modifier, onClick); return }
+fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tonal: Boolean = true) {
     Box(
-        modifier.size(48.dp).clip(CircleShape).background(if (selected) pal.accent else if (tonal) pal.accentSoft else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description; if (selected) stateDescription = "Otwarte" },
+        modifier.size(48.dp).clip(CircleShape).background(if (tonal) pal.accentSoft else Color.Transparent).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(22.dp), tint = if (selected) pal.accentInk else if (tonal) pal.accent else pal.ink) }
+    ) { Icon(icon, null, Modifier.size(22.dp), tint = if (tonal) pal.accent else pal.ink) }
 }
 
 /** Usuwanie w wierszu listy: spokojna ikona kosza (pole dotyku 48 dp), żeby czerwone napisy nie konkurowały z danymi. */
@@ -655,52 +649,6 @@ fun DatePickerButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: M
             confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }; open = false }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { open = false }) { Text("Anuluj") } },
         ) { DatePicker(state = st) }
-    }
-}
-
-/**
- * Przewijany poziomo rząd pigułek wyboru podsekcji (nie ściska 5 zakładek na wąskim ekranie 320 dp i przy czcionce 130%). Wybrana zakładka
- * sama wsuwa się w pole widzenia; [bleed]: margines ekranu, pod którym rząd ma się przewijać (urwana pigułka przy krawędzi mówi, że jest ich więcej).
- */
-@Composable
-fun ScrollPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, bleed: Dp = 0.dp) {
-    val scroll = rememberScrollState()
-    val edges = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    val target = edges[selected]
-    LaunchedEffect(selected, target, scroll.viewportSize) {
-        val (l, r) = target ?: return@LaunchedEffect
-        val view = scroll.viewportSize
-        if (view == 0) return@LaunchedEffect
-        val at = scroll.value; val gap = view * 0.12f
-        // zostawiamy brzeg sąsiedniej pigułki, żeby było widać, że rząd się przewija
-        if (r + gap > at + view) scroll.animateScrollTo((r + gap - view).toInt()) else if (l - gap < at) scroll.animateScrollTo((l - gap).toInt().coerceAtLeast(0))
-    }
-    Row(
-        modifier.then(if (bleed > 0.dp) Modifier.fullBleed(bleed) else Modifier).fillMaxWidth().horizontalScroll(scroll).padding(horizontal = bleed).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                Modifier.onGloballyPositioned { c -> val x = c.positionInParent().x; val e = x to x + c.size.width; if (edges[i] != e) edges[i] = e }
-                    .heightIn(min = 48.dp).selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.heightIn(min = 38.dp).clip(CircleShape)
-                        .border(1.dp, if (on) pal.accent else pal.ctlLine, CircleShape)
-                        .background(if (on) pal.accent else pal.surface)
-                        .padding(horizontal = 15.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label, maxLines = 1,
-                        style = TextStyle(fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) pal.accentInk else pal.ink2),
-                    )
-                }
-            }
-        }
     }
 }
 

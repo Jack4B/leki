@@ -62,7 +62,7 @@ fun PersonAvatar(name: String, modifier: Modifier = Modifier, size: Int = 24) {
  * dodania nowej i przejścia do zarządzania osobami (Ustawienia).
  */
 @Composable
-fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, onManage: () -> Unit, modifier: Modifier = Modifier, hero: Boolean = false) {
+fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, onManage: () -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val name = profiles.firstOrNull { it.id == activeId }?.name ?: profiles.firstOrNull()?.name ?: "Osoba 1"
@@ -77,10 +77,10 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(
-                Modifier.heightIn(min = if (hero) 44.dp else 36.dp).clip(CircleShape)
-                    .background(if (hero) pal.heroInk.copy(alpha = 0.14f) else pal.surface)
-                    .border(1.dp, if (hero) pal.heroInk.copy(alpha = 0.28f) else if (profiles.size > 1) pal.accent.copy(alpha = 0.45f) else pal.line, CircleShape)
-                    .padding(start = if (hero) 9.dp else 5.dp, end = if (hero) 13.dp else 10.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.heightIn(min = 44.dp).clip(CircleShape)
+                    .background(pal.heroInk.copy(alpha = 0.14f))
+                    .border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape)
+                    .padding(start = 9.dp, end = 13.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PersonAvatar(name, size = 24)
@@ -88,12 +88,12 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
                 // wąski ekran z dużą czcionką: sam awatar z inicjałem (pełne imię jest w menu i w opisie dla czytnika ekranu)
                 if (!tightWidth) Text(
                     short,
-                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (hero) pal.heroInk else pal.ink),
+                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.heroInk),
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(4.dp))
-                Icon(Ph.CaretRight, contentDescription = null, tint = if (hero) pal.heroInk2 else pal.ink3, modifier = Modifier.size(13.dp).rotate(90f))
+                Icon(Ph.CaretRight, contentDescription = null, tint = pal.heroInk2, modifier = Modifier.size(13.dp).rotate(90f))
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = pal.surface) {

@@ -57,19 +57,22 @@ import pl.asystent.leki.core.saveStudy
 import pl.asystent.leki.ocr.StudyImages
 import java.time.LocalDate
 
+/** Pole zakładki Opisowe: liczba badań i ostatnie z nich, a bez badań wyjaśnienie. */
+@Composable
+internal fun StudiesHero(s: AppState, today: java.time.LocalDate, onAdd: () -> Unit) {
+    val last = s.studies.maxByOrNull { it.date }
+    if (last == null) HeroMessage("Badania opisowe i obrazowe", "USG, tomografia, rezonans, RTG i inne. Wpisz opis i wnioski albo wczytaj je ze zdjęcia lub PDF, dołącz zdjęcia z badania. W Raporcie wybierzesz, które trafią do lekarza i do tekstu dla AI.", bottom = 6.dp) {
+        HeroButton("Dodaj badanie", true, onAdd, Ph.Plus)
+    } else LabsCountHero(s.studies.size, plN(s.studies.size, "badanie opisowe", "badania opisowe", "badań opisowych"), "ostatnie ${dayText(last.date, today)}: ${last.title}") { HeroWide("Dodaj badanie", Ph.Plus, onAdd) }
+}
+
 /** Lista badań opisowych i obrazowych w zakładce Badania. */
-fun LazyListScope.studiesSection(s: AppState, onAdd: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit) {
-    item {
-        Column(Modifier.padding(top = 14.dp)) {
-            BodyText("Badania opisowe i obrazowe: USG, tomografia, rezonans, RTG i inne. Wpisz opis i wnioski albo wczytaj je ze zdjęcia lub PDF wyniku, dołącz zdjęcia z badania (pomniejszone). Które badania trafią do raportu dla lekarza i do tekstu dla AI, wybierzesz w zakładce Raport.")
-            LekiButton("Dodaj badanie", onAdd, Modifier.fillMaxWidth().padding(top = 12.dp), primary = true, icon = Ph.Plus)
-        }
-    }
+fun LazyListScope.studiesSection(s: AppState, onOpen: (String) -> Unit, onDelete: (String) -> Unit) {
     val list = StudySelection.all(s)
-    if (list.isEmpty()) item { EmptyBox("Brak badań opisowych i obrazowych.", Modifier.padding(top = 16.dp)) }
-    else item {
+    if (list.isNotEmpty()) item {
         Column(Modifier.padding(top = 16.dp)) {
             LekiCard { list.forEachIndexed { i, st -> if (i > 0) Divider(); StudyRow(st, { onOpen(st.id) }, { onDelete(st.id) }) } }
+            Hint("Które badania trafią do raportu dla lekarza i do tekstu dla AI, wybierzesz w zakładce Raport.", Modifier.padding(top = 8.dp))
             val kb = Studies.imageChars(s.studies) * 3 / 4 / 1024
             if (kb > 0) Hint("Zdjęcia badań zajmują ok. ${if (kb >= 1024) "%.1f".format(java.util.Locale.forLanguageTag("pl"), kb / 1024.0) + " MB" else "$kb KB"} z ${Studies.MAX_TOTAL_CHARS * 3 / 4 / 1024 / 1024} MB dostępnych na osobę.", Modifier.padding(top = 6.dp))
         }
