@@ -60,26 +60,24 @@ class PrintLayoutTest {
     @Test fun bpChartHasThresholdsAndMarksHighReadings() {
         val s = AppState(patient = "Jan Testowy", created = end.minusDays(40), bp = readings(20))
         val html = DoctorReport.html(s, Period(end.minusDays(19), end), end, Fixtures.now)
-        assertTrue("próg 135/85" in html, "progi z ustawień w legendzie")
-        assertTrue("<text class=\"axref\" x=\"30\" y=\"" in html && Regex("class=\"axref\"[^>]*>135<").containsMatchIn(html) && Regex("class=\"axref\"[^>]*>85<").containsMatchIn(html), "wartości progów wyróżnione na osi")
-        assertEquals(1, Regex("class=\"p-sys out\"").findAll(html).count(), "tylko pomiar na progu lub powyżej jest czerwony")
-        assertTrue("<polygon class=\"fill\"" in html, "tło między skurczowym a rozkurczowym")
-        assertTrue("na progu lub powyżej" in html)
+        assertTrue("na progu 135/85 lub powyżej" in html, "progi z ustawień w legendzie")
+        assertTrue(Regex("class=\"axref\"[^>]*>135<").containsMatchIn(html) && Regex("class=\"axref\"[^>]*>85<").containsMatchIn(html), "wartości progów wyróżnione na osi")
+        assertEquals(1, Regex("class=\"p-sys out\"").findAll(html).count(), "tylko pomiar na progu lub powyżej jest wyróżniony")
         assertEquals(1, Regex("<svg class=\"chart\"").findAll(html).count())
-        assertFalse("brak pomiarów" in html, "legenda bez przerw, gdy na wykresie ich nie ma")
-        // przerwa 5 dni: legenda i wykres ją pokazują
+        assertFalse("brak" in html.substringAfter("<svg class=\"chart\"").substringBefore("</svg>"), "bez przerw nie ma podpisu przerwy")
+        // przerwa 5 dni jest podpisana na wykresie, a linia się urywa
         val gap = s.copy(bp = s.bp.filterIndexed { i, _ -> i !in 5..9 })
         val gh = DoctorReport.html(gap, Period(end.minusDays(19), end), end, Fixtures.now)
-        assertTrue("<i class=\"sw gapsw\"></i>brak pomiarów" in gh && "class=\"gap\"" in gh)
+        assertTrue(Regex("class=\"gaptx\"[^>]*>brak pomiarów<").containsMatchIn(gh))
+        assertEquals(2, Regex("class=\"l-sys\"").findAll(gh).count())
     }
 
-    @Test fun longPeriodsUseOneStyleOfChartAndSegmentsFitThePage() {
+    @Test fun longPeriodsFitOnOneChartWithAveragesBelow() {
         val s = AppState(patient = "Jan Testowy", created = end.minusDays(400), bp = readings(130))
         val html = DoctorReport.html(s, Period(end.minusDays(129), end), end, Fixtures.now)
-        val figs = Regex("<div class=\"fig\"><div class=\"rp-lab\">").findAll(html).count()
-        assertEquals(2, figs, "130 dni: segmenty po ok. 100 dni (szerokość dnia 7)")
-        assertFalse("class=\"p-dia\"" in html, "średnie dzienne, a nie pojedyncze pomiary, także w krótkim ostatnim segmencie")
-        assertTrue("<th>Tydzień od</th>" in html)
+        assertEquals(1, Regex("<svg class=\"chart\"").findAll(html).count(), "cały okres na jednym wykresie")
+        assertTrue("linia: średnia dnia" in html && ">średnia</text>" in html && ">na progu</text>" in html)
+        assertFalse("<th>Tydzień od</th>" in html || "<th>Godz.</th>" in html, "liczby są pod wykresem, bez osobnej tabeli")
     }
 
     @Test fun trendAggregateAndFitOptions() {
@@ -96,7 +94,7 @@ class PrintLayoutTest {
     @Test fun labBlockAndEcgEntryAreWrappedAndSingleRowsStayTogether() {
         val st = Fixtures.state
         val html = DoctorReport.html(st, Fixtures.period(30), Fixtures.today, Fixtures.now)
-        assertTrue("<div class=\"lab\"><div class=\"rp-lab\">" in html && "<div class=\"lab-body\">" in html)
+        assertTrue("<div class=\"lab\"><div class=\"lab-h\"><b>" in html)
         val ecg = Ecg("e1", Fixtures.today, java.time.LocalTime.of(8, 0), watchHr = 70, fs = 100, cmv = List(3000) { 0 })
         val withEcg = DoctorReport.html(st.copy(ecgs = listOf(ecg)), Fixtures.period(30), Fixtures.today, Fixtures.now)
         assertEquals(1, Regex("<div class=\"ecg-e\">").findAll(withEcg).count())

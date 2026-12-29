@@ -209,16 +209,16 @@ class CyklTest {
         assertTrue(c.all { it.bleed == 5 })
         val st = AppState(patient = "Osoba", settings = Settings(cyklOn = true, rp = ReportParts(cykl = true)), cykl = CyklData(demo))
         val html = DoctorReport.html(st, Period(today.minusDays(29), today), today, java.time.LocalDateTime.of(2024, 10, 20, 12, 0))
-        assertEquals(3, Regex("<svg class=\"chart\"").findAll(html.substringAfter("Dziennik cyklu (opis")).count())
-        assertTrue("Długość cyklu (dni)" in html && "Czas krwawienia (dni)" in html && "Zmiana względem poprzedniego cyklu" in html)
+        assertEquals(1, Regex("<svg class=\"chart\"").findAll(html.substringAfter("Dziennik cyklu (opis")).count())
+        for (row in listOf("cykl, dni", "krwawienie", "zmiana", "początek")) assertTrue(">$row</text>" in html, row)
         assertTrue("24–38" in html && "FIGO" in html && "STRAW+10" in html)
-        assertTrue("<table>" in html && "Początek okresu" in html)
         assertFalse(Regex("sex|protected|masturb|\\bhim\\b|stosun", RegexOption.IGNORE_CASE).containsMatchIn(html.substringAfter("Dziennik cyklu (opis")))
         // poza zakresem są oznaczone
         val odd = """{"entries":[{"type":"period_start","date":"2024-01-01"},{"type":"period_start","date":"2024-01-20"},{"type":"period_start","date":"2024-03-10"},{"type":"period_start","date":"2024-04-05"}],"cycles":{},"settings":{}}"""
         val fragment = CyklReport.html(odd, LocalDate.of(2024, 4, 30))!!
-        assertTrue("poza 24–38" in fragment && "≥ 7" in fragment && "bd-hi" in fragment)
-        assertFalse("Czas krwawienia" in fragment)                 // brak dat końca okresu: bez wykresu krwawienia
+        assertEquals(2, Regex("class=\"bar out\"").findAll(fragment).count())   // 19 i 50 dni
+        assertEquals(4, Regex("class=\"tr\"").findAll(fragment).count(), "dwie długości i dwie zmiany o co najmniej 7 dni")
+        assertFalse("class=\"bleed\"" in fragment)                // brak dat końca okresu: bez wypełnienia, a w liczbach „brak”
         assertNull(CyklReport.html(empty, today)); assertNull(CyklReport.html("""{"entries":[{"type":"period_start","date":"2024-01-01"}]}""", today))
         assertEquals(0, CyklReport.cycles(odd, LocalDate.of(2023, 1, 1)).size)    // starty w przyszłości nie są cyklami
     }

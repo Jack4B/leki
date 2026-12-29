@@ -75,6 +75,15 @@ object ReportFacts {
         return out.sortedBy { it.date }
     }
 
+    /** Ile ostatnich dni ze zmianą leków jest podpisanych na wykresie ciśnienia. */
+    const val MAX_CHANGES = 3
+
+    /** Zmiany leków jako podpisy pionowych linii na wykresie ciśnienia; kilka zmian z jednego dnia to jeden podpis. */
+    fun changeMarks(s: AppState, per: Period, today: LocalDate): List<Pair<LocalDate, String>> =
+        changes(s, per, today).filter { it.date <= per.to }.groupBy { it.date }.toSortedMap().entries.toList().takeLast(MAX_CHANGES).map { (d, l) ->
+            d to shortDate(d) + " " + if (l.size == 1) l[0].med.name.let { if (it.length > 22) it.take(21).trim() + "…" else it } + " " + l[0].short else "${l.size} ${plN(l.size, "zmiana", "zmiany", "zmian")} leków"
+        }
+
     private fun change(s: AppState, m: Med, a: Phase, b: Phase): Pair<String, String>? {
         val long = ArrayList<String>(); val short = ArrayList<String>()
         for (sl in s.sortedSlots()) {
@@ -148,7 +157,6 @@ object ReportSummary {
     /** Najwięcej punktów na liście „Najważniejsze”; reszta jest dalej w raporcie. */
     const val MAX_FACTS = 8
     private const val MAX_LAB_FACTS = 4
-    private const val MAX_CHANGES = 3
     /** Od tylu leków wykres i wiersze tabeli są niższe, żeby strona zmieściła się na jednej kartce. */
     private const val DENSE_MEDS = 7
     /** Wysokość strony do dyspozycji i jej stałe części, w pikselach CSS (A4 z marginesami raportu, z zapasem na inną czcionkę). */
@@ -218,7 +226,7 @@ object ReportSummary {
         }
         if (p.meds || p.plan) {
             val ch = ReportFacts.changes(s, per, today).groupBy { it.date }.toSortedMap()
-            ch.entries.toList().takeLast(MAX_CHANGES).forEach { (d, l) ->
+            ch.entries.toList().takeLast(ReportFacts.MAX_CHANGES).forEach { (d, l) ->
                 val cmp = if (d > per.to) null else ReportFacts.aroundChange(bp, d, ch.keys.toList())
                 val ended = l.all { it.short == "koniec" }
                 val what = l.joinToString("; ") { "<b>${esc(it.med.name)}</b>${if (it.short == "koniec") "" else " od " + shortDate(it.date)} ${esc(it.text)}" }
@@ -324,9 +332,7 @@ object ReportSummary {
             h.append("<div class=\"fig\"><h2>Ciśnienie</h2>")
             val g = Trend.build(list, per.from, per.to, 690f, c.hiSys, c.hiDia, if (dense) CHART_LOW else CHART, fit = true, aggregate = true)
             if (g == null) h.append("<p class=\"muted\">Brak pomiarów w wybranym okresie.</p>") else {
-                val marks = if (p.meds || p.plan) ReportFacts.changes(s, per, today).filter { it.date <= per.to }.groupBy { it.date }.toSortedMap().entries.toList().takeLast(MAX_CHANGES).map { (d, l) ->
-                    d to shortDate(d) + " " + if (l.size == 1) l[0].med.name.let { if (it.length > 22) it.take(21).trim() + "…" else it } + " " + l[0].short else "${l.size} ${plN(l.size, "zmiana", "zmiany", "zmian")} leków"
-                } else emptyList()
+                val marks = if (p.meds || p.plan) ReportFacts.changeMarks(s, per, today) else emptyList()
                 h.append(Trend.svg(g, per.from, marks))
                 h.append("<p class=\"sk-note\">Linie: średnia dnia (rozkurczowe przerywaną), pasek: zakres dnia, puste kółko: na progu ${c.hiSys}/${c.hiDia} lub wyżej.")
                 if (g.gaps.isNotEmpty()) h.append(" Szare tło: brak pomiarów.")

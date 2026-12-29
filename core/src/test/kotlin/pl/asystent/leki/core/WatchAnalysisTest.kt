@@ -79,17 +79,16 @@ class WatchAnalysisTest {
         ))
         val sr = WatchAnalysis.series(s, today.minusDays(29), today)
         assertEquals(listOf("Tętno spoczynkowe", "Średnie tętno dzienne", "Zmienność rytmu serca (HRV, RMSSD)"), sr.map { it.title }, "saturacja z jednego dnia: bez wykresu")
-        val rest = sr.first().chart()!!
-        assertNotNull(rest.band, "pasmo 60–100/min")
-        assertTrue(rest.points.all { it.out }, "46/min poza pasmem")
-        assertNull(sr[1].chart()!!.band, "średnia dobowa bez normy")
+        assertEquals(WatchRefs.RESTING_HR, sr.first().ref, "pasmo 60–100/min")
+        assertNull(sr[1].ref, "średnia dobowa bez normy")
+        assertEquals(listOf("Tętno spoczynk.", "Średnie tętno", "HRV"), sr.map { it.short })
     }
 
     @Test fun reportsAndSourceNames() {
         val s = base.copy(hr = hr(G, 46, 54, 49, 56, days = 10))
         val per = Period(today.minusDays(29), today)
         val html = DoctorReport.html(s, per, today, today.atTime(20, 0))
-        assertTrue("porównanie z zakresami i wykresy" in html && "<svg class=\"chart\"" in html && "nie jest ocena lekarska ani rozpoznanie" in html)
+        assertTrue("porównanie z zakresami" in html && "<svg class=\"chart\"" in html && "nie jest ocena lekarska ani rozpoznanie" in html)
         assertFalse("porównanie z zakresami" in DoctorReport.html(base, per, today, today.atTime(20, 0)))
         val ai = AiReport.build(s, per, today, today.atTime(20, 0), "test")
         assertTrue("### Dane z zegarka: porównanie z typowymi zakresami" in ai && "**ODCHYLENIE** Tętno spoczynkowe" in ai && "Możliwe przyczyny (Mayo Clinic, Bradycardia)" in ai)

@@ -97,7 +97,7 @@ Na prośbę właściciela: Ustawienia → Wygląd z podglądem na żywo, pięcio
 
 Zrobione w 0.26: wyróżnianie kształtem i kreską (czytelne w odcieniach szarości), tryb **druku czarno-białego** dla drukarki laserowej, w tekście dla AI „Najważniejsze liczby” z porównaniem z poprzednim okresem i sekcja „Wnioski i plan”.
 
-Zrobione w 0.37 (strona „w skrócie”, układ oszczędny, nowy ekran Raport); wspólny styl wykresów w pełnym układzie zostaje na później:
+Zrobione w 0.37 (strona „w skrócie”, układ oszczędny, nowy ekran Raport); wspólny styl wykresów w pełnym układzie zrobiony w 0.41:
 
 - **Strona tytułowa „w skrócie”** (jedna strona A4): najważniejsze liczby, alerty, leki z porami, z miejscem na notatki lekarza; reszta raportu jako załącznik.
 - **Tryb oszczędny** (mniej stron): tabele pomiarów jako dni z min/max zamiast każdego pomiaru, gdy okres jest długi.
@@ -111,7 +111,7 @@ Zrobione w 0.39 (makiety zaakceptowane): **Badania** z wynikami na wspólnej osi
 
 Zrobione w 0.40 (makieta zaakceptowana, wariant A): **wykres parametru** z celownikiem, normą każdego wyniku i „Rok temu”.
 
-Do zrobienia, najpierw makiety: wspólny styl wykresów w pełnym raporcie.
+Zrobione w 0.41 (makieta zaakceptowana: wariant A z zegarkiem z wariantu B): **wspólny styl wykresów w pełnym raporcie**, z liczbami pod osią.
 
 ## Przypomnienia i powiadomienia (dalsze kroki po 0.26)
 

@@ -237,11 +237,17 @@ private class SheetPainter(private val n: android.graphics.Canvas, accent: Color
         d.labs.take(5).forEachIndexed { i, (nm, v, out) ->
             val y = 134f + i * 194f
             text(nm, x0, y, 14f, true, max = 300f)
-            box(x0, y + 12f, x0 + 380f, y + 166f, 4f, null, line)
-            g.style = Paint.Style.FILL; g.color = if (bw) 0xFFECECEC.toInt() else 0xFFDCE6FB.toInt(); n.drawRect(x0 + 2f, y + 60f, x0 + 378f, y + 124f, g)
+            val l = x0 + 62f; val xs = floatArrayOf(l + 20f, l + 190f, l + 380f, x1 - 40f)
+            if (!bw) { g.style = Paint.Style.FILL; g.color = 0xFFEAF0FC.toInt(); n.drawRect(l, y + 44f, x1, y + 100f, g) }
+            rule(y + 44f, l, w = 1.6f, c = a); rule(y + 100f, l, w = 1.6f, c = a); rule(y + 116f, l)
+            val last = y + if (out) 26f else 70f
             g.style = Paint.Style.STROKE; g.strokeWidth = 3f; g.color = a
-            n.drawPath(Path().apply { moveTo(x0 + 24f, y + 96f); lineTo(x0 + 140f, y + 82f); lineTo(x0 + 250f, y + 104f); lineTo(x0 + 356f, y + if (out) 34f else 90f) }, g)
-            text(v, x0 + 410f, y + 40f, 14f, out, if (out) warn else ink); repeat(4) { rule(y + 50f + it * 28f, x0 + 410f) }
+            n.drawPath(Path().apply { moveTo(xs[0], y + 78f); lineTo(xs[1], y + 62f); lineTo(xs[2], y + 84f); lineTo(xs[3], last) }, g)
+            g.style = Paint.Style.FILL; g.color = if (out) android.graphics.Color.WHITE else a; n.drawCircle(xs[3], last, 5.5f, g)
+            if (out) { g.style = Paint.Style.STROKE; g.strokeWidth = 3f; g.color = warn; n.drawCircle(xs[3], last, 5.5f, g) }
+            // liczby stoją pod osią, dokładnie pod swoimi punktami
+            text(v, xs[3] - 18f, y + 138f, 14f, true, if (out) warn else ink, max = 60f); rule(y + 146f)
+            xs.dropLast(1).forEach { rule(y + 134f, it - 16f, it + 16f, 4f) }; xs.forEach { rule(y + 158f, it - 22f, it + 22f, 3f) }
         }
     }
 }
