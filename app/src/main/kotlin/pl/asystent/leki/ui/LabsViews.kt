@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -26,7 +25,6 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -356,7 +354,7 @@ fun LabMap(s: AppState, ui: LabsUi, onOpen: (String) -> Unit) {
                 }
             }
         }
-        Hint("Pomarańczowe pola są poza zakresem odniesienia (▲ powyżej, ▼ poniżej), zielone w zakresie, bez koloru: parametr bez zakresu. Kreska: tego dnia nie badano. Przesuń tabelę w bok, żeby zobaczyć starsze badania; dotknij parametru, żeby otworzyć jego historię i wykres. Ocenia lekarz.", Modifier.padding(top = 8.dp))
+        Hint("Pomarańczowe pola są poza zakresem odniesienia (▲ powyżej, ▼ poniżej), w kolorze aplikacji: w zakresie, bez koloru: parametr bez zakresu. Kreska: tego dnia nie badano. Przesuń tabelę w bok, żeby zobaczyć starsze badania; dotknij parametru, żeby otworzyć jego historię i wykres. Ocenia lekarz.", Modifier.padding(top = 8.dp))
     }
 }
 

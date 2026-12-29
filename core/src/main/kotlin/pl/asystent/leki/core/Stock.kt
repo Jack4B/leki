@@ -50,6 +50,37 @@ fun Med.withStockLeft(s: AppState, left: Double, today: LocalDate): Med = copy(s
 fun Med.withoutStock(): Med = copy(stock = null, stockDate = null)
 
 /**
+ * Leki z włączonym „zakończ, gdy zapas się skończy” ([Med.stopEmpty]): przy zerowym zapasie zapisuje dzień ostatniej wziętej dawki w [Med.emptyOn]
+ * (od następnego lek nie jest w planie), a gdy zapas wróci (cofnięte odhaczenie, nowe opakowanie), usuwa go. Wynika tylko ze stanu, więc
+ * można wołać po każdej zmianie; robi to [AppState.updateDay].
+ */
+fun AppState.syncEmptied(): AppState {
+    if (meds.none { it.stopEmpty || it.emptyOn != null }) return this
+    var changed = false
+    val next = meds.map { m ->
+        val on = if (m.stopEmpty) emptiedOn(m) else null
+        if (on == m.emptyOn) m else { changed = true; m.copy(emptyOn = on) }
+    }
+    return if (changed) copy(meds = next) else this
+}
+
+private fun AppState.emptiedOn(m: Med): LocalDate? {
+    val from = m.stockDate ?: return null
+    val stock = m.stock ?: return null
+    val used = days.keys.filter { it >= from }.sorted().map { it to takenUnits(m, it, it) }.filter { it.second > 0 }
+    if (stock - used.sumOf { it.second } > 1e-9) return null
+    return used.lastOrNull()?.first ?: from.minusDays(1)
+}
+
+/** Zapas policzony do zera (nie „mało”, tylko nic): lek jest jeszcze w planie, ale nie ma z czego wziąć dawki. */
+fun AppState.isOutOfStock(m: Med, today: LocalDate): Boolean = stockLeft(m, today)?.let { it <= 1e-9 } == true
+
+/** Kończy lek, którego zapas się skończył (i każdy następny raz, gdy skończy się nowe opakowanie). Cofnięcie: [keepWhenEmpty]. */
+fun AppState.endWhenEmpty(medId: String): AppState = copy(meds = meds.map { if (it.id == medId) it.copy(stopEmpty = true) else it }).syncEmptied()
+
+fun AppState.keepWhenEmpty(medId: String): AppState = copy(meds = meds.map { if (it.id == medId) it.copy(stopEmpty = false) else it }).syncEmptied()
+
+/**
  * Prognoza zapasu: dawki z planu (dziś tylko jeszcze nieodhaczone i niepominięte) są odejmowane aż do pierwszej, na którą nie starczy.
  * null, gdy lek nie ma zapisanego zapasu.
  */
@@ -75,6 +106,7 @@ fun AppState.stockForecast(m: Med, today: LocalDate, horizonDays: Int = 400): St
  * Gdy nie starcza już na jedną dawkę, zapas jest „na dziś” (0 dni); bez przyjęć w tym czasie prognozy nie ma.
  */
 private fun AppState.prnForecast(m: Med, now: Double, today: LocalDate, horizonDays: Int): StockForecast {
+    if (m.lastDay.let { it != null && (it < today || m.emptyOn != null) }) return StockForecast(now, null, null, estimated = true)
     if (now + 1e-9 < m.prnDose) return StockForecast(now, 0, today, estimated = true)
     val start = m.phases.firstOrNull()?.from ?: today
     val from = maxOf(today.minusDays(PRN_WINDOW_DAYS - 1L), minOf(start, today))
@@ -96,10 +128,13 @@ fun stockText(f: StockForecast, unit: String): String {
     return "zostało " + num(f.left) + " " + unit + daysTxt
 }
 
-/** Leki, którym zapasu starczy na [warnDays] dni lub mniej (albo już zabrakło). */
+/**
+ * Leki, którym zapasu starczy na [warnDays] dni lub mniej (albo już zabrakło). Bez leków, które mają się skończyć razem z zapasem
+ * ([Med.stopEmpty]): ich nie trzeba dokupić.
+ */
 fun AppState.lowStock(today: LocalDate, warnDays: Int = settings.stockWarnDays): List<Pair<Med, StockForecast>> {
     if (warnDays <= 0) return emptyList()
-    return meds.mapNotNull { m -> stockForecast(m, today)?.takeIf { it.daysLeft != null && it.daysLeft <= warnDays }?.let { m to it } }
+    return meds.filter { !it.stopEmpty }.mapNotNull { m -> stockForecast(m, today)?.takeIf { it.daysLeft != null && it.daysLeft <= warnDays }?.let { m to it } }
 }
 
 /** Poziom zapasu do kolorowania paska: zielony (wystarczy), pomarańczowy (poniżej progu ostrzeżenia), czerwony (krytycznie mało). */
@@ -121,7 +156,7 @@ data class StockRow(val med: Med, val forecast: StockForecast)
 
 /** Stan zapasów wszystkich leków, którym śledzimy zapas (bez zakończonych): najpierw te, którym zabraknie najszybciej; bez prognozy na końcu. */
 fun AppState.stockOverview(today: LocalDate): List<StockRow> =
-    meds.filter { it.end == null || it.end >= today }
+    meds.filter { m -> m.lastDay.let { it == null || it >= today } }
         .mapNotNull { m -> stockForecast(m, today)?.let { StockRow(m, it) } }
         .sortedWith(compareBy<StockRow> { it.forecast.daysLeft ?: Int.MAX_VALUE }.thenBy { it.med.name.lowercase() })
 
@@ -157,7 +192,7 @@ fun AppState.housekeepingReminders(zone: ZoneId, nowMillis: Long, today: LocalDa
     val out = ArrayList<Reminder>()
     val warn = settings.stockWarnDays
     if (warn > 0) {
-        val due = meds.mapNotNull { m ->
+        val due = meds.filter { !it.stopEmpty }.mapNotNull { m ->
             val f = stockForecast(m, today) ?: return@mapNotNull null
             val dl = f.daysLeft ?: return@mapNotNull null
             Triple(m, f, maxOf(0, dl - warn))
@@ -169,7 +204,7 @@ fun AppState.housekeepingReminders(zone: ZoneId, nowMillis: Long, today: LocalDa
             val shift = java.time.temporal.ChronoUnit.DAYS.between(today, date).toInt()
             val lines = due.filter { it.third <= shift }.joinToString("; ") { (m, f, _) ->
                 val left = f.daysLeft!! - shift
-                m.name + ": " + if (left <= 0) "zapas się kończy" else "starczy na około $left ${plN(left, "dzień", "dni", "dni")}"
+                m.name + ": " + if (f.left <= 1e-9) "zapas się skończył" else if (left <= 0) "zapas się kończy" else "starczy na około $left ${plN(left, "dzień", "dni", "dni")}"
             }
             out.add(Reminder(REMINDER_STOCK, "Kończą się leki", lines + ". Pora na receptę lub zakup.", at(date, REMIND_AT, zone)))
         }

@@ -89,11 +89,8 @@ private fun StudyRow(st: Study, onEdit: () -> Unit, onDelete: () -> Unit) {
                 style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp),
             )
             if (st.conclusions.isNotEmpty()) Text(st.conclusions.lines().first().take(90), style = TextStyle(fontSize = 13.sp, color = pal.ink2), maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LekiButton("Edytuj", onEdit, small = true, tonal = true)
-                LekiButton("Usuń", onDelete, small = true, danger = true)
-            }
         }
+        DeleteIcon("Usuń badanie: ${st.title}", onDelete)
     }
 }
 

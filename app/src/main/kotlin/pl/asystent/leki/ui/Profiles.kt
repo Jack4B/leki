@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +40,6 @@ import pl.asystent.leki.ProfileInfo
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Backup
-import pl.asystent.leki.core.Cykl
 import pl.asystent.leki.core.CyklData
 import pl.asystent.leki.core.plN
 
@@ -129,27 +126,19 @@ fun AddPersonDialog(store: Store, onDismiss: () -> Unit) {
     val profiles by store.profiles.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf("") }
     val taken = name.isNotBlank() && profiles.any { it.name.equals(name.trim(), ignoreCase = true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Nowa osoba", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BodyText("Każda osoba ma osobne leki, ciśnienie, badania, raporty i dziennik cyklu. Wspólne są tylko wygląd i blokada aplikacji.")
-                LekiField("Imię", name, { name = it }, placeholder = "np. Anna")
-                if (taken) ErrorText("Osoba o takim imieniu już jest. Dodaj coś, co je odróżni (np. inicjał nazwiska).")
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank() && !taken, onClick = {
-                val label = name.trim()
-                val id = store.addProfile(label)
-                onDismiss()
-                if (id == null) toast("Osiągnięto limit osób (${Backup.MAX_PROFILES}).") else { store.switchTo(id); toast("Dodano osobę: $label. Teraz widać dane tej osoby.") }
-            }) { Text("Dodaj", color = if (name.isNotBlank() && !taken) pal.accent else pal.ink3, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+    LekiDialog("Nowa osoba", onDismiss, buttons = {
+        DialogButton("Anuluj", onDismiss)
+        DialogButton("Dodaj", enabled = name.isNotBlank() && !taken, primary = true, onClick = {
+            val label = name.trim()
+            val id = store.addProfile(label)
+            onDismiss()
+            if (id == null) toast("Osiągnięto limit osób (${Backup.MAX_PROFILES}).") else { store.switchTo(id); toast("Dodano osobę: $label. Teraz widać dane tej osoby.") }
+        })
+    }) {
+        BodyText("Każda osoba ma osobne leki, ciśnienie, badania, raporty i dziennik cyklu. Wspólne są tylko wygląd i blokada aplikacji.")
+        LekiField("Imię", name, { name = it }, placeholder = "np. Anna")
+        if (taken) ErrorText("Osoba o takim imieniu już jest. Dodaj coś, co je odróżni (np. inicjał nazwiska).")
+    }
 }
 
 /** Ustawienia → Osoby: lista osób, przełączanie, usuwanie, dodawanie i przeniesienie dziennika cyklu do innej osoby. */

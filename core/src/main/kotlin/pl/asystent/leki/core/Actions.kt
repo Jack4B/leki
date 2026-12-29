@@ -13,25 +13,41 @@ fun newId(): String = UUID.randomUUID().toString().take(8)
 
 fun nowMillis(now: LocalDateTime): Long = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-/** Odhacza lub cofa dawkę. Dla dzisiejszej dawki leku ze stoperem uruchamia odliczanie. Przyszłych dni nie wolno odhaczać (sprawdza interfejs). */
-fun AppState.toggleDose(d: LocalDate, key: String, today: LocalDate, now: LocalDateTime): AppState {
+/** Od tylu minut po porze aplikacja pyta, czy dawka była wzięta o czasie, czy dopiero teraz (wcześniej to praktycznie ta sama godzina). */
+const val ON_TIME_AFTER_MIN = 15
+
+/** Czy przy odhaczaniu dawki z pory [slotTime] warto zaproponować „O czasie” obok „Teraz” (tylko dziś; dni minione i tak zapisują porę z planu). */
+fun offerOnTime(d: LocalDate, slotTime: LocalTime, today: LocalDate, now: LocalTime): Boolean = d == today && now.minutes - slotTime.minutes >= ON_TIME_AFTER_MIN
+
+/** Godzina przyjęcia do zapisu: pora z planu dla dni minionych i dla [onTime] (ale nie później niż teraz), inaczej bieżąca. */
+private fun takenAt(d: LocalDate, slotTime: LocalTime, today: LocalDate, now: LocalDateTime, onTime: Boolean): LocalTime {
+    val t = now.toLocalTime().withSecond(0).withNano(0)
+    return if (d != today) slotTime else if (onTime) minOf(slotTime, t) else t
+}
+
+/**
+ * Odhacza lub cofa dawkę. [onTime]: dawka była wzięta o porze z planu, tylko nie została wtedy zaznaczona. Dla dzisiejszej dawki leku ze stoperem
+ * uruchamia odliczanie od godziny przyjęcia (gdy czas już minął, nie uruchamia). Przyszłych dni nie wolno odhaczać (sprawdza interfejs).
+ */
+fun AppState.toggleDose(d: LocalDate, key: String, today: LocalDate, now: LocalDateTime, onTime: Boolean = false): AppState {
     val item = scheduleFor(d).firstOrNull { it.key == key } ?: return this
     val r = day(d)
     if (key in r.taken) return updateDay(d) { it.copy(taken = it.taken - key, times = it.times - key) }
-    val t = if (d == today) now.toLocalTime().withSecond(0).withNano(0) else item.slot.time
+    val t = takenAt(d, item.slot.time, today, now, onTime)
     var next = updateDay(d) { it.copy(taken = it.taken + key, times = it.times + (key to t), skipped = it.skipped - key) }
     if (item.med.timerMin > 0 && d == today) {
-        next = next.copy(timerEnd = nowMillis(now) + item.med.timerMin * 60_000L, timerMed = item.med.name, timerNote = item.med.note)
+        val end = nowMillis(if (onTime) d.atTime(t) else now) + item.med.timerMin * 60_000L
+        if (end > nowMillis(now)) next = next.copy(timerEnd = end, timerMed = item.med.name, timerNote = item.med.note)
     }
     return next
 }
 
-/** Odhacza dawki dnia, które są już po porze i nie zostały świadomie pominięte (pominięcie z powodem zostaje, a dawki z późniejszych pór dziś nie są ruszane). */
+/** Odhacza dawki dnia, które są już po porze i nie zostały świadomie pominięte (pominięcie z powodem zostaje, a dawki z późniejszych pór dziś nie są ruszane). Godzina przyjęcia to pora z planu: jedna bieżąca godzina dla dawek z całego dnia nic by nie znaczyła. */
 fun AppState.markAll(d: LocalDate, today: LocalDate, now: LocalDateTime): AppState {
     var s = this
     for (x in scheduleFor(d)) if (x.key !in s.day(d).taken && x.key !in s.day(d).skipped && !(d == today && x.slot.time.minutes > now.hour * 60 + now.minute)) {
-        val t = if (d == today) now.toLocalTime().withSecond(0).withNano(0) else x.slot.time
-        s = s.updateDay(d) { it.copy(taken = it.taken + x.key, times = it.times + (x.key to t), skipped = it.skipped) }
+        if (s.med(x.med.id)?.emptyOn != null) continue   // poprzednia dawka zużyła resztę zapasu
+        s = s.updateDay(d) { it.copy(taken = it.taken + x.key, times = it.times + (x.key to x.slot.time), skipped = it.skipped) }
     }
     return s
 }
@@ -44,11 +60,11 @@ fun AppState.openDoses(d: LocalDate, slotId: String): List<Item> {
 
 /**
  * Odhacza jednym ruchem wszystkie jeszcze otwarte dawki pory (przycisk „Wzięte” w powiadomieniu), tak jak ręczne odhaczenie: godzina przyjęcia to teraz
- * (dla dzisiaj) albo pora z planu, a lek ze stoperem uruchamia odliczanie.
+ * (dla dzisiaj) albo pora z planu (dni minione i [onTime]), a lek ze stoperem uruchamia odliczanie.
  */
-fun AppState.markSlot(d: LocalDate, slotId: String, today: LocalDate, now: LocalDateTime): AppState {
+fun AppState.markSlot(d: LocalDate, slotId: String, today: LocalDate, now: LocalDateTime, onTime: Boolean = false): AppState {
     var s = this
-    for (x in openDoses(d, slotId)) s = s.toggleDose(d, x.key, today, now)
+    for (x in openDoses(d, slotId)) s = s.toggleDose(d, x.key, today, now, onTime)
     return s
 }
 
@@ -72,7 +88,7 @@ fun AppState.stepWater(d: LocalDate, delta: Int, maxGlasses: Int = 40): AppState
 
 fun AppState.setDayNote(d: LocalDate, text: String): AppState = updateDay(d) { it.copy(note = text) }
 
-fun AppState.resetDay(d: LocalDate): AppState = copy(days = days - d)
+fun AppState.resetDay(d: LocalDate): AppState = copy(days = days - d).syncEmptied()
 
 /** Wynik wpisany w dniu kontroli trafia też do dziennika badań (id wyniku: "ev:<id kontroli>"). */
 fun AppState.setEventResult(eventId: String, text: String): AppState {
@@ -340,6 +356,8 @@ data class MedEdit(
     /** Termin ważności opakowania i ważność recepty (null = nie podano). */
     val expires: LocalDate? = null,
     val rxUntil: LocalDate? = null,
+    /** Zakończ lek, gdy zapas policzy się do zera ([Med.stopEmpty]). */
+    val stopEmpty: Boolean = false,
 )
 
 sealed class MedSave {
@@ -403,7 +421,7 @@ fun AppState.saveMed(e: MedEdit): MedSave {
         name = name, substance = e.substance.trim(), note = e.note.trim(), unit = e.unit.trim().ifEmpty { "tabl." },
         timerMin = e.timerMin.coerceIn(0, 600), mmol = e.mmol.coerceIn(0.0, 1000.0), end = e.end,
         bpRelated = e.bpRelated, prn = e.prn, prnDose = if (e.prn) e.prnDose else 1.0,
-        expires = e.expires, rxUntil = e.rxUntil,
+        expires = e.expires, rxUntil = e.rxUntil, stopEmpty = e.stopEmpty && e.stockLeft != null,
     )
     m = m.upsertPhase(e.from, doses, if (e.prn) Defaults.allDow else e.dow.sorted())
     var s = if (existing == null) copy(meds = meds + m) else copy(meds = meds.map { if (it.id == m.id) m else it })
@@ -416,6 +434,18 @@ fun AppState.saveMed(e: MedEdit): MedSave {
         else -> m
     }
     if (stockMed != m) { m = stockMed; s = s.copy(meds = s.meds.map { if (it.id == m.id) m else it }) }
+    s = s.syncEmptied()
+    // powrót do leku po przerwie (zakończony albo skończył się zapas): dni przerwy są bez dawek, a nie z dawkami pominiętymi
+    val wasUntil = existing?.lastDay
+    if (wasUntil != null && wasUntil < e.today) s.med(m.id)?.takeIf { now -> !now.prn && now.lastDay.let { it == null || it >= e.today } }?.let { now ->
+        val back = if (e.from > wasUntil) e.from else e.today
+        val gap = wasUntil.plusDays(1)
+        if (gap < back) {
+            val kept = now.phases.filter { it.from < gap || it.from > back }
+            m = now.copy(phases = (kept + Phase(gap, emptyMap(), Defaults.allDow) + Phase(back, doses, e.dow.sorted())).sortedBy { it.from })
+            s = s.copy(meds = s.meds.map { if (it.id == m.id) m else it })
+        }
+    }
     var note = if (existing == null) "Dodano lek $name" else "Zapisano zmiany: $name"
     if (moved > 0) note += ". Odhaczenia przeniesione do nowej pory (dni: $moved)"
     if (e.replaces != null) {

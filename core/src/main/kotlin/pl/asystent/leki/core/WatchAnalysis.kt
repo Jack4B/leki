@@ -99,7 +99,7 @@ object WatchAnalysis {
         fun inWin(d: LocalDate) = d >= from && d <= today
         fun inBase(d: LocalDate) = d >= bFrom && d < from
         val out = ArrayList<WatchFinding>()
-        val activeMeds = s.meds.count { m -> m.end.let { it == null || it >= today } }
+        val activeMeds = s.meds.count { m -> m.lastDay.let { it == null || it >= today } }
         val medsHint = if (activeMeds > 0) "na Twojej liście jest $activeMeds ${plN(activeMeds, "aktywny lek", "aktywne leki", "aktywnych leków")}: zapytaj lekarza lub farmaceutę, czy któryś obniża tętno" else null
 
         s.hr.groupBy { it.source }.toSortedMap(compareBy { HeartRate.sourceLabel(it) }).forEach { (src, days) ->

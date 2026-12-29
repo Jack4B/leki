@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -213,37 +212,29 @@ fun CyklFileTools(store: Store, person: String, paste: Boolean = false) {
         Text("Przy wczytaniu wybierasz: połączyć z istniejącymi wpisami albo zastąpić. Plik zawiera cały dziennik, także wpisy intymne i dane o zdrowiu.", style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = pal.ink2))
     }
     incoming?.let { inc ->
-        AlertDialog(
-            onDismissRequest = { incoming = null },
-            title = { Text("Wczytać ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}" + (if (people.size > 1) " do dziennika osoby: " + (people.firstOrNull { it.id == person }?.name ?: "") else "") + "?", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    BodyText("Teraz w aplikacji: $here ${plN(here, "wpis", "wpisy", "wpisów")}." + if (inc.skipped > 0) " Pominięto ${inc.skipped} ${plN(inc.skipped, "wpis", "wpisy", "wpisów")} ze złą datą lub bez typu." else "")
-                    LekiButton("Połącz (dodaj brakujące)", {
-                        if (incoming == null) return@LekiButton            // drugie dotknięcie przed zamknięciem okna nic nie robi
-                        val old = store.cyklOf(person)
-                        val m = Cykl.merge(old.db, inc.db)
-                        incoming = null
-                        if (blocked()) return@LekiButton
-                        if (m == null || m.db.length > Cykl.MAX_CHARS) toast("Nie udało się połączyć danych (po połączeniu baza byłaby za duża).") else {
-                            store.updateCykl(person) { c -> Cykl.merge(c.db, inc.db)?.let { r -> c.copy(db = r.db) } ?: c }
-                            undo("Dodano ${m.added} ${plN(m.added, "nowy wpis", "nowe wpisy", "nowych wpisów")}") { store.updateCykl(person) { old } }
-                        }
-                    }, Modifier.fillMaxWidth(), primary = true)
-                    LekiButton("Zastąp wszystko", {
-                        if (incoming == null) return@LekiButton
-                        val old = store.cyklOf(person)
-                        incoming = null
-                        if (blocked()) return@LekiButton
-                        // poprzednia baza zostaje jako zapas
-                        store.updateCykl(person) { c -> CyklData(db = inc.db, prev = c.db.ifEmpty { c.prev }) }
-                        undo("Wczytano ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}") { store.updateCykl(person) { old } }
-                    }, Modifier.fillMaxWidth(), tonal = true)
-                    LinkButton("Anuluj", { incoming = null })
+        LekiDialog("Wczytać ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}" + (if (people.size > 1) " do dziennika osoby: " + (people.firstOrNull { it.id == person }?.name ?: "") else "") + "?", { incoming = null }, buttons = null) {
+            BodyText("Teraz w aplikacji: $here ${plN(here, "wpis", "wpisy", "wpisów")}." + if (inc.skipped > 0) " Pominięto ${inc.skipped} ${plN(inc.skipped, "wpis", "wpisy", "wpisów")} ze złą datą lub bez typu." else "")
+            LekiButton("Połącz (dodaj brakujące)", {
+                if (incoming == null) return@LekiButton            // drugie dotknięcie przed zamknięciem okna nic nie robi
+                val old = store.cyklOf(person)
+                val m = Cykl.merge(old.db, inc.db)
+                incoming = null
+                if (blocked()) return@LekiButton
+                if (m == null || m.db.length > Cykl.MAX_CHARS) toast("Nie udało się połączyć danych (po połączeniu baza byłaby za duża).") else {
+                    store.updateCykl(person) { c -> Cykl.merge(c.db, inc.db)?.let { r -> c.copy(db = r.db) } ?: c }
+                    undo("Dodano ${m.added} ${plN(m.added, "nowy wpis", "nowe wpisy", "nowych wpisów")}") { store.updateCykl(person) { old } }
                 }
-            },
-            confirmButton = {},
-            containerColor = pal.surface,
-        )
+            }, Modifier.fillMaxWidth(), primary = true)
+            LekiButton("Zastąp wszystko", {
+                if (incoming == null) return@LekiButton
+                val old = store.cyklOf(person)
+                incoming = null
+                if (blocked()) return@LekiButton
+                // poprzednia baza zostaje jako zapas
+                store.updateCykl(person) { c -> CyklData(db = inc.db, prev = c.db.ifEmpty { c.prev }) }
+                undo("Wczytano ${inc.entries} ${plN(inc.entries, "wpis", "wpisy", "wpisów")}") { store.updateCykl(person) { old } }
+            }, Modifier.fillMaxWidth(), tonal = true)
+            LinkButton("Anuluj", { incoming = null })
+        }
     }
 }

@@ -9,12 +9,12 @@ import java.time.LocalDateTime
 
 /** Odhaczanie poza ekranem aplikacji (powiadomienie, widżet): jedna droga zapisu, żeby oba miejsca działały tak samo. Wywoływać poza wątkiem głównym. */
 object DoseActions {
-    /** Odhacza wszystkie otwarte dawki pory i od razu zapisuje (proces może zostać zabity zaraz potem). Zwraca klucze odhaczonych dawek. */
-    fun take(store: Store, pid: String, date: LocalDate, slot: String): List<String> {
+    /** Odhacza wszystkie otwarte dawki pory i od razu zapisuje (proces może zostać zabity zaraz potem). [onTime]: godzina z planu zamiast bieżącej. Zwraca klucze odhaczonych dawek. */
+    fun take(store: Store, pid: String, date: LocalDate, slot: String, onTime: Boolean = false): List<String> {
         if (store.readOnly) return emptyList()
         val keys = (store.profileState(pid) ?: return emptyList()).openDoses(date, slot).map { it.key }
         if (keys.isEmpty()) return keys
-        store.updateProfile(pid) { it.markSlot(date, slot, LocalDate.now(), LocalDateTime.now()) }
+        store.updateProfile(pid) { it.markSlot(date, slot, LocalDate.now(), LocalDateTime.now(), onTime) }
         store.flush()
         return keys
     }

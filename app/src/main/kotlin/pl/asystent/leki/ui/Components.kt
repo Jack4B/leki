@@ -1,5 +1,9 @@
 package pl.asystent.leki.ui
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,28 +22,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -48,7 +45,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -154,11 +150,11 @@ fun LekiButton(
     Row(
         modifier = modifier
             .heightIn(min = if (small) 44.dp else 48.dp)
-            .clip(CtlShape)
+            .clip(GlassPill)
             .background(bg.copy(alpha = if (enabled) 1f else 0.45f))
-            .border(1.dp, border.copy(alpha = if (enabled) 1f else 0.45f), CtlShape)
+            .border(1.dp, border.copy(alpha = if (enabled) 1f else 0.45f), GlassPill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (small) 12.dp else 16.dp),
+            .padding(horizontal = if (small) 15.dp else 18.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.size(8.dp)) }
@@ -307,17 +303,24 @@ fun TimeField(label: String, time: LocalTime?, onChange: (LocalTime) -> Unit, mo
     if (open) TimeDialog(time ?: LocalTime.now().withSecond(0).withNano(0), onDismiss = { open = false }, onPick = { onChange(it); open = false })
 }
 
+/** Wybór godziny. [quick]: gotowe godziny nad tarczą (np. „O czasie, 08:00” i „Teraz, 20:35”); dotknięcie od razu je zapisuje. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, title: String = "Godzina", quick: List<Pair<String, LocalTime>> = emptyList(), onPick: (LocalTime) -> Unit) {
     val st = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onPick(LocalTime.of(st.hour, st.minute)) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
-        text = { TimePicker(state = st) },
-        containerColor = pal.surface,
-    )
+    LekiDialog(title, onDismiss, buttons = {
+        DialogButton("Anuluj", onDismiss)
+        DialogButton("Zapisz", { onPick(LocalTime.of(st.hour, st.minute)) }, primary = true)
+    }) { TimePick(st, quick, onPick) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ColumnScope.TimePick(st: androidx.compose.material3.TimePickerState, quick: List<Pair<String, LocalTime>>, onPick: (LocalTime) -> Unit) {
+    if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        quick.forEach { (label, t) -> LekiButton("$label, ${t.hhmm()}", { onPick(t) }, Modifier.weight(label.length + 6f), small = true, tonal = true) }
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { TimePicker(state = st) }
 }
 
 @Composable
@@ -337,8 +340,8 @@ private fun PickerBox(text: String, placeholder: Boolean, label: String = "", on
 /** Kapsułowy rząd wyboru jednej opcji na wklęsłym tle (czytelne aktywne pole bez pionowych kresek tabeli). */
 @Composable
 fun SegRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val outer = RoundedCornerShape(15.dp)
-    val inner = RoundedCornerShape(11.dp)
+    val outer = GlassPill
+    val inner = GlassPill
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(outer).background(pal.sunken).padding(3.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -443,14 +446,10 @@ fun AlertBox(title: String, modifier: Modifier = Modifier, body: String? = null,
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirmText: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = { Text(text, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = pal.ink2)) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirmText, color = if (danger) pal.danger else pal.accent, fontWeight = FontWeight.SemiBold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+    LekiDialog(title, onDismiss, buttons = {
+        DialogButton("Anuluj", onDismiss)
+        DialogButton(confirmText, { onDismiss(); onConfirm() }, primary = true, danger = danger)
+    }) { BodyText(text) }
 }
 
 /**
@@ -629,6 +628,14 @@ fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modi
     ) { Icon(icon, null, Modifier.size(22.dp), tint = if (selected) pal.accentInk else if (tonal) pal.accent else pal.ink) }
 }
 
+/** Usuwanie w wierszu listy: spokojna ikona kosza (pole dotyku 48 dp), żeby czerwone napisy nie konkurowały z danymi. */
+@Composable
+fun DeleteIcon(description: String, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Icon(Ph.Trash, null, Modifier.size(20.dp), tint = pal.ink3)
+    }
+}
+
 /** Ikona w kolorowym kółku, np. przy wierszu ustawień. */
 @Composable
 fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier) {
@@ -651,18 +658,33 @@ fun DatePickerButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: M
     }
 }
 
-/** Przewijany poziomo rząd pigułek wyboru podsekcji (nie ściska 5 zakładek na wąskim ekranie 320 dp i przy czcionce 130%). */
+/**
+ * Przewijany poziomo rząd pigułek wyboru podsekcji (nie ściska 5 zakładek na wąskim ekranie 320 dp i przy czcionce 130%). Wybrana zakładka
+ * sama wsuwa się w pole widzenia; [bleed]: margines ekranu, pod którym rząd ma się przewijać (urwana pigułka przy krawędzi mówi, że jest ich więcej).
+ */
 @Composable
-fun ScrollPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun ScrollPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, bleed: Dp = 0.dp) {
+    val scroll = rememberScrollState()
+    val edges = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val target = edges[selected]
+    LaunchedEffect(selected, target, scroll.viewportSize) {
+        val (l, r) = target ?: return@LaunchedEffect
+        val view = scroll.viewportSize
+        if (view == 0) return@LaunchedEffect
+        val at = scroll.value; val gap = view * 0.12f
+        // zostawiamy brzeg sąsiedniej pigułki, żeby było widać, że rząd się przewija
+        if (r + gap > at + view) scroll.animateScrollTo((r + gap - view).toInt()) else if (l - gap < at) scroll.animateScrollTo((l - gap).toInt().coerceAtLeast(0))
+    }
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        modifier.then(if (bleed > 0.dp) Modifier.fullBleed(bleed) else Modifier).fillMaxWidth().horizontalScroll(scroll).padding(horizontal = bleed).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.heightIn(min = 48.dp).selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
+                Modifier.onGloballyPositioned { c -> val x = c.positionInParent().x; val e = x to x + c.size.width; if (edges[i] != e) edges[i] = e }
+                    .heightIn(min = 48.dp).selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -710,28 +732,39 @@ fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp 
     }
 }
 
-/** Wizualny pasek zakresu odniesienia badania: środkowe pole [0,20..0,80] to norma, kropka pokazuje położenie wyniku. */
+/** Wizualny pasek zakresu odniesienia badania: pole [0,20..0,80] to norma, kropka pokazuje położenie wyniku, a granice są podpisane pod końcami pola. */
 @Composable
 fun RangeBar(fraction: Float, out: Boolean, loText: String, hiText: String, modifier: Modifier = Modifier, openLow: Boolean = false) {
     val track = pal.sunken
     val band = pal.accentSoft
+    val edge = pal.accent
     val dot = if (out) pal.warn else pal.accent
     val surface = pal.surface
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (loText.isNotEmpty()) Text(loText, style = TextStyle(fontSize = 11.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
-        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(10.dp)) {
-            val h = 6.dp.toPx()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+            val h = 8.dp.toPx()
             val y = (size.height - h) / 2f
             val r = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f)
             drawRoundRect(track, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, h), r)
             val bandStart = if (openLow) 0f else 0.20f
             drawRoundRect(band, androidx.compose.ui.geometry.Offset(size.width * bandStart, y), androidx.compose.ui.geometry.Size(size.width * (0.80f - bandStart), h), r)
-            val cx = (fraction.coerceIn(0.04f, 0.96f) * size.width)
-            val rad = 4.5.dp.toPx()
+            val tick = 1.5.dp.toPx()
+            listOf(0.20f to loText, 0.80f to hiText).forEach { (x, label) ->
+                if (label.isNotEmpty()) drawRect(edge, androidx.compose.ui.geometry.Offset(size.width * x - tick / 2f, y), androidx.compose.ui.geometry.Size(tick, h), alpha = 0.55f)
+            }
+            val cx = (fraction.coerceIn(0.03f, 0.97f) * size.width)
+            val rad = 5.5.dp.toPx()
+            drawCircle(surface, rad + 2.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2f))
             drawCircle(dot, rad, androidx.compose.ui.geometry.Offset(cx, size.height / 2f))
-            drawCircle(surface, rad, androidx.compose.ui.geometry.Offset(cx, size.height / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()))
         }
-        if (hiText.isNotEmpty()) Text(hiText, style = TextStyle(fontSize = 11.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
+        val style = TextStyle(fontSize = 11.5.sp, fontFeatureSettings = TNUM, color = pal.ink3)
+        // podpis wyśrodkowany pod swoją granicą
+        androidx.compose.ui.layout.Layout({ Text(loText, style = style); Text(hiText, style = style) }, Modifier.fillMaxWidth()) { m, c ->
+            val p = m.map { it.measure(c.copy(minWidth = 0)) }
+            layout(c.maxWidth, p.maxOf { it.height }) {
+                listOf(0.20f, 0.80f).forEachIndexed { i, x -> p[i].placeRelative((c.maxWidth * x - p[i].width / 2f).toInt().coerceIn(0, (c.maxWidth - p[i].width).coerceAtLeast(0)), 0) }
+            }
+        }
     }
 }
 

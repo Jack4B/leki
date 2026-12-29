@@ -45,7 +45,7 @@ data class Palette(
     /** Szkło (pasek nawigacji, pigułka, komunikat): kolor z domyślną przezroczystością nad rozmytą treścią i jaśniejsza krawędź. */
     val glass: Color,
     val glassLine: Color = if (dark) Color(0x2EFFFFFF) else Color(0xCCFFFFFF),
-    /** „Cofnij” na pasku komunikatu, który ma tło w kolorze tekstu: akcent przeciwnego motywu. */
+    /** „Cofnij” na pigułce komunikatu, która jest ciemna w obu motywach: jasny odcień akcentu. */
     val snackAction: Color,
 )
 
@@ -63,7 +63,7 @@ fun paletteOf(a: Accent, dark: Boolean): Palette {
         warn = if (dark) Color(0xFFF5BC62) else Color(0xFFB45309), warnBg = if (dark) Color(0xFF2B2112) else Color(0xFFFFF7ED),
         warnLine = if (dark) Color(0xFF5C4621) else Color(0xFFF5D0A9), danger = if (dark) Color(0xFFF58D86) else Color(0xFFB3261E), dark = dark,
         hero = rgb(c.hero), heroInk = rgb(c.heroInk), heroInk2 = rgb(c.heroInk2), heroLine = rgb(c.heroLine), glass = rgb(c.glass).copy(alpha = GLASS_ALPHA),
-        snackAction = rgb(if (dark) a.light else a.dark),
+        snackAction = rgb(a.dark),
     )
 }
 
@@ -103,7 +103,7 @@ fun paletteFrom(c: ColorScheme, dark: Boolean): Palette {
         accent = c.primary, accentInk = c.onPrimary, accentSoft = c.primaryContainer, ctlLine = c.outline,
         hero = if (dark) c.primaryContainer else c.primary, heroInk = if (dark) c.onPrimaryContainer else c.onPrimary,
         heroInk2 = (if (dark) c.onPrimaryContainer else c.onPrimary).copy(alpha = 0.88f), heroLine = if (dark) c.primary else c.onPrimary,
-        glass = (if (dark) c.surfaceContainerHigh else c.surfaceContainerLowest).copy(alpha = GLASS_ALPHA), snackAction = c.inversePrimary,
+        glass = (if (dark) c.surfaceContainerHigh else c.surfaceContainerLowest).copy(alpha = GLASS_ALPHA), snackAction = if (dark) c.primary else c.inversePrimary,
     )
 }
 

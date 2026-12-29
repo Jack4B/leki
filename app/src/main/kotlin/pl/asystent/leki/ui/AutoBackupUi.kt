@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,28 +97,20 @@ private fun PasswordDialog(onSet: (String) -> Unit, onSkip: () -> Unit) {
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
-    AlertDialog(
-        // zamknięcie dotknięciem obok okna nie wybiera „Bez hasła”: rezygnacja z szyfrowania wymaga świadomego przycisku
-        onDismissRequest = {},
-        title = { Text("Hasło do kopii", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BodyText("Kopie będą szyfrowane tym hasłem na telefonie, zanim trafią do folderu. Hasło jest przechowywane na tym telefonie w zabezpieczonym magazynie systemu. Zapamiętaj je: bez niego plik nie otworzy się nigdzie.")
-                LekiField("Hasło (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
-                LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
-                ErrorText(err)
+    // zamknięcie dotknięciem obok okna nie wybiera „Bez hasła”: rezygnacja z szyfrowania wymaga świadomego przycisku
+    LekiDialog("Hasło do kopii", {}, buttons = {
+        DialogButton("Bez hasła", onSkip)
+        DialogButton("Włącz szyfrowanie", primary = true, onClick = {
+            when {
+                pw.length < 8 -> err = "Hasło musi mieć co najmniej 8 znaków."
+                pw != pw2 -> err = "Hasła się różnią."
+                else -> onSet(pw)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                when {
-                    pw.length < 8 -> err = "Hasło musi mieć co najmniej 8 znaków."
-                    pw != pw2 -> err = "Hasła się różnią."
-                    else -> onSet(pw)
-                }
-            }) { Text("Włącz szyfrowanie", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { TextButton(onClick = onSkip) { Text("Bez hasła", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+        })
+    }) {
+        BodyText("Kopie będą szyfrowane tym hasłem na telefonie, zanim trafią do folderu. Hasło jest przechowywane na tym telefonie w zabezpieczonym magazynie systemu. Zapamiętaj je: bez niego plik nie otworzy się nigdzie.")
+        LekiField("Hasło (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
+        LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
+        ErrorText(err)
+    }
 }

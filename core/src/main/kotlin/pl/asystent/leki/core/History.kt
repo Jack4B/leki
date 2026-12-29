@@ -43,7 +43,7 @@ fun bpGroupSummary(items: List<Bp>, c: Settings): Pair<String, Boolean> {
     parts.add("${items.size} ${plN(items.size, "pomiar", "pomiary", "pomiarów")}")
     parts.add("średnio ${Math.round(items.map { it.sys }.average())}/${Math.round(items.map { it.dia }.average())}")
     if (pulses.isNotEmpty()) parts.add("tętno ${Math.round(pulses.average())}")
-    if (high > 0) parts.add("powyżej progu: $high")
+    if (high > 0) parts.add("powyżej\u00A0progu:\u00A0$high")
     if (low > 0) parts.add("niskie: $low")
     return parts.joinToString(" · ") to (high > 0)
 }

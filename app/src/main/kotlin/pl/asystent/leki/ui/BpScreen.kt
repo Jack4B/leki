@@ -1,11 +1,9 @@
 package pl.asystent.leki.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +74,6 @@ import pl.asystent.leki.core.hhmm
 import pl.asystent.leki.core.newId
 import pl.asystent.leki.core.plDate
 import pl.asystent.leki.core.saveBp
-import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.core.thresholdText
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -533,11 +530,11 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
         } else null
         val tailMeta = listOfNotNull(sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (isDanger) pal.dangerBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
+                Modifier.widthIn(min = 60.dp).clip(RoundedCornerShape(12.dp)).background(if (isDanger) pal.dangerBg else pal.sunken).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(r.time.hhmm(), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = if (isDanger) pal.danger else pal.ink2))
@@ -577,8 +574,8 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
                     )
                 }
             }
-            PhIcon(Ph.Pencil, size = 16.dp, tint = pal.ink3)
-            LekiButton("Usuń", { onDelete(r.id) }, danger = true, small = true)
+            PhIcon(Ph.Pencil, size = 18.dp, tint = pal.ink3)
+            DeleteIcon("Usuń pomiar z ${r.time.hhmm()}") { onDelete(r.id) }
         }
     }
 }

@@ -18,6 +18,7 @@ import pl.asystent.leki.MainActivity
 import pl.asystent.leki.R
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
+import pl.asystent.leki.core.hhmm
 import pl.asystent.leki.core.isHousekeepingReminder
 import pl.asystent.leki.core.num
 import pl.asystent.leki.core.openDoses
@@ -35,6 +36,7 @@ object Reminders {
     const val ACTION = "pl.asystent.leki.REMIND"
     /** Przyciski w powiadomieniu o dawkach: odhacz wszystko z tej pory albo przypomnij za [SNOOZE_MIN] minut. */
     const val ACTION_TAKEN = "pl.asystent.leki.REMIND_TAKEN"
+    const val ACTION_TAKEN_ON_TIME = "pl.asystent.leki.REMIND_TAKEN_ON_TIME"
     const val ACTION_SNOOZE = "pl.asystent.leki.REMIND_SNOOZE"
     const val ACTION_UNDO = "pl.asystent.leki.REMIND_UNDO"
     const val SNOOZE_MIN = 15
@@ -189,7 +191,7 @@ object Reminders {
         try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) { /* brak zgody na powiadomienia */ }
     }
 
-    fun show(ctx: Context, id: Int, title: String, body: String, date: String? = null, slot: String? = null, pid: String? = null, who: String? = null) {
+    fun show(ctx: Context, id: Int, title: String, body: String, date: String? = null, slot: String? = null, pid: String? = null, who: String? = null, planned: String? = null) {
         if (!canNotify(ctx)) return
         ensureChannel(ctx)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
@@ -217,7 +219,9 @@ object Reminders {
             .apply {
                 if (date != null && slot != null) {
                     addAction(0, "Wzięte", actionIntent(ctx, ACTION_TAKEN, id, title, body, date, slot, pid, who))
-                    addAction(0, "Odłóż o $SNOOZE_MIN min", actionIntent(ctx, ACTION_SNOOZE, id, title, body, date, slot, pid, who))
+                    // zaznaczenie po czasie: zapisuje porę z planu, a nie godzinę dotknięcia
+                    if (planned != null) addAction(0, "O czasie, $planned", actionIntent(ctx, ACTION_TAKEN_ON_TIME, id, title, body, date, slot, pid, who))
+                    addAction(0, "Za $SNOOZE_MIN min", actionIntent(ctx, ACTION_SNOOZE, id, title, body, date, slot, pid, who))
                 }
             }
             .build()
@@ -243,27 +247,29 @@ class ReminderReceiver : BroadcastReceiver() {
             Reminders.ACTION -> {
                 var body = intent.getStringExtra("body") ?: ""
                 var show = true
+                var planned: String? = null
                 // przypomnienie o dawkach: w chwili dzwonka sprawdzamy, co jeszcze zostało do wzięcia (np. po odłożeniu albo gdy dawki odhaczono w aplikacji)
                 if (date != null && slot != null) {
                     val s = app?.store?.profileState(pid) ?: runCatching { Store.readAll(context.filesDir).states.firstOrNull { it.first == pid }?.second }.getOrNull()
                     if (s != null) {
                         val open = s.openDoses(date, slot)
+                        planned = s.slot(slot)?.time?.hhmm()
                         // przypomnienia wyłączone po zaplanowaniu (także odłożone) już nie dzwonią
                         if (open.isEmpty() || !s.settings.remindOn) show = false else body = open.joinToString(", ") { it.med.name + " " + num(it.dose) + " " + it.med.unit }
                     } else show = false   // osoba usunięta w międzyczasie: jej przypomnienia już nie dzwonią
                 }
-                if (show) Reminders.show(context, id, intent.getStringExtra("title") ?: "Asystent leków", body, dateStr, slot, pid, who)
+                if (show) Reminders.show(context, id, intent.getStringExtra("title") ?: "Asystent leków", body, dateStr, slot, pid, who, planned)
                 // okno alarmów jest kroczące (14 dni): po każdym przypomnieniu uzupełniamy je, żeby nie wygasło, gdy aplikacja długo nie jest otwierana
                 refresh(context)
             }
-            Reminders.ACTION_TAKEN -> {
+            Reminders.ACTION_TAKEN, Reminders.ACTION_TAKEN_ON_TIME -> {
                 NotificationManagerCompat.from(context).cancel(id)
                 if (date == null || slot == null) return
                 val pending = goAsync()
                 Thread {
                     try {
                         val store = (context.applicationContext as pl.asystent.leki.LekiApp).store
-                        val keys = DoseActions.take(store, pid, date, slot)
+                        val keys = DoseActions.take(store, pid, date, slot, onTime = intent.action == Reminders.ACTION_TAKEN_ON_TIME)
                         // potwierdzenie z możliwością cofnięcia: jeden dotyk w powiadomieniu nie może po cichu psuć statystyk zgodności
                         if (keys.isNotEmpty()) Reminders.showTaken(context, id, intent.getStringExtra("title")?.removePrefix("Pora na leki: ") ?: "dawki", dateStr!!, keys, pid)
                         runBlocking { WidgetHost.refresh(context).join() }   // widżet ma pokazać zmianę, zanim proces zostanie uśpiony

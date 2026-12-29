@@ -103,6 +103,12 @@ Zrobione w 0.37 (strona „w skrócie”, układ oszczędny, nowy ekran Raport);
 - **Tryb oszczędny** (mniej stron): tabele pomiarów jako dni z min/max zamiast każdego pomiaru, gdy okres jest długi.
 - **Wspólny styl wykresów** w raporcie i w aplikacji (te same proporcje, opisy osi, oznaczenia).
 
+## Po etapie 5: przegląd wyglądu (0.38) i dalsze kroki
+
+Zrobione w 0.38: szklane komunikaty z odliczaniem, wspólne okna dialogowe, przyciski w jednym kształcie, spokojne usuwanie w listach, czytelny pasek normy w Badaniach.
+
+Do zrobienia, najpierw makiety: **Badania** i **Ustawienia** to jedyne ekrany bez kobaltowego pola i szkła.
+
 ## Przypomnienia i powiadomienia (dalsze kroki po 0.26)
 
 - Akcje w powiadomieniu o zapasie: „Kupione” (otwiera uzupełnianie zapasu) i „Przypomnij jutro”.

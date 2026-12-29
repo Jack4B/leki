@@ -158,7 +158,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                 rp.studies.takeIf { s.settings.labsOn && s.studies.isNotEmpty() }, rp.cykl.takeIf { s.settings.cyklOn && !store.cyklOf(activeId).isEmpty },
                             )
                             CardHead("Zawartość", "${shown.count { it }} z ${shown.size}")
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                                 if (s.settings.bpOn) ToggleChip("Ciśnienie" + if (bpCount > 0) " ($bpCount)" else "", rp.bp) { setRp { it.copy(bp = !it.bp) } }
                                 if (s.settings.labsOn) ToggleChip("Wyniki badań" + if (labCount > 0) " ($labCount)" else "", rp.labs) { setRp { it.copy(labs = !it.labs) } }
                                 ToggleChip("Przyjmowanie leków", rp.meds) { setRp { it.copy(meds = !it.meds) } }
@@ -191,7 +191,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                         CheckRow(a.title, picked?.id == a.id, { setRp { it.copy(analysisId = a.id) } }, subtitle = plDate(a.date) + ", " + Markdown.selected(a.text, a.excluded).length + " z " + a.text.length + " znaków")
                                     }
                                     LekiButton("Edytuj", { editId = a.id; editorOpen = true }, small = true)
-                                    LekiButton("Usuń", { deleteAnalysisWithUndo(store, a, undo) }, small = true, danger = true)
+                                    DeleteIcon("Usuń analizę: ${a.title}") { deleteAnalysisWithUndo(store, a, undo) }
                                 }
                             }
                         }
@@ -203,7 +203,7 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
             item {
                 Column(Modifier.padding(top = 6.dp)) {
                     Overline("Co dołączyć", Modifier.padding(top = 12.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         ToggleChip("Leki i harmonogram", ai.meds) { setAi { it.copy(meds = !it.meds) } }
                         ToggleChip("Zmiany dawek", ai.history) { setAi { it.copy(history = !it.history) } }
                         ToggleChip("Zgodność z planem", ai.adherence) { setAi { it.copy(adherence = !it.adherence) } }
