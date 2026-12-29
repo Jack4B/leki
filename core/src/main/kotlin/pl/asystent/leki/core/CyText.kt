@@ -26,7 +26,12 @@ object CyText {
         a.year == b.year && a.month == b.month -> "${a.dayOfMonth}–${dm(b)}"
         else -> "${dm(a)} – ${dm(b)}"
     }
-    fun rangeShort(a: LocalDate, b: LocalDate): String = if (a == b) dmShort(a) else "${dmShort(a)} – ${dmShort(b)}"
+    /** „25–29 mar” albo „28 lut – 3 mar”. */
+    fun rangeShort(a: LocalDate, b: LocalDate): String = when {
+        a == b -> dmShort(a)
+        a.year == b.year && a.month == b.month -> "${a.dayOfMonth}–${dmShort(b)}"
+        else -> "${dmShort(a)} – ${dmShort(b)}"
+    }
     private fun days(n: Int) = "$n ${plN(n, "dzień", "dni", "dni")}"
     fun inDays(d: LocalDate, today: LocalDate): String = when (val n = dd(today, d)) { 0 -> "dziś"; 1 -> "jutro"; -1 -> "wczoraj"; else -> if (n > 0) "za $n dni" else "${-n} dni temu" }
 

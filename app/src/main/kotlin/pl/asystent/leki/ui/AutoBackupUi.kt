@@ -93,7 +93,7 @@ fun AutoBackupSection(s: AppState, store: Store) {
 }
 
 @Composable
-private fun PasswordDialog(onSet: (String) -> Unit, onSkip: () -> Unit) {
+internal fun PasswordDialog(onSet: (String) -> Unit, onSkip: () -> Unit) {
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }

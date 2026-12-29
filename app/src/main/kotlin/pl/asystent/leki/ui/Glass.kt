@@ -86,6 +86,8 @@ val BAR_HEIGHT = 66.dp
 
 /** Mało miejsca na tekst w poziomie (wąski telefon albo duża czcionka): układy przechodzą na jedną kolumnę, żeby słowa nie łamały się w środku. */
 val tightWidth: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 300
+/** Mniej miejsca niż na zwykłym telefonie (360 dp z czcionką do 105%): przycisk obok tekstu ściskałby go do kilku znaków w wierszu. */
+val snugWidth: Boolean @Composable @ReadOnlyComposable get() = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 342
 val RAIL_WIDTH = 88.dp
 
 @Composable

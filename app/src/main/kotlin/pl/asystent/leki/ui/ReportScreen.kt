@@ -190,9 +190,10 @@ fun ReportScreen(s: AppState, store: Store, modifier: Modifier = Modifier, listS
                                     Column(Modifier.weight(1f)) {
                                         CheckRow(a.title, picked?.id == a.id, { setRp { it.copy(analysisId = a.id) } }, subtitle = plDate(a.date) + ", " + Markdown.selected(a.text, a.excluded).length + " z " + a.text.length + " znaków")
                                     }
-                                    LekiButton("Edytuj", { editId = a.id; editorOpen = true }, small = true)
+                                    if (!snugWidth) LekiButton("Edytuj", { editId = a.id; editorOpen = true }, small = true)
                                     DeleteIcon("Usuń analizę: ${a.title}") { deleteAnalysisWithUndo(store, a, undo) }
                                 }
+                                if (snugWidth) LekiButton("Edytuj", { editId = a.id; editorOpen = true }, Modifier.padding(start = 48.dp, bottom = 10.dp), small = true)
                             }
                         }
                         LekiButton(if (s.analyses.isEmpty()) "Wklej lub wczytaj odpowiedź AI" else "Dodaj kolejną analizę", { editId = ""; editorOpen = true }, Modifier.padding(top = 10.dp), tonal = true, icon = Ph.Plus)

@@ -39,6 +39,8 @@ import androidx.compose.ui.window.DialogProperties
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LekiDialog(title: String, onDismiss: () -> Unit, buttons: (@Composable RowScope.() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+    // zrzuty i kontrola układu nie widzą osobnych okien: ta sama treść z tymi samymi marginesami, narysowana na miejscu
+    if (LocalStillOpen.current != null) { Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).widthIn(max = 440.dp).fillMaxWidth()) { DialogBody(title, buttons, content) }; return }
     BasicAlertDialog(onDismiss, Modifier.padding(horizontal = 20.dp, vertical = 16.dp).widthIn(max = 440.dp).fillMaxWidth(), DialogProperties(usePlatformDefaultWidth = false)) {
         DialogBody(title, buttons, content)
     }

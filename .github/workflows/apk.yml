@@ -76,8 +76,8 @@ jobs:
             { echo "LEKI_KEYSTORE_PATH=$HOME/.android/debug.keystore"; echo "LEKI_KEYSTORE_PASSWORD=android"
               echo "LEKI_KEY_ALIAS=androiddebugkey"; echo "LEKI_KEY_PASSWORD=android"; } >> "$GITHUB_ENV"
           fi
-      - name: Testy logiki, Store, Android Lint i zbudowanie APK
-        run: ./gradlew checkChangelog :core:test :app:testDebugUnitTest --tests '*StoreAndAutoBackupTest*' :app:lintDebug :app:assembleRelease :app:assembleObok -PbuildNumber=${{ github.run_number }} --no-daemon
+      - name: Testy logiki, Store i układu (czy napisy się mieszczą), Android Lint i zbudowanie APK
+        run: ./gradlew checkChangelog :core:test :app:testDebugUnitTest --tests '*StoreAndAutoBackupTest*' --tests '*Layout*Test' :app:lintDebug :app:assembleRelease :app:assembleObok -PbuildNumber=${{ github.run_number }} --no-daemon
       - name: Sprawdź, że APK nie ma uprawnienia INTERNET
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -269,7 +269,7 @@ jobs:
           # compileSdk 37.1 (Compose UI 1.13, Material 3 1.5): platforma i narzędzia jawnie, bez polegania na pobieraniu przez AGP
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
       - name: Wygeneruj zrzuty ekranów
-        run: ./gradlew :app:recordPaparazziDebug --no-daemon
+        run: ./gradlew :app:recordPaparazziDebug --tests '*ScreenshotTest' --no-daemon
       - name: Opublikuj zrzuty
         env:
           GH_TOKEN: ${{ github.token }}

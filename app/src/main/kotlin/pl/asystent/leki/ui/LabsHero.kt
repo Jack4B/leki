@@ -275,7 +275,7 @@ internal fun LabDetailHero(row: LabRow, index: Int, count: Int, today: LocalDate
     val m = row.marker; val last = row.last
     val view = spec?.let { rememberChartView(it) }
     var big by rememberSaveable { mutableStateOf(false) }
-    val tight = tightWidth
+    val tight = snugWidth
     val place: @Composable (Modifier) -> Unit = { Text("${index + 1} z $count", it, maxLines = 1, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = pal.heroInk2)) }
     val tools: @Composable () -> Unit = {
         if (ghost != null) HeroChip("Rok temu", ghost, Modifier.toggleable(ghost, role = Role.Switch, onValueChange = onGhost).semantics { contentDescription = "Nałóż wyniki sprzed roku" })

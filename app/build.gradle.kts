@@ -83,6 +83,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // -PauditOut=plik: kontrola układu wypisuje wszystkie uwagi do pliku, zamiast zatrzymać się na pierwszym ekranie
+        unitTests.all { t -> t.maxParallelForks = 3; providers.gradleProperty("auditOut").orNull?.let { t.systemProperty("audit.out", it) } }
     }
 
     packaging {

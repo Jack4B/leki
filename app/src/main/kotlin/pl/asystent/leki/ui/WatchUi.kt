@@ -541,7 +541,7 @@ internal fun WatchDayView(s: AppState, today: LocalDate, end: LocalDate, onDay: 
             Text("Pomiary ciśnienia i tętno z zegarka w tej chwili", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
             bpw.forEach { b ->
                 Text(
-                    "${tLabel(xOf(b.at))}  ${b.sys}/${b.dia}" + (b.cuffPulse?.let { " · ciśnieniomierz $it/min" } ?: "") + (b.watchPulse?.let { " · zegarek $it/min" } ?: " · zegarek: brak odczytu ±10 min"),
+                    "${tLabel(xOf(b.at))}  ${b.sys}/${b.dia}" + (b.cuffPulse?.let { " · ciśnieniomierz\u00a0$it/min" } ?: "") + (b.watchPulse?.let { " · zegarek\u00a0$it/min" } ?: " · zegarek: brak odczytu ±10 min"),
                     style = TextStyle(fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.ink2),
                 )
             }

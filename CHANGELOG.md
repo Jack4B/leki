@@ -1,5 +1,19 @@
 # Zmiany
 
+## 0.40.1-preview
+
+Napisy mieszczą się na telefonach o szerokości 360 dp (np. Realme GT 7T). Przejrzane wszystkie ekrany, okna i edytory.
+
+- **„O czasie” i „Teraz”:** nazwa stoi nad godziną, a oba przyciski mają równą szerokość. Wcześniej napis z godziną był ucinany.
+- **Wiersz dawki:** „Pomiń” stoi tylko obok nazwy leku, a zapas, uwagi i dłuższa nazwa substancji zajmują całą szerokość. Dawka nie rozdziela się od jednostki.
+- **„Do załatwienia”:** pigułka pod łukiem ma dwa wiersze opisu, a na liście przyciski są pod tekstem.
+- **Komunikat z „Cofnij”:** gdy tekst nie mieści się obok przycisków, przyciski przechodzą pod niego.
+- **Nagłówek:** nazwa zakładki nie jest ucinana. Przełącznik osób pokazuje całe imię albo samą literę.
+- **Leki doraźne:** „Wzięto” i „Więcej” są pod nazwą, więc długa nazwa nie łamie się w środku słowa.
+- **Woda:** szklanki wypełniają cały rząd, a ostatnia nie zostaje sama w drugim.
+- **Ciśnienie, Badania, Cykl i Ustawienia:** uwagi z ciśnieniomierza na całą szerokość, dłuższe nazwy grup i parametrów, zakres dat okresu „25–29 mar”, opisy kafelków w Ustawieniach.
+- **W kodzie:** stała kontrola układu. Testy `Layout*Test` rysują każdy ekran na szerokości 360 dp (czcionka 100, 115 i 130%) i 320 dp (100 i 130%). Gdy napis jest ucięty albo złamany w środku słowa, build w CI się nie udaje, więc wydanie nie powstaje. Format kopii i raporty bez zmian.
+
 ## 0.40.0-preview
 
 Nowy wykres parametru w Badaniach, według zaakceptowanej makiety (wariant A).

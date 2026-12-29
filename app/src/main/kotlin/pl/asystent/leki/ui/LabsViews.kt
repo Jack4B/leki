@@ -335,7 +335,7 @@ fun LabMap(s: AppState, ui: LabsUi, onOpen: (String) -> Unit) {
                     Box(Modifier.height(HEAD_H).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) { Text("Parametr", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.ink3)) }
                     items.forEach { (g, r) ->
                         if (g != null) Box(Modifier.height(GRP_H).padding(start = 12.dp), contentAlignment = Alignment.BottomStart) {
-                            Text(g.uppercase(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = pal.ink3, letterSpacing = 0.1.sp))
+                            Text(g.uppercase(), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.ink3, letterSpacing = 0.1.sp))
                         } else if (r != null) Box(Modifier.height(ROW_H).fillMaxWidth().clickable(role = Role.Button) { onOpen(r.marker.id) }.padding(start = 12.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
                             Text(r.marker.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                         }

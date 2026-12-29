@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -363,12 +366,9 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                 LekiCard {
                     activePrn.forEachIndexed { i, m ->
                         if (i > 0) Divider()
-                        Row(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        // dwa przyciski obok nazwy zostawiałyby jej na telefonie około 100 dp, dlatego stoją pod opisem
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(m.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                                 val sub = buildList {
                                     add("${num(m.prnDose)} ${m.unit}")
@@ -377,30 +377,32 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 }.joinToString(" · ")
                                 Text(sub, style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
                             }
-                            LekiButton(
-                                "Wzięto",
-                                {
-                                    if (sel > today) {
-                                        toast("Nie można zapisywać dawek z przyszłości.")
-                                    } else {
-                                        val before = s
-                                        val t = now.toLocalTime().withSecond(0).withNano(0)
-                                        store.update { it.logPrnDose(sel, m.id, t, m.prnDose, "", today = today, now = now) }
-                                        undo("Zapisano doraźnie: ${m.name} (${num(m.prnDose)} ${m.unit})") {
-                                            store.replace(before)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LekiButton(
+                                    "Wzięto",
+                                    {
+                                        if (sel > today) {
+                                            toast("Nie można zapisywać dawek z przyszłości.")
+                                        } else {
+                                            val before = s
+                                            val t = now.toLocalTime().withSecond(0).withNano(0)
+                                            store.update { it.logPrnDose(sel, m.id, t, m.prnDose, "", today = today, now = now) }
+                                            undo("Zapisano doraźnie: ${m.name} (${num(m.prnDose)} ${m.unit})") {
+                                                store.replace(before)
+                                            }
                                         }
-                                    }
-                                },
-                                small = true, primary = true, icon = Ph.Check,
-                            )
-                            LekiButton(
-                                "Więcej",
-                                {
-                                    if (sel > today) toast("Nie można zapisywać dawek z przyszłości.")
-                                    else prnDialogFor = m
-                                },
-                                small = true,
-                            )
+                                    },
+                                    modifier = Modifier.weight(1f), small = true, primary = true, icon = Ph.Check,
+                                )
+                                LekiButton(
+                                    "Więcej",
+                                    {
+                                        if (sel > today) toast("Nie można zapisywać dawek z przyszłości.")
+                                        else prnDialogFor = m
+                                    },
+                                    modifier = Modifier.weight(1f), small = true,
+                                )
+                            }
                         }
                     }
                     if (rec.prn.isNotEmpty()) {
@@ -444,7 +446,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                 Text("Woda", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                             }
                             Text(
-                                "${num(rec.water * s.settings.glassMl / 1000.0)} l z ${num(goal * s.settings.glassMl / 1000.0)} l (${rec.water}/$goal, szklanka ${s.settings.glassMl} ml)",
+                                "${num(rec.water * s.settings.glassMl / 1000.0)} l z ${num(goal * s.settings.glassMl / 1000.0)} l (${rec.water}/$goal, szklanka ${s.settings.glassMl}\u00a0ml)",
                                 style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3),
                                 modifier = Modifier.padding(top = 2.dp),
                             )
@@ -464,11 +466,15 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                     }
                     if (goal > 12) ProgressBar(rec.water.toFloat() / goal)
                     else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            for (i in 1..goal) {
+                        // równe rzędy na całą szerokość: dziesiąta szklanka nie zostaje sama w drugim wierszu
+                        BoxWithConstraints {
+                            val fit = ((maxWidth + 4.dp) / 29.dp).toInt().coerceAtLeast(1)
+                            val cols = (goal + (goal + fit - 1) / fit - 1) / ((goal + fit - 1) / fit)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { (1..goal).chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (i in row) {
                                 val on = i <= rec.water
                                 Box(
-                                    Modifier.size(width = 28.dp, height = 36.dp).clip(RoundedCornerShape(9.dp))
+                                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(9.dp))
                                         .border(1.dp, if (on) pal.accent else pal.ctlLine, RoundedCornerShape(9.dp))
                                         .background(if (on) pal.accentSoft else pal.surface)
                                         .clickable(role = Role.Button) { if (sel > today) toast("Nie można zapisywać wody z przyszłości.") else store.update { it.setWater(sel, i) } }
@@ -476,6 +482,8 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                                     contentAlignment = Alignment.Center,
                                 ) { PhIcon(Ph.Drop, size = 14.dp, tint = if (on) pal.accent else pal.ink3) }
                             }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                            } } }
                         }
                     }
                 }
@@ -527,7 +535,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
 }
 
 @Composable
-private fun PrnLogDialog(
+internal fun PrnLogDialog(
     med: Med,
     initialTime: LocalTime,
     onSave: (Double, LocalTime, String) -> Unit,
@@ -638,15 +646,29 @@ private fun SlotCard(n: ArcNode, current: Boolean, onCollapse: (() -> Unit)?, co
 
 /** Główne działanie pory: 52 dp wysokości, żeby trafić kciukiem bez celowania. */
 @Composable
-private fun BigTakeButton(text: String, modifier: Modifier, primary: Boolean, check: Boolean = true, onClick: () -> Unit) {
+private fun BigTakeButton(text: String, modifier: Modifier, primary: Boolean, onClick: () -> Unit) {
     val fg = if (primary) pal.accentInk else pal.accent
     Row(
-        modifier.heightIn(min = if (primary || !check) 52.dp else 46.dp).clip(GlassPill)
+        modifier.heightIn(min = if (primary) 52.dp else 46.dp).clip(GlassPill)
             .background(if (primary) pal.accent else pal.accentSoft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        if (check) PhIcon(Ph.Check, size = 18.dp, tint = fg)
+        PhIcon(Ph.Check, size = 18.dp, tint = fg)
         FitText(text, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = fg), textAlign = TextAlign.Center, minSp = 12f, wrap = false)
+    }
+}
+
+/** Przycisk z godziną pod opisem: na telefonie 360 dp „O czasie, 14:00” w jednym wierszu się nie mieści, a godzina jest tu najważniejsza. */
+@Composable
+private fun TimeButton(label: String, time: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val fg = if (primary) pal.accentInk else pal.accent
+    Column(
+        modifier.heightIn(min = 60.dp).clip(RoundedCornerShape(24.dp)).background(if (primary) pal.accent else pal.accentSoft)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        FitText(label, TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = fg), textAlign = TextAlign.Center, wrap = false)
+        FitText(time, TextStyle(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = fg), textAlign = TextAlign.Center, wrap = false)
     }
 }
 
@@ -655,10 +677,10 @@ private fun BigTakeButton(text: String, modifier: Modifier, primary: Boolean, ch
 private fun TakeChoice(count: Int, planned: String, now: String, onTake: (onTime: Boolean) -> Unit) {
     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (count == 1) "Kiedy wzięta?" else "Kiedy wzięte? Dawek: $count", Modifier.padding(start = 4.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2))
-        val a: @Composable (Modifier) -> Unit = { m -> BigTakeButton("O czasie, $planned", m, primary = true) { onTake(true) } }
-        val b: @Composable (Modifier) -> Unit = { m -> BigTakeButton("Teraz, $now", m, primary = false, check = false) { onTake(false) } }
-        if (tightWidth) { a(Modifier.fillMaxWidth()); b(Modifier.fillMaxWidth()) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { a(Modifier.weight(1.45f)); b(Modifier.weight(1f)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TimeButton("O czasie", planned, primary = true, Modifier.weight(1f)) { onTake(true) }
+            TimeButton("Teraz", now, primary = false, Modifier.weight(1f)) { onTake(false) }
+        }
     }
 }
 
@@ -729,16 +751,33 @@ private fun DoseRow(
                 .semantics { contentDescription = x.med.name + ", " + num(x.dose) + " " + x.med.unit },
             contentAlignment = Alignment.Center,
         ) { if (on) PhIcon(Ph.Check, size = 16.dp, tint = pal.accentInk) }
+        // przycisk stoi obok samej nazwy, a zapas i uwagi mają całą szerokość; na wąskim ekranie przycisk schodzi pod opis
+        val action: (@Composable () -> Unit)? = if (on) ({
+            Box(
+                Modifier.heightIn(min = 36.dp).clip(GlassPill).background(pal.surface).border(1.dp, pal.line, GlassPill).clickable(role = Role.Button, onClickLabel = "Zmień godzinę przyjęcia", onClick = onTime).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(time?.hhmm() ?: "--:--", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink2))
+            }
+        }) else if (sel <= today) ({ SmallPill(if (skipped != null) "Zmień" else "Pomiń", onSkip, min = 38.dp) }) else null
+        val below = action != null && snugWidth
+        val wideSub = x.med.substance.length > 20 // dłuższa nazwa substancji pod przyciskiem, na całą szerokość
         Column(Modifier.weight(1f)) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (on) pal.ink2 else pal.ink)) { append(x.med.name) }
-                    append("  ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.accent)) { append(num(x.dose) + " " + x.med.unit) }
-                },
-                style = TextStyle(fontSize = 15.sp),
-            )
-            if (x.med.substance.isNotEmpty()) Text(x.med.substance, style = TextStyle(fontSize = 13.sp, color = pal.ink2))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (on) pal.ink2 else pal.ink)) { append(x.med.name) }
+                            append("  ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFeatureSettings = TNUM, color = pal.accent)) { append((num(x.dose) + " " + x.med.unit).replace(' ', '\u00a0')) }
+                        },
+                        style = TextStyle(fontSize = 15.sp),
+                    )
+                    if (!wideSub) Substance(x.med.substance)
+                }
+                if (!below) action?.invoke()
+            }
+            if (wideSub) Substance(x.med.substance)
             if (outOfStock) {
                 Text("Zapas się skończył", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
             } else if (x.med.stopEmpty && x.med.emptyOn == null) s.stockLeft(x.med, today)?.let { left ->
@@ -756,16 +795,7 @@ private fun DoseRow(
                 skipped != null && !on -> Text("Pominięta: " + skipped.reason + if (skipped.note.isNotEmpty()) ", " + skipped.note else "", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2), modifier = Modifier.padding(top = 2.dp))
             }
             if (x.med.note.isNotEmpty()) Text(x.med.note, style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 3.dp))
-        }
-        if (on) {
-            Box(
-                Modifier.heightIn(min = 36.dp).clip(GlassPill).background(pal.surface).border(1.dp, pal.line, GlassPill).clickable(role = Role.Button, onClickLabel = "Zmień godzinę przyjęcia", onClick = onTime).padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(time?.hhmm() ?: "--:--", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink2))
-            }
-        } else if (sel <= today) {
-            SmallPill(if (skipped != null) "Zmień" else "Pomiń", onSkip, min = 38.dp)
+            if (below) Box(Modifier.padding(top = 8.dp)) { action?.invoke() }
         }
     }
     if (outOfStock && ask) FlowRow(Modifier.padding(start = if (tightWidth) 14.dp else 54.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -775,6 +805,9 @@ private fun DoseRow(
     }
     }
 }
+
+@Composable
+private fun Substance(text: String) { if (text.isNotEmpty()) Text(text, style = TextStyle(fontSize = 13.sp, color = pal.ink2)) }
 
 /** Karta „Do załatwienia”: każda sprawa z ikoną, opisem i jedną akcją (wzięcie spóźnionej pory, edycja leku, kopia zapasowa). */
 @Composable
@@ -787,22 +820,21 @@ internal fun TodoCard(items: List<TodoItem>, onAction: (TodoItem, second: Boolea
             }
             items.forEachIndexed { i, t ->
                 if (i > 0) Divider()
-                // dwie możliwości (o czasie albo teraz, uzupełnić albo zakończyć): przyciski pod opisem, żeby tekst się nie ściskał
+                // przyciski zawsze pod opisem, żeby tekst się nie ściskał
                 val two = when { t.kind == TodoKind.LateDoses -> "O czasie" to "Teraz"; t.empty -> "Uzupełnij" to "Zakończ lek"; else -> null }
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (two == null) 10.dp else 4.dp), verticalAlignment = if (two == null) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (t.urgent) pal.warnBg else pal.sunken), contentAlignment = Alignment.Center) {
                         val icon = when (t.kind) { TodoKind.LateDoses -> Ph.Clock; TodoKind.Stock -> Ph.Pill; TodoKind.Expiry -> Ph.CalendarBlank; TodoKind.Backup -> Ph.FloppyDisk }
                         PhIcon(icon, size = 18.dp, tint = if (t.urgent) pal.warn else pal.ink2)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(t.title, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (t.urgent) pal.warn else pal.ink))
-                        Text(t.detail, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 3)
-                        if (two != null) FlowRow(Modifier.padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LekiButton(two.first, { onAction(t, false) }, small = true, primary = t.kind == TodoKind.LateDoses, tonal = t.kind != TodoKind.LateDoses)
-                            LekiButton(two.second, { onAction(t, true) }, small = true)
+                        Text(t.detail, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        FlowRow(Modifier.padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LekiButton(two?.first ?: when (t.kind) { TodoKind.Expiry -> "Zmień"; TodoKind.Backup -> "Zrób kopię"; else -> "Uzupełnij" }, { onAction(t, false) }, small = true, primary = t.kind == TodoKind.LateDoses, tonal = t.kind != TodoKind.LateDoses)
+                            if (two != null) LekiButton(two.second, { onAction(t, true) }, small = true)
                         }
                     }
-                    if (two == null) LekiButton(when (t.kind) { TodoKind.Expiry -> "Zmień"; TodoKind.Backup -> "Zrób kopię"; else -> "Uzupełnij" }, { onAction(t, false) }, small = true, tonal = true)
                 }
             }
         }

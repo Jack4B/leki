@@ -314,14 +314,18 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             Modifier.fillMaxWidth().heightIn(min = if (shortScreen) 48.dp else 62.dp).padding(start = 18.dp, end = 10.dp, top = if (shortScreen) 0.dp else 4.dp, bottom = if (shortScreen) 0.dp else 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            // tytuł zajmuje tyle, ile potrzebuje, a imię dostaje resztę; zawsze zostaje miejsce na ikony i sam awatar
+                            val people = tab != 4 || !settingsHome
+                            Column(Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - railPad - if (people) 206.dp else 140.dp)) {
                                 if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.heroInk2))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
                                 pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = pal.heroInk), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
                             // na stronie głównej Ustawień osoby są pigułkami w polu
-                            if (tab != 4 || !settingsHome) PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.widthIn(max = if (tightWidth) 96.dp else 144.dp))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                if (people) PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.widthIn(max = 160.dp))
+                            }
                             HeroIcon(Ph.Notebook, "Zasady i notatki") { rules = true }
                             Box {
                                 HeroIcon(Ph.GearSix, "Ustawienia", selected = tab == 4) { setTab(4) }

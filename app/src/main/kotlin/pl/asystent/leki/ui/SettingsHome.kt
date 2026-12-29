@@ -91,7 +91,7 @@ internal fun SettingsHome(s: AppState, store: Store, profiles: List<ProfileInfo>
         item {
             TileGrid("Aplikacja", listOf(
                 Tile("Look", Ph.Palette, "Wygląd", lookSummary(s.settings)), Tile("General", Ph.Sliders, "Ogólne", "imię, woda, progi, notatki"),
-                Tile("Data", Ph.FloppyDisk, "Kopie i dane", "plik, folder, CSV, szyfrowanie"), Tile("About", Ph.Info, "O aplikacji", "wersja ${BuildConfig.VERSION_NAME}, aktualizacja"),
+                Tile("Data", Ph.FloppyDisk, "Kopie i dane", "plik, folder, CSV, szyfrowanie"), Tile("About", Ph.Info, "O aplikacji", BuildConfig.VERSION_NAME.replace("-preview", " (testowa)").let { "wersja $it" }),
             ), onPage)
         }
     }
@@ -126,7 +126,7 @@ private fun planTiles(s: AppState, today: LocalDate): List<Tile> {
     return listOfNotNull(
         Tile("Meds", Ph.Pill, "Leki", if (active == 0) "brak aktywnych" else "$active ${plN(active, "aktywny", "aktywne", "aktywnych")}", alert),
         Tile("Slots", Ph.Clock, "Pory dnia", s.slots.size.let { "$it ${plN(it, "pora", "pory", "pór")}" }),
-        Tile("Events", Ph.Stethoscope, "Kontrole", next?.let { when (val n = daysBetween(today, it.date)) { 0 -> "najbliższa dziś"; 1 -> "najbliższa jutro"; else -> "najbliższa za $n dni" } } ?: "brak zaplanowanych"),
+        Tile("Events", Ph.Stethoscope, "Kontrole", next?.let { when (val n = daysBetween(today, it.date)) { 0 -> "najbliższa dziś"; 1 -> "najbliższa jutro"; else -> "najbliższa za $n dni" } } ?: "brak terminów"),
         Tile("Modules", Ph.Table, "Moduły", listOfNotNull("ciśnienie".takeIf { c.bpOn }, "badania".takeIf { c.labsOn }, "cykl".takeIf { c.cyklOn }).joinToString(", ").ifEmpty { "tylko leki i raport" }),
         if (c.cyklOn) Tile("Cykl", Ph.CalendarBlank, "Moduł Cykl", "dziennik, wczytanie i zapis pliku") else null,
     )
@@ -201,7 +201,7 @@ private fun TileCard(t: Tile, modifier: Modifier, onClick: () -> Unit) {
         PhIcon(t.icon, size = 26.dp, tint = pal.accent)
         Column(Modifier.padding(top = 10.dp)) {
             Text(t.title, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-            Text(t.alert.ifEmpty { t.sub }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (t.alert.isEmpty()) FontWeight.Normal else FontWeight.SemiBold, color = if (t.alert.isEmpty()) pal.ink3 else pal.warn))
+            Text(t.alert.ifEmpty { t.sub }, maxLines = 3, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (t.alert.isEmpty()) FontWeight.Normal else FontWeight.SemiBold, color = if (t.alert.isEmpty()) pal.ink3 else pal.warn))
         }
     }
 }

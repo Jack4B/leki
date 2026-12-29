@@ -33,7 +33,7 @@ fun AppState.appStatus(now: LocalDateTime, zone: ZoneId, notify: NotifyState, lo
         !on -> StatusItem(StatusKind.Reminders, "wyłączone")
         notify == NotifyState.Blocked -> StatusItem(StatusKind.Reminders, "zablokowane w telefonie", "Odblokuj")
         notify == NotifyState.Late -> StatusItem(StatusKind.Reminders, "mogą się spóźniać", "Popraw")
-        next == null -> StatusItem(StatusKind.Reminders, "włączone, brak zaplanowanych")
+        next == null -> StatusItem(StatusKind.Reminders, "włączone, brak terminów")
         else -> StatusItem(StatusKind.Reminders, "następne " + whenText(LocalDateTime.ofInstant(Instant.ofEpochMilli(next.atMillis), zone), today))
     }
     val old = needBackup(today) != null
