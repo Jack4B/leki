@@ -17,7 +17,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Prognoza, ocena i raport w Kotlinie dają to samo co dawny moduł TypeScript (`cykl/parity.mjs`) dla 80 wymyślonych, losowanych dzienników. */
+/**
+ * Prognoza, ocena i raport dają to samo co dawny moduł TypeScript dla 80 wymyślonych, losowanych dzienników. Wyniki wzorca są zapisane w `cykl-parity.json`;
+ * sam moduł usunięto w 0.42.1 (jest w historii gita). Reguły po kolei, z nazwami: [CyRulesTest].
+ */
 class CyParityTest {
     private val cases = Json.parseToJsonElement(javaClass.getResource("/fixtures/cykl-parity.json")!!.readText()).jsonArray.map { it.jsonObject }
     private fun JsonObject.s(k: String) = getValue(k).jsonPrimitive.content

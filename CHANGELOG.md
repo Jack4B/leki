@@ -1,5 +1,12 @@
 # Zmiany
 
+## 0.42.1-preview
+
+Porządki w kodzie, w aplikacji nic się nie zmienia.
+
+- Usunięty dawny moduł Cykl w TypeScript (katalog `cykl/`) i jego krok w CI. Od 0.34 nie wchodził do aplikacji i służył tylko jako wzorzec obliczeń.
+- Zapisane wyniki wzorca dla 80 wymyślonych dzienników zostają i nadal porównuje z nimi `CyParityTest`. Testy reguł (progi FIGO i STRAW+10, testy LH, tryby prognoz, okno płodne, anemia) są przeniesione do `CyRulesTest` w `core`.
+
 ## 0.42.0-preview
 
 - **Badania opisowe w raporcie dla lekarza:** nad listą badań (Raport → Zawartość → „Badania opisowe”) wybierasz, co trafi do raportu: **Komplet**, **Sam tekst** albo **Same zdjęcia**. Wybór dotyczy wszystkich zaznaczonych badań i zapisuje się w kopii zapasowej, a bez zmiany ustawienia raport jest taki jak dotąd (komplet).
