@@ -30,7 +30,7 @@ class CyPrediction(
 )
 
 /**
- * Prognoza z dziennika. To przeniesiona bez zmian logika modułu TypeScript (`cykl/src/predict.ts`); zgodność pilnuje `CyParityTest`.
+ * Prognoza z dziennika. To przeniesiona bez zmian logika dawnego modułu TypeScript; pilnują jej `CyRulesTest` (reguły po kolei) i `CyParityTest` (zapisane wyniki wzorca).
  * Progi i wagi zmieniać tylko ze źródłem i testem.
  */
 object CyPredict {
