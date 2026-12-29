@@ -190,7 +190,7 @@ fun LabsScreen(s: AppState, store: Store, onImport: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun LabEditor(s: AppState, lab: Lab?, markerId: String, onSave: (Lab) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun LabEditor(s: AppState, lab: Lab?, markerId: String, onSave: (Lab) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
     var marker by remember { mutableStateOf(s.marker(markerId)?.id ?: s.markers.first().id) }
     var value by remember { mutableStateOf(lab?.let { lnum(it.value) } ?: "") }
     var date by remember { mutableStateOf(lab?.date ?: LocalDate.now()) }
@@ -280,7 +280,7 @@ fun MarkerEditor(s: AppState, m: Marker?, onSave: (Marker) -> Unit, onDelete: (S
 
 /** Lista parametrów badań (nazwa, jednostka, zakres, przypięcie) z dodawaniem i edycją; dawniej w Ustawieniach, teraz tam, gdzie się z nich korzysta. */
 @Composable
-private fun MarkersDialog(s: AppState, onEdit: (Marker) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
+internal fun MarkersDialog(s: AppState, onEdit: (Marker) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
     FullScreenDialog("Parametry badań", onClose, footer = { LekiButton("Dodaj parametr", onNew, Modifier.fillMaxWidth(), primary = true, icon = Ph.Plus) }) {
         BodyText("Nazwy, jednostki i zakresy odniesienia parametrów. Zakresy są orientacyjne: wpisz te z wyników swojego laboratorium. Dotknij parametru, żeby go zmienić albo przypiąć na górze Przeglądu.")
         LekiCard {

@@ -234,8 +234,8 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                     s.sortedSlots().forEach { sl ->
                         val v = doses[sl.id] ?: 0.0
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                Text(sl.name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                            Column(Modifier.weight(1f).padding(end = 6.dp)) {
+                                FitText(sl.name, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                                 Text(sl.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontFeatureSettings = TNUM, color = pal.ink3))
                             }
                             Stepper(

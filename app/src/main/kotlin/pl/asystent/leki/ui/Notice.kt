@@ -125,8 +125,8 @@ fun NoticePill(n: NoticeData, left: () -> Float, haze: HazeState?, onAction: () 
             .glass(haze, shape, body.copy(alpha = 0.88f), line = Color.White.copy(alpha = if (pal.dark) 0.16f else 0.10f), floor = 0.86f)
             .widthIn(max = 520.dp).heightIn(min = 48.dp)
             .semantics { liveRegion = if (n.warn) LiveRegionMode.Assertive else LiveRegionMode.Polite; dismiss { onDismiss(); true } }
-            .padding(start = 14.dp, end = if (n.actionLabel == null) 18.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 12.dp, end = if (n.actionLabel == null) 18.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (n.warn) PhIcon(Ph.Warning, size = 20.dp, tint = act)
         else if (n.actionLabel != null) Box(
@@ -137,25 +137,44 @@ fun NoticePill(n: NoticeData, left: () -> Float, haze: HazeState?, onAction: () 
             },
             contentAlignment = Alignment.Center,
         ) { PhIcon(Ph.Check, size = 12.dp, tint = act) }
-        val text: @Composable (Modifier) -> Unit = { m -> Text(n.message, m, style = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = fg, fontFeatureSettings = TNUM)) }
+        val text: @Composable (Modifier) -> Unit = { m -> Text(n.message, m, style = MESSAGE_TEXT.copy(color = fg)) }
         val actions: @Composable () -> Unit = {
             if (n.actionLabel != null) Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 n.alt?.let { (label, run) -> NoticeAction(label, act, filled = true) { onDismiss(); run() } }
                 NoticeAction(n.actionLabel, act, filled = n.alt == null, onClick = onAction)
             }
         }
-        // dwie czynności i mało miejsca (wąski ekran, duża czcionka, długa nazwa leku): tekst nad przyciskami
-        if (n.actionLabel != null && (if (tightWidth) n.alt != null || n.message.length > 34 else n.alt != null && n.message.length > 26)) Column(Modifier.weight(1f, fill = false)) { text(Modifier.padding(top = 11.dp, end = 10.dp)); actions() }
+        // gdy obok czynności tekst zająłby więcej niż wiersz (przy jednej czynności: niż dwa), stoi nad przyciskami
+        if (n.actionLabel != null && !beside(n)) Column(Modifier.weight(1f, fill = false)) { text(Modifier.padding(top = 11.dp, end = 10.dp)); actions() }
         else { text(Modifier.weight(1f, fill = false).padding(vertical = 9.dp)); actions() }
     }
 }
+
+/** Czy tekst komunikatu mieści się obok czynności na tym ekranie. */
+@Composable
+private fun beside(n: NoticeData): Boolean {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current; val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(n, conf, density) {
+        with(density) {
+            fun w(t: String, st: TextStyle) = measurer.measure(t, st.inter(), maxLines = 1, softWrap = false).size.width.toDp()
+            // marginesy pigułki i ekranu, pierścień z odstępami, wypełnienie przycisków
+            val used = 28.dp + 18.dp + 24.dp + 16.dp + w(n.actionLabel.orEmpty(), ACTION_TEXT) + (if (n.alt == null) 26.dp else 46.dp + w(n.alt.first, ACTION_TEXT))
+            val room = minOf(conf.screenWidthDp.dp, 548.dp) - used
+            w(n.message, MESSAGE_TEXT) <= room * (if (n.alt == null) 1.8f else 1f)
+        }
+    }
+}
+
+private val MESSAGE_TEXT = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM)
+private val ACTION_TEXT = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM)
 
 @Composable
 private fun NoticeAction(text: String, color: Color, filled: Boolean, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 48.dp).clip(GlassPill).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.heightIn(min = 32.dp).clip(GlassPill).background(if (filled) color.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = if (filled) 13.dp else 9.dp),
+            Modifier.heightIn(min = 32.dp).clip(GlassPill).background(if (filled) color.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = if (filled) 12.dp else 9.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(text, maxLines = 1, softWrap = false, style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = color, fontFeatureSettings = TNUM)) }
+        ) { Text(text, maxLines = 1, softWrap = false, style = ACTION_TEXT.copy(color = color)) }
     }
 }

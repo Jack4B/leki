@@ -76,11 +76,16 @@ import java.time.LocalTime
  * w kilku "plasterkach" po ok. 667 dp. Pliki PNG trafiają do wydania "zrzuty-ekranow" w GitHubie.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-class ScreenshotTest {
+abstract class ScreenCases(private val audit: AuditDevice?) {
     @get:Rule
     val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 590, screenHeight = 1000, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false),
+        deviceConfig = DeviceConfig.PIXEL_5.copy(
+            screenWidth = audit?.let { it.wDp * 3 / 2 } ?: 590, screenHeight = if (audit != null) 3600 else 1000, fontScale = audit?.fontScale ?: 1f,
+            xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false,
+        ),
         theme = "android:Theme.Material.Light.NoActionBar",
+        // wysokie zrzuty z kontroli układu bez pomniejszania, żeby dało się je obejrzeć (recordPaparazziDebug --tests '*LayoutCommonTest*')
+        useDeviceResolution = audit != null,
     )
 
     private val state: AppState = Backup.parseState(javaClass.getResourceAsStream("/state.json")!!.readBytes().toString(Charsets.UTF_8))
@@ -95,8 +100,24 @@ class ScreenshotTest {
         }
     }
 
+    /** Ustawienia telefonu. Przy kontroli układu zwykły pionowy telefon dostaje rozmiar [audit] i dużą wysokość, żeby lista narysowała się cała. */
+    private fun config(d: DeviceConfig) {
+        val a = audit
+        paparazzi.unsafeUpdateConfig(if (a == null || d.screenWidth !in 589..590) d else d.copy(screenWidth = a.wDp * 3 / 2, screenHeight = maxOf(d.screenHeight, 3600), fontScale = a.fontScale))
+    }
+
+    /** Zrzut i kontrola układu ([LayoutAudit]). Ciemne odmiany i inne rozmiary mają ten sam układ, więc przy samej kontroli są pomijane. */
+    private fun snap(name: String, content: @Composable () -> Unit) {
+        val again = audit != null
+        org.junit.Assume.assumeFalse(again && listOf("ciemn", "wask", "poziomo", "kolor-", "przejscie").any { it in name })
+        LayoutAudit.reset()
+        paparazzi.snapshot(name) { LayoutAudit.Probe(content) }
+        System.getProperty("audit.out")?.let { f -> LayoutAudit.found.forEach { File(f).appendText("${audit?.wDp ?: "-"}/${audit?.fontScale ?: "-"} $name $it\n") } }
+            ?: org.junit.Assert.assertTrue("$name:\n" + LayoutAudit.found.joinToString("\n"), !again || LayoutAudit.found.isEmpty()) // same zrzuty mają stałą wysokość, więc treść pod krawędzią wyglądałaby na uciętą
+    }
+
     private fun shot(name: String, mode: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
-        paparazzi.snapshot(name) {
+        snap(name) {
             CompositionLocalProvider(LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner) {
                 LekiTheme(mode) { Box(Modifier.fillMaxSize().background(pal.bg)) { content() } }
             }
@@ -126,7 +147,7 @@ class ScreenshotTest {
 
     /** Ekran na liście: kolejne "plasterki" przewinięcia (w pikselach). */
     private fun slices(name: String, n: Int, mode: ThemeMode = ThemeMode.Light, content: @Composable (LazyListState) -> Unit) {
-        for (k in 0 until n) shot("$name-${k + 1}", mode) { content(remember { LazyListState(0, k * 950) }) }
+        for (k in 0 until if (audit == null) n else 1) shot("$name-${k + 1}", mode) { content(remember { LazyListState(0, k * 950) }) }
     }
 
     @Test fun leki() = slices("leki", 3) { MedsScreen(state, store, nav, onGoData = {}, listState = it) }
@@ -191,13 +212,13 @@ class ScreenshotTest {
 
     /** Wykres na pełnym ekranie (telefon poziomo i pionowo). */
     private fun full(name: String, wDp: Int, hDp: Int, mode: ThemeMode = ThemeMode.Light, days: Int = 30, bars: Boolean = false, at: Double? = null) {
-        paparazzi.unsafeUpdateConfig(
+        config(
             DeviceConfig.PIXEL_5.copy(
                 screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false,
                 orientation = if (wDp > hDp) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
             ),
         )
-        paparazzi.snapshot(name) {
+        snap(name) {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
                 LekiTheme(mode) {
                     val t = LocalDate.now(); val l = yearState.bp.filter { it.date > t.minusDays(days.toLong()) }
@@ -239,19 +260,19 @@ class ScreenshotTest {
      * a poziomo z czcionką 130% niski pasek dolny, bo zakładki z etykietami nie mieszczą się w wysokości paska bocznego.
      */
     private fun shell(name: String, wDp: Int, hDp: Int, fontScale: Float = 1f, st: AppState = dayState, tab: Int? = null) {
-        paparazzi.unsafeUpdateConfig(
-            deviceConfig = DeviceConfig.PIXEL_5.copy(
+        config(
+            DeviceConfig.PIXEL_5.copy(
                 screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
                 orientation = if (wDp > hDp) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
             ),
         )
         store.replace(st)
-        paparazzi.snapshot(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store, requestedTab = tab) } }
+        snap(name) { CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) { App(store, requestedTab = tab) } }
     }
     /** Warstwa nad ekranem Leki (arkusz, edytor) otwarta w części [open] (1: po animacji wejścia). */
     private fun layer(name: String, mode: ThemeMode = ThemeMode.Light, wDp: Int = 393, hDp: Int = 760, fontScale: Float = 1f, open: Float = 1f, content: @Composable () -> Unit) {
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
-        paparazzi.snapshot(name) {
+        config(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
+        snap(name) {
             val host = remember { pl.asystent.leki.ui.OverlayHost() }
             val haze = dev.chrisbanes.haze.rememberHazeState()
             CompositionLocalProvider(
@@ -317,7 +338,7 @@ class ScreenshotTest {
     @Test fun parametrPusty() = slices("parametr-pusty", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "e") }
     @Test fun waskiParametr() = narrow("waski-parametr") { LabsScreen(chartLabs, store, onImport = {}, listState = LazyListState(0, 0), initialOpen = "a", ui = remember { labUi(0, true) }) }
     private fun wideLab(name: String, mode: ThemeMode = ThemeMode.Light, wDp: Int = 844, hDp: Int = 390, content: @Composable () -> Unit) {
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, orientation = com.android.resources.ScreenOrientation.LANDSCAPE))
+        config(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, orientation = com.android.resources.ScreenOrientation.LANDSCAPE))
         shot(name, mode) { content() }
     }
     @Test fun parametrPoziomo() = wideLab("parametr-poziomo") { LabsScreen(chartLabs, store, onImport = {}, listState = LazyListState(0, 0), initialOpen = "a") }
@@ -452,8 +473,8 @@ class ScreenshotTest {
     // Ustawienia → Wygląd (0.36): cały ekran naraz, żeby podgląd i suwaki były na jednym zrzucie
     private fun look(name: String, c: pl.asystent.leki.core.Settings.() -> pl.asystent.leki.core.Settings, wDp: Int = 393, hDp: Int = 860, fontScale: Float = 1f) {
         val st = state.copy(settings = state.settings.c())
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
-        paparazzi.snapshot(name) {
+        config(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale))
+        snap(name) {
             CompositionLocalProvider(LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner) {
                 LekiTheme(st.settings) { Box(Modifier.fillMaxSize().background(pal.bg)) { SettingsScreen(st, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = LazyListState(0, 0), initialPage = "Look") } }
             }
@@ -558,12 +579,12 @@ class ScreenshotTest {
     }
     private val cyDay: LocalDate = LocalDate.of(2030, 3, 12)
     private fun cykl(name: String, tab: Int = 0, sheet: String = "", mode: ThemeMode = ThemeMode.Light, day: LocalDate = cyDay, db: pl.asystent.leki.core.CyDb? = cycleDb(LocalDate.of(2030, 3, 1)), w: Int = 393, h: Int = 1080, fontScale: Float = 1f, scroll: Int = 0) {
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(
+        config(DeviceConfig.PIXEL_5.copy(
             screenWidth = w * 3 / 2, screenHeight = h * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
             orientation = if (w > h) com.android.resources.ScreenOrientation.LANDSCAPE else com.android.resources.ScreenOrientation.PORTRAIT,
         ))
         store.replace(AppState(cykl = pl.asystent.leki.core.CyklData(db?.encode().orEmpty())))
-        paparazzi.snapshot(name) {
+        snap(name) {
             val host = remember { pl.asystent.leki.ui.OverlayHost() }; val haze = dev.chrisbanes.haze.rememberHazeState()
             CompositionLocalProvider(
                 LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner, pl.asystent.leki.ui.LocalOverlayHost provides host, pl.asystent.leki.ui.LocalScreenHaze provides haze,
@@ -640,12 +661,12 @@ class ScreenshotTest {
 
     @OptIn(androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi::class)
     private fun widgets(name: String, dark: Boolean = false, fontScale: Float = 1f, hDp: Int = 1000, list: () -> List<W>) {
-        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(
+        config(DeviceConfig.PIXEL_5.copy(
             screenWidth = 590, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, fontScale = fontScale,
             nightMode = if (dark) com.android.resources.NightMode.NIGHT else com.android.resources.NightMode.NOTNIGHT,
         ))
         val ready = list().map { x -> x to kotlinx.coroutines.runBlocking { androidx.glance.appwidget.GlanceRemoteViews().compose(paparazzi.context, androidx.compose.ui.unit.DpSize(x.w.dp, x.h.dp), content = x.content).remoteViews } }
-        paparazzi.snapshot(name) {
+        snap(name) {
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(if (dark) 0xFF22304A else 0xFFC9D5E6)).padding(10.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
@@ -677,4 +698,81 @@ class ScreenshotTest {
     }
     @Test fun widzetUstawienia() = widgetSetup("widzet-ustawienia", false)
     @Test fun widzetUstawieniaCiemny() = widgetSetup("widzet-ustawienia-ciemny", true, ThemeMode.Dark)
+
+    // ---- Okna, edytory i podstrony, których nie widać na zwykłych zrzutach. Dane zmyślone, nazwy celowo długie. ----
+
+    private val longState: AppState = LocalDate.now().let { d ->
+        val dow = pl.asystent.leki.core.Defaults.allDow
+        fun med(id: String, name: String, unit: String, dose: Double, sub: String, note: String = "", left: Double? = null, prn: Boolean = false) = pl.asystent.leki.core.Med(
+            id, name, unit = unit, substance = sub, note = note, stock = left, stockDate = left?.let { _ -> d }, prn = prn, expires = d.plusDays(9), rxUntil = d.plusDays(4),
+            phases = listOf(pl.asystent.leki.core.Phase(d.minusDays(30), mapOf("a" to dose, "b" to dose, "c" to dose), dow)),
+        )
+        state.copy(
+            slots = listOf(
+                pl.asystent.leki.core.Slot("a", "Przed drugim śniadaniem", LocalTime.of(0, 1)), pl.asystent.leki.core.Slot("b", "Podwieczorek", LocalTime.of(0, 30)),
+                pl.asystent.leki.core.Slot("c", "Wieczorem przed snem", LocalTime.of(23, 59)),
+            ),
+            meds = listOf(
+                med("a", "Preparat testowy forte 100 mg", "kaps.", 1.5, "Substancja przykładowa bezwodna", "Popić dużą ilością wody, nie łączyć z nabiałem", 132.0),
+                med("b", "Magnetozwiązek musujący bezcukrowy", "saszetki", 2.0, "Wodorowęglan przykładowy", left = 6.0), med("c", "Lek C", "tabl.", 1.0, "", left = 0.0),
+                med("p", "Preparat doraźny przeciwbólowy", "tabl.", 1.0, "Substancja doraźna", prn = true, left = 3.0),
+            ),
+            days = emptyMap(),
+            events = listOf(pl.asystent.leki.core.Event("e1", d.plusDays(12), "Kontrola w poradni specjalistycznej z wynikami", "Zabrać skierowanie i wypis"), pl.asystent.leki.core.Event("e2", d.minusDays(3), "Badanie krwi", "")),
+        )
+    }
+
+    /** Ekran z oknem albo edytorem narysowanym na miejscu ([pl.asystent.leki.ui.LocalStillOpen]), w zwykłym rozmiarze telefonu. */
+    private fun pane(name: String, content: @Composable () -> Unit) {
+        config(DeviceConfig.PIXEL_5.copy(screenWidth = 589, screenHeight = 1500, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false))
+        snap(name) {
+            val host = remember { pl.asystent.leki.ui.OverlayHost() }
+            CompositionLocalProvider(
+                LocalToast provides {}, LocalActivityResultRegistryOwner provides registryOwner, pl.asystent.leki.ui.LocalOverlayHost provides host, pl.asystent.leki.ui.LocalStillOpen provides 1f,
+            ) { LekiTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(pal.bg)) { content(); pl.asystent.leki.ui.OverlayLayer(host) } } }
+        }
+    }
+    private fun page(name: String, page: String) = pane(name) { SettingsScreen(longState, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = LazyListState(0, 0), initialPage = page) }
+
+    @Test fun dlugieLeki() = pane("dlugie-leki") { MedsScreen(longState, store, nav, onGoData = {}, listState = LazyListState(0, 0)) }
+    @Test fun dlugieZalatwienia() = pane("dlugie-zalatwienia") { Column(Modifier.padding(16.dp)) { pl.asystent.leki.ui.TodoCard(longState.todoItems(LocalDate.now(), 12 * 60)) { _, _ -> } } }
+    @Test fun dlugieUstawieniaLeki() = page("dlugie-ustawienia-leki", "Meds")
+    @Test fun stronaPory() = page("strona-pory", "Slots")
+    @Test fun stronaKontrole() = page("strona-kontrole", "Events")
+    @Test fun stronaPrzypomnienia() = page("strona-przypomnienia", "Reminders")
+    @Test fun oknoDorazne() = pane("okno-dorazne") { pl.asystent.leki.ui.PrnLogDialog(longState.meds.last(), LocalTime.of(20, 35), { _, _, _ -> }, {}, {}) }
+    @Test fun oknoGodzina() = pane("okno-godzina") {
+        pl.asystent.leki.ui.TimeDialog(LocalTime.of(20, 35), {}, "Preparat testowy forte 100 mg", listOf("O czasie" to LocalTime.of(20, 0), "Teraz" to LocalTime.of(20, 35))) {}
+    }
+    @Test fun oknoPotwierdzenie() = pane("okno-potwierdzenie") {
+        Column {
+            pl.asystent.leki.ui.ConfirmDialog("Usunąć lek?", "Preparat testowy forte 100 mg zniknie z planu.", "Usuń lek", {}, {}, danger = true)
+            pl.asystent.leki.ui.ConfirmDialog("Zastąpić wpisaną treść?", "W polu jest już tekst.", "Zastąp treść", {}, {})
+            pl.asystent.leki.ui.ConfirmDialog("Wyłączyć szyfrowanie?", "Dane zostaną zapisane jawnie.", "Wyłącz szyfrowanie", {}, {}, danger = true)
+        }
+    }
+    @Test fun oknoHaslo() = pane("okno-haslo") { pl.asystent.leki.ui.PasswordDialog({}, {}) }
+    @Test fun oknoOdszyfruj() = pane("okno-odszyfruj") { pl.asystent.leki.ui.DecryptDialog(kotlinx.serialization.json.JsonNull, {}, {}) }
+    @Test fun oknoZaszyfruj() = pane("okno-zaszyfruj") { pl.asystent.leki.ui.EncryptBackupDialog(longState, store) {} }
+    @Test fun oknoSzyfrowanie() = pane("okno-szyfrowanie") { pl.asystent.leki.ui.EnableEncryptionDialog(store) {} }
+    @Test fun oknoOsoba() = pane("okno-osoba") { pl.asystent.leki.ui.AddPersonDialog(store) {} }
+    @Test fun edytorPory() = pane("edytor-pory") { pl.asystent.leki.ui.SlotEditor(longState, longState.slots.first(), {}, {}, {}) }
+    @Test fun edytorKontroli() = pane("edytor-kontroli") { pl.asystent.leki.ui.EventEditor(longState, longState.events.first(), {}, {}, {}) }
+    @Test fun edytorWyniku() = pane("edytor-wyniku") { pl.asystent.leki.ui.LabEditor(state, state.labs.first(), state.labs.first().marker, {}, {}, {}) }
+    @Test fun edytorParametru() = pane("edytor-parametru") { pl.asystent.leki.ui.MarkerEditor(state, state.markers.first(), {}, {}, {}) }
+    @Test fun listaParametrow() = pane("lista-parametrow") { pl.asystent.leki.ui.MarkersDialog(state, {}, {}, {}) }
+    @Test fun edytorBadania() = pane("edytor-badania") { pl.asystent.leki.ui.StudyEditor(studyState.studies.first(), store) {} }
+    @Test fun edytorAnalizy() = pane("edytor-analizy") { pl.asystent.leki.ui.AnalysisEditor(analysisState.analyses.firstOrNull(), store, LocalDate.now()) {} }
+    @Test fun edytorDlugi() = pane("edytor-dlugi") { pl.asystent.leki.ui.MedEditor(longState, store, "a", null, {}, {}) }
+    @Test fun skanLeku() = pane("skan-leku") { pl.asystent.leki.ui.MedScanDialog({ _, _ -> }, {}) }
+    @Test fun skanStart() = pane("skan-start") { pl.asystent.leki.ui.ScanDialog(state, store) {} }
+    @Test fun cisnieniomierz() = pane("cisnieniomierz") { pl.asystent.leki.ui.BpDeviceSheet(store, {}, { _, _ -> }) }
+    /** Cała aplikacja z dłuższym imieniem w nagłówku i pięcioma zakładkami. */
+    @Test fun naglowkiAplikacji() {
+        val st = longState.copy(patient = "Maksymilian Testowy", settings = longState.settings.copy(cyklOn = true))
+        listOf(0 to "leki", 1 to "cisnienie", 2 to "badania", 3 to "raport", 4 to "ustawienia", 5 to "cykl").forEach { (t, n) -> shell("naglowek-$n", 393, 852, st = st, tab = t) }
+    }
 }
+
+/** Zrzuty na typowym telefonie (393 dp), publikowane w wydaniu „zrzuty-ekranow”; nazwa klasy jest częścią nazw plików w README. */
+class ScreenshotTest : ScreenCases(null)

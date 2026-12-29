@@ -400,7 +400,8 @@ docs/          plany (np. plan-szyfrowanie.md, plan-wyglad.md: propozycja nowocz
 core/src/test  testy jednostkowe (w tym rozpoznawanie wyników badań, parser BLE Braun i deduplikacja) i dane wzorcowe z poprzedniej wersji (fixtures)
 app/           aplikacja na Androida (Jetpack Compose): ekrany, magazyn danych, alarmy, druk, udostępnianie,
                bp/ (skaner BLE, sesja GATT z WriteBlocklist, BpSyncService FGS), ocr/ (ML Kit, wczytywanie zdjęć i PDF), Lock.kt (blokada biometryczna), widget/ (widżety Glance: WidgetHost.kt odświeżanie i dotknięcia, WidgetViews.kt wygląd, WidgetArt.kt łuk i linie, WidgetConfigActivity.kt ustawienia), DoseActions.kt (odhaczanie z powiadomienia i widżetu)
-app/src/test   zrzuty ekranów głównych widoków (Paparazzi 2.0.0-alpha06, render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”
+app/src/test   zrzuty ekranów głównych widoków (Paparazzi 2.0.0-alpha06, render na JVM; także próby na wąskim ekranie 320 dp z czcionką 130%), publikowane w wydaniu „zrzuty-ekranow”;
+               kontrola układu (LayoutTest.kt, LayoutAudit.kt): te same ekrany na 360 dp z czcionką 100, 115 i 130% oraz na 320 dp z czcionką 100 i 130%, ucięty napis zatrzymuje build
 cykl/          dawny moduł Cykl w TypeScript: wzorzec obliczeń z testami; `parity.mjs` tworzy dane do `CyParityTest` (nie wchodzi do APK)
 assets/        źródłowe rysunki ikony (SVG)
 scripts/       generatory: ikony launchera (make-icons.js) i ikon interfejsu Phosphor (gen-icons.js), tylko dev
@@ -449,6 +450,7 @@ Ustawienia → Kopie zapasowe i dane → „Szyfrowanie danych na tym telefonie�
 
 ### Do sprawdzenia na telefonie (testy)
 
+- [ ] **Napisy na telefonie 360 dp (0.40.1):** ekran Leki ze spóźnioną porą („O czasie” i „Teraz” z godziną), pigułka „Do załatwienia”, komunikat po odhaczeniu, nagłówek z kilkoma osobami, leki doraźne; to samo z większą czcionką w ustawieniach telefonu.
 - [ ] **Wykres parametru (0.40):** celownik palcem i przewijanie strony palcem zaczętym na wykresie, „Rok temu”, zakres, pełny ekran po obróceniu telefonu i powrót gestem Wstecz, przybliżanie dwoma palcami, parametr z jednym wynikiem i z normą „do” lub „od”, duża czcionka, TalkBack („Następny punkt”).
 - [ ] **Badania na wspólnej osi i Ustawienia (0.39):** kropki przy prawdziwej liczbie parametrów (dotknięcie, przesuwanie palcem, dymek otwiera parametr, przewijanie strony palcem zaczętym na osi), panel pod suwakami, powrót do tego samego miejsca listy, Daty → Tabela, EKG i Opisowe; Ustawienia: osoby, stan przypomnień po odebraniu zgody na powiadomienia, „Zrób kopię”, kafelki i gest Wstecz; telefon poziomo, motyw ciemny, duża czcionka, TalkBack.
 - [ ] **Koniec zapasu, „O czasie” i komunikaty (0.38):** lek z zapasem 1 sztuki: po odhaczeniu komunikat z „Zakończ lek” i „Cofnij”; ten sam lek z wyborem „Gdy zapas się skończy: Zakończ lek” znika z następnych pór i dni, a przypomnienie o nim nie przychodzi; nowe opakowanie w edycji wznawia lek. Pora sprzed kilku godzin: „O czasie” zapisuje godzinę z planu, „Teraz” bieżącą, także z powiadomienia (trzy przyciski, czytelne po rozwinięciu). Komunikat na dole: rozmycie, odliczanie, przesunięcie w bok, położenie nad paskiem i przy otwartej klawiaturze, TalkBack

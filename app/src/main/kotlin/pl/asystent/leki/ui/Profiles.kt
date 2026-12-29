@@ -84,14 +84,13 @@ fun PersonSwitcher(store: Store, profiles: List<ProfileInfo>, activeId: String, 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PersonAvatar(name, size = 24)
-                Spacer(Modifier.width(7.dp))
-                // wąski ekran z dużą czcionką: sam awatar z inicjałem (pełne imię jest w menu i w opisie dla czytnika ekranu)
-                if (!tightWidth) Text(
-                    short,
-                    style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.heroInk),
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                // imię całe albo wcale: gdy się nie mieści, zostaje awatar z inicjałem (pełne imię jest w menu i w opisie dla czytnika ekranu)
+                val style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.heroInk)
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val need = with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(short, style.inter(), maxLines = 1, softWrap = false).size.width.toDp() + 1.dp }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    if (maxWidth >= need + 24.dp) Text(short, Modifier.padding(start = 7.dp), style = style, maxLines = 1, softWrap = false)
+                }
                 Spacer(Modifier.width(4.dp))
                 Icon(Ph.CaretRight, contentDescription = null, tint = pal.heroInk2, modifier = Modifier.size(13.dp).rotate(90f))
             }

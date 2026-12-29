@@ -93,16 +93,8 @@ fun EcgQtCard(s: AppState, e: Ecg, onMarkers: (Int?, Int?) -> Unit) {
                     val lo = maxOf(150, qa + 200); val hi = maxOf(lo, minOf(tpl.endMs.toInt(), qa + 700))
                     onMarkers(qa, b.coerceIn(lo, hi))
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Początek QRS", style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = Modifier.weight(1f))
-                    LekiButton("‹ wcześniej", { set(q - step, te) }, small = true)
-                    LekiButton("później ›", { set(q + step, te) }, small = true)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Koniec T", style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = Modifier.weight(1f))
-                    LekiButton("‹ wcześniej", { set(q, te - step) }, small = true)
-                    LekiButton("później ›", { set(q, te + step) }, small = true)
-                }
+                MarkerMove("Początek QRS", { set(q - step, te) }, { set(q + step, te) })
+                MarkerMove("Koniec T", { set(q, te - step) }, { set(q, te + step) })
                 if (m.manual) LinkButton("Przywróć propozycję aplikacji", { onMarkers(null, null) })
                 QtFlags(outcome.flags)
             }
@@ -220,5 +212,18 @@ private fun QtBeatChart(t: QtTemplate, qOn: Double?, tEnd: Double?, onMarkers: (
             if (q != null) { drawLine(accent, Offset(x(q), 0f), Offset(x(q), size.height), strokeWidth = if (which == 1) 5f else 3f); drawCircle(accent, 9f, Offset(x(q), 12f)) }
             if (te != null) { drawLine(warn, Offset(x(te), 0f), Offset(x(te), size.height), strokeWidth = if (which == 2) 5f else 3f); drawCircle(warn, 9f, Offset(x(te), 12f)) }
         }
+    }
+}
+
+/** Nazwa znacznika i dwa przyciski przesunięcia; na wąskim ekranie przyciski są pod nazwą. */
+@Composable
+private fun MarkerMove(label: String, onEarlier: () -> Unit, onLater: () -> Unit) {
+    val name: @Composable (Modifier) -> Unit = { Text(label, style = TextStyle(fontSize = 13.sp, color = pal.ink2), modifier = it) }
+    val tight = tightWidth
+    if (tight) name(Modifier)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!tight) name(Modifier.weight(1f))
+        LekiButton("‹ wcześniej", onEarlier, small = true)
+        LekiButton("później ›", onLater, small = true)
     }
 }

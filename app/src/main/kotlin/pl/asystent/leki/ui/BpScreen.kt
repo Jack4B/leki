@@ -281,7 +281,7 @@ fun BpScreen(
                 LekiCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(if (editId.isNotEmpty()) "Edycja pomiaru" else "Nowy pomiar ciśnienia", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
+                            Text(if (editId.isNotEmpty()) "Edycja pomiaru" else "Nowy pomiar ciśnienia", Modifier.weight(1f).padding(end = 12.dp), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                             if (s.bp.isNotEmpty()) LinkButton("Zamknij", { clearForm(); formOpen = false })
                         }
                         BodyText("Mierz siedząc, po 5 minutach odpoczynku, na tym samym ramieniu.")
@@ -529,8 +529,10 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
             }
         } else null
         val tailMeta = listOfNotNull(sourceLabel, r.note.ifEmpty { null }).joinToString(" · ")
+        val linked = remember(r, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, r) }
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(top = 12.dp, bottom = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Popraw pomiar") { onEdit(r) }.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
@@ -558,24 +560,15 @@ private fun BpRows(rows: List<Bp>, s: AppState, onEdit: (Bp) -> Unit, onDelete: 
                         }
                     }
                 }
-                if (r.irregularHeartbeat) {
-                    Text(
-                        BpImport.IRREGULAR_HEARTBEAT_LABEL,
-                        style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.warn),
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                val linked = remember(r, s.days, s.meds) { pl.asystent.leki.core.BpMedLink.find(s, r) }
-                if (linked.isNotEmpty()) {
-                    Text(
-                        pl.asystent.leki.core.BpMedLink.summaryText(linked),
-                        style = TextStyle(fontSize = 12.5.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3),
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
             }
-            PhIcon(Ph.Pencil, size = 18.dp, tint = pal.ink3)
+            if (!tightWidth) PhIcon(Ph.Pencil, size = 18.dp, tint = pal.ink3) // poprawia dotknięcie całego wiersza
             DeleteIcon("Usuń pomiar z ${r.time.hhmm()}") { onDelete(r.id) }
+        }
+        // dłuższe uwagi pod wierszem, na całą szerokość: między godziną a ikonami zostaje na telefonie tylko około 130 dp
+        if (r.irregularHeartbeat || linked.isNotEmpty()) Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (r.irregularHeartbeat) Text(BpImport.IRREGULAR_HEARTBEAT_LABEL, style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.warn))
+            if (linked.isNotEmpty()) Text(pl.asystent.leki.core.BpMedLink.summaryText(linked), style = TextStyle(fontSize = 12.5.sp, color = if (linked.any { it.bpRelated }) pal.accent else pal.ink3))
+        }
         }
     }
 }

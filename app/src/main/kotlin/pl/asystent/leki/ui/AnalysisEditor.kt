@@ -118,8 +118,8 @@ fun AnalysisEditor(initial: Analysis?, store: Store, today: LocalDate, prefill: 
     ) {
         BodyText("Wklej albo wczytaj z pliku odpowiedź modelu AI na raport z karty „Dla AI”. Zostanie dołączona na końcu raportu dla lekarza, wyraźnie opisana jako analiza AI, i zapisze się w kopii zapasowej. Jeśli model trzymał się formatu z polecenia, w raporcie zobaczysz kolorowe ramki (Pilne, Do omówienia, Informacja), tabele, plakietki ważności i wyróżnione sekcje: podsumowanie, sprawy pilne i pytania do lekarza.")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LekiButton("Wklej ze schowka", { paste() }, Modifier.weight(1f), tonal = true, icon = Ph.Copy)
-            LekiButton("Wczytaj z pliku", { picker.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain", "application/octet-stream", "*/*")) }, Modifier.weight(1f), tonal = true, icon = Ph.UploadSimple)
+            LekiButton("Ze schowka", { paste() }, Modifier.weight(1f), tonal = true, icon = Ph.Copy)
+            LekiButton("Z pliku", { picker.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain", "application/octet-stream", "*/*")) }, Modifier.weight(1f), tonal = true, icon = Ph.UploadSimple)
         }
         Hint("Plik Markdown (.md) albo tekstowy (.txt) z odpowiedzią AI, do 1 MB. Polskie znaki w UTF-8, UTF-16 i Windows-1250 wczytają się poprawnie.")
         LekiField("Tytuł", title, { title = it.take(80) })
@@ -127,7 +127,7 @@ fun AnalysisEditor(initial: Analysis?, store: Store, today: LocalDate, prefill: 
         LekiField("Treść (Markdown)", text, { text = it }, singleLine = false, minLines = 8, placeholder = "Tu wklej odpowiedź AI albo wczytaj ją z pliku. Wzory LaTeX i znaczniki Markdown zostaną uporządkowane w raporcie.")
         if (sections.size > 1) {
             Overline("Co trafi do raportu", Modifier.padding(top = 4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToggleChip("Tylko podsumowanie i pytania", excluded.isNotEmpty() && excluded == Markdown.shortExclusions(text)) { setExcluded(Markdown.shortExclusions(text)) }
                 ToggleChip("Całość", excluded.isEmpty()) { setExcluded(emptyList()) }
             }

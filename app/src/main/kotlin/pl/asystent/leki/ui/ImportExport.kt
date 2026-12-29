@@ -154,7 +154,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
 }
 
 @Composable
-private fun DecryptDialog(env: JsonElement, onDecrypted: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun DecryptDialog(env: JsonElement, onDecrypted: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }

@@ -78,7 +78,7 @@ private enum class Step { Password, Writing, Verifying }
 
 /** Włączanie: hasło, kopia z hasłem do pliku wybranego przez użytkownika, odczyt zwrotny i porównanie, dopiero potem migracja. */
 @Composable
-private fun EnableEncryptionDialog(store: Store, onDismiss: () -> Unit) {
+internal fun EnableEncryptionDialog(store: Store, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()

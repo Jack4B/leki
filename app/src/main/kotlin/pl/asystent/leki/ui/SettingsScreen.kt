@@ -650,7 +650,8 @@ private fun ReminderSection(s: AppState, store: Store) {
             })
             Hint("Test wysyła dwa powiadomienia: od razu i po kilku sekundach z alarmu. Gdy przyjdzie tylko pierwsze, telefon wstrzymuje aplikację w tle (np. Realme, Oppo, Xiaomi): zezwól jej na pracę w tle i autostart.")
             LinkButton("Ustawienia aplikacji w telefonie", { Reminders.openAppSettings(ctx) })
-            val notifyOk = tick >= 0 && Reminders.canNotify(ctx)
+            // w podglądach (testy renderowania) usługi powiadomień nie ma
+            val notifyOk = tick >= 0 && runCatching { Reminders.canNotify(ctx) }.getOrDefault(true)
             if (c.remindOn) Hint(if (!notifyOk) "Powiadomienia są wyłączone w ustawieniach telefonu, więc przypomnienia się nie pokażą." else "Zaplanowane przypomnienia: $planned.")
             if (c.remindOn && !notifyOk) LekiButton("Zezwól na powiadomienia", {
                 if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -669,7 +670,7 @@ private fun ReminderSection(s: AppState, store: Store) {
             IntField("Ostrzegaj o kończącym się leku, gdy starczy na tyle dni lub mniej (0 = wyłączone)", c.stockWarnDays, { v -> store.update { it.copy(settings = it.settings.copy(stockWarnDays = v)) } }, 0..60)
             IntField("Ostrzegaj o terminie ważności opakowania i recepty tyle dni wcześniej (0 = wyłączone)", c.expiryWarnDays, { v -> store.update { it.copy(settings = it.settings.copy(expiryWarnDays = v)) } }, 0..90)
             IntField("Przypominaj o kopii zapasowej, gdy ostatnia jest starsza niż tyle dni (0 = wyłączone)", c.backupRemindDays, { v -> store.update { it.copy(settings = it.settings.copy(backupRemindDays = v)) } }, 0..365)
-            if (!Reminders.canNotify(ctx)) {
+            if (!runCatching { Reminders.canNotify(ctx) }.getOrDefault(true)) {
                 Hint("Powiadomienia są wyłączone w ustawieniach telefonu, więc te przypomnienia się nie pokażą.")
                 LekiButton("Zezwól na powiadomienia", {
                     if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -681,7 +682,7 @@ private fun ReminderSection(s: AppState, store: Store) {
 }
 
 @Composable
-private fun SlotEditor(s: AppState, sl: Slot?, onSave: (Slot) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun SlotEditor(s: AppState, sl: Slot?, onSave: (Slot) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(sl?.name ?: "") }
     var time by remember { mutableStateOf(sl?.time ?: LocalTime.of(12, 0)) }
     var err by remember { mutableStateOf("") }
@@ -707,7 +708,7 @@ private fun SlotEditor(s: AppState, sl: Slot?, onSave: (Slot) -> Unit, onDelete:
 }
 
 @Composable
-private fun EventEditor(s: AppState, e: Event?, onSave: (Event) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun EventEditor(s: AppState, e: Event?, onSave: (Event) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
     var title by remember { mutableStateOf(e?.title ?: "") }
     var date by remember { mutableStateOf(e?.date ?: LocalDate.now()) }
     var note by remember { mutableStateOf(e?.note ?: "") }

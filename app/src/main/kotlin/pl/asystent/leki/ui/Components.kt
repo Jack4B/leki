@@ -167,27 +167,39 @@ fun LekiButton(
 private fun FieldLabel(label: String) {
     if (label.isEmpty()) return
     val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2)
-    if (' ' in label) Text(label, style = style, modifier = Modifier.padding(bottom = 6.dp)) else FitText(label, style, Modifier.padding(bottom = 6.dp), minSp = 9f, wrap = false)
+    FitText(label, style, Modifier.padding(bottom = 6.dp), minSp = 9f, wrap = ' ' in label)
 }
 
 /**
  * Krótka etykieta (przycisk, segment, pigułka, wartość), która ma się zmieścić w jednym wierszu: gdy jest za szeroka dla dostępnego miejsca,
- * zmniejsza czcionkę (do [minSp]), a dopiero potem łamie wiersze (albo, z [wrap] = false, zostaje w jednym). Dzięki temu na wąskim ekranie
- * albo przy dużej czcionce systemowej słowo nie rozrywa się w środku („Wszystk-o”). Szerokość tekstu jest mierzona od razu, w tym samym
- * przebiegu układu (bez pętli zwrotnej), więc wynik jest ten sam w pierwszej klatce i w zrzutach ekranu z testów.
+ * zmniejsza czcionkę (do [minSp]), a dopiero potem łamie wiersze między słowami (z [wrap] = false zostaje w jednym). Napis nigdy nie jest ucięty
+ * ani złamany w środku słowa: gdy samo słowo albo napis bez łamania dalej się nie mieści, zmniejsza się poniżej [minSp], a w ostateczności kończy się
+ * wielokropkiem. Szerokość jest mierzona od razu, w tym samym przebiegu układu, więc wynik jest ten sam w pierwszej klatce i w zrzutach z testów.
  */
 @Composable
 fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, textAlign: TextAlign? = null, minSp: Float = 11f, wrap: Boolean = true) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val avail = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val full = measurer.measure(text, style.inter(), maxLines = 1, softWrap = false).size.width
-        val floor = (minSp / style.fontSize.value).coerceAtMost(1f)
-        val scale = if (full <= avail) 1f else (avail.toFloat() / full * 0.97f).coerceIn(floor, 1f)
-        val fits = full * scale <= avail
+        // szerokość liter nie maleje dokładnie proporcjonalnie do rozmiaru czcionki, więc każdy krok jest mierzony od nowa
+        fun shrink(from: Float, floor: Float, width: (TextStyle) -> Int): Pair<Float, Boolean> {
+            var k = from
+            while (true) {
+                val w = width(style.copy(fontSize = style.fontSize * k).inter())
+                if (w <= avail) return k to true
+                if (k <= floor) return k to false
+                k = (k * minOf(0.98f, avail.toFloat() / w)).coerceAtLeast(floor)
+            }
+        }
+        val line = { st: TextStyle -> measurer.measure(text, st, maxLines = 1, softWrap = false).size.width }
+        val word = { st: TextStyle -> kotlin.math.ceil(measurer.measure(text, st).multiParagraph.minIntrinsicWidth).toInt() }
+        val lowest = (minOf(minSp, 8.5f) / style.fontSize.value).coerceAtMost(1f)
+        val breaks = wrap && text.any { it.isWhitespace() }
+        val (one, fits) = shrink(1f, if (breaks) (minSp / style.fontSize.value).coerceAtMost(1f) else lowest, line)
+        val scale = if (fits || !breaks) one else shrink(one, lowest, word).first
         Text(
             text, style = style.copy(fontSize = style.fontSize * scale), textAlign = textAlign,
-            maxLines = if (fits || !wrap) 1 else 3, softWrap = !fits && wrap,
+            maxLines = if (fits || !breaks) 1 else 3, softWrap = !fits && breaks, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
@@ -327,7 +339,7 @@ private fun PickerBox(text: String, placeholder: Boolean, label: String = "", on
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text, style = TextStyle(fontSize = 16.sp, fontFeatureSettings = TNUM, color = if (placeholder) pal.ink3 else pal.ink))
+        FitText(text, TextStyle(fontSize = 16.sp, fontFeatureSettings = TNUM, color = if (placeholder) pal.ink3 else pal.ink), Modifier.weight(1f))
         PhIcon(Ph.CaretRight, size = 14.dp, tint = pal.ink3)
     }
 }
@@ -597,7 +609,7 @@ fun ToggleChip(text: String, selected: Boolean, role: Role = Role.Checkbox, onCl
     Box(Modifier.heightIn(min = 48.dp).toggleable(value = selected, role = role, onValueChange = { onClick() }), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, if (selected) pal.accent else pal.ctlLine, RoundedCornerShape(20.dp))
-                .background(if (selected) pal.accentSoft else pal.surface).padding(horizontal = 14.dp),
+                .background(if (selected) pal.accentSoft else pal.surface).padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selected) { Icon(Ph.Check, null, Modifier.size(15.dp), tint = pal.accent); Spacer(Modifier.size(6.dp)) }

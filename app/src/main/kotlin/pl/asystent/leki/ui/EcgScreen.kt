@@ -300,7 +300,7 @@ fun EcgZoomView(e: Ecg, r: EcgResult, startEvent: Int? = null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Całość" to total, "10 s" to 10f, "5 s" to 5f, "2 s" to 2f).forEach { (label, v) ->
                 val target = v.coerceIn(minOf(EcgViewport.MIN_VISIBLE, total), total)
-                LekiButton(label, { preset(v) }, Modifier.weight(1f), small = true, tonal = Math.abs(visibleSec - target) < 0.05f)
+                LekiButton(label, { preset(v) }, Modifier.weight(label.length + 5f), small = true, tonal = Math.abs(visibleSec - target) < 0.05f)
             }
         }
         Canvas(

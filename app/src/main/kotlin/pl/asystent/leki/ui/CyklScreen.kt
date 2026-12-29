@@ -253,7 +253,8 @@ private fun Facts(a: CyAnalysis, ink2: Color = pal.ink2) {
 private fun Fact(label: String, lines: List<String>, modifier: Modifier = Modifier, ink2: Color) {
     Column(modifier.semantics(mergeDescendants = true) {}) {
         Text(label, style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = ink2))
-        FitText(lines.first(), TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink), minSp = 13f, wrap = false)
+        // dłuższa data („24 grudnia – 1 stycznia”) przechodzi do drugiego wiersza zamiast maleć
+        FitText(lines.first(), TextStyle(fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.ink), minSp = 17f)
         lines.drop(1).forEach { Text(it, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM, color = ink2)) }
     }
 }

@@ -60,6 +60,8 @@ class CyTextTest {
     }
 
     @Test fun ranges() {
+        assertEquals("25–29 mar", CyText.rangeShort(LocalDate.of(2030, 3, 25), LocalDate.of(2030, 3, 29)))
+        assertEquals("28 lut – 3 mar", CyText.rangeShort(LocalDate.of(2030, 2, 28), LocalDate.of(2030, 3, 3)))
         assertEquals("9–17 marca", CyText.range(LocalDate.of(2030, 3, 9), LocalDate.of(2030, 3, 17)))
         assertEquals("28 lutego – 3 marca", CyText.range(LocalDate.of(2030, 2, 28), LocalDate.of(2030, 3, 3)))
         assertEquals("12 marca", CyText.range(LocalDate.of(2030, 3, 12), LocalDate.of(2030, 3, 12)))
