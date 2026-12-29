@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.39.0-preview
+
+Badania i Ustawienia w nowym wyglądzie, według zaakceptowanych makiet. Wszystkie zakładki mają teraz kobaltowe pole u góry i szkło.
+
+- **Badania, wspólna oś:** każdy ostatni wynik to kropka na jednej osi „poniżej, w normie, powyżej”. Pełna kropka jest w normie, puste kółko poza nią. Dotknięcie albo przesunięcie palcem pokazuje nazwę i wartość, a dotknięcie dymka otwiera historię parametru.
+- **Lista parametrów** zaczyna się od wyników poza normą. Każdy wiersz ma mały przebieg na tle normy. Szukanie, filtry, sortowanie i porównanie dni są pod przyciskiem z suwakami.
+- **Zakładki Badań:** Przegląd, Daty, EKG i Opisowe na szklanym przełączniku. Dawna „Mapa” to przycisk „Tabela” w zakładce Daty.
+- **Ustawienia:** u góry osoby i stan aplikacji: przypomnienia, kopia zapasowa i blokada. Gdy coś wymaga działania, przycisk jest od razu przy tej pozycji. Reszta to kafelki „Plan” i „Aplikacja”.
+- **Moduł Cykl** w Ustawieniach ma kafelek, gdy jest włączony; gdy jest ukryty, otwiera się go z „Moduły”.
+- **W kodzie:** `LabAxis.kt` i `AppStatus.kt` w `core` z testami; `ui/LabsHero.kt` i `ui/SettingsHome.kt` w `app`. Format kopii bez zmian.
+
 ## 0.38.0-preview
 
 Koniec zapasu, „wzięte o czasie”, nowe komunikaty i przegląd wyglądu.

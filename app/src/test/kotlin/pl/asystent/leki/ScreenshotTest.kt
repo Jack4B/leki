@@ -118,9 +118,9 @@ class ScreenshotTest {
     @Test fun waskiBadania() = narrow("waski-badania") { LabsScreen(state, store, onImport = {}, listState = LazyListState(0, 0)) }
     @Test fun waskiRaport() = narrow("waski-raport") { ReportScreen(state, store, listState = LazyListState(0, 0), initialMode = 0) }
     @Test fun waskiUstawienia() = narrow("waski-ustawienia") { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = LazyListState(0, 0)) }
-    @Test fun waskiBadaniaMapa() = narrow("waski-badania-mapa") { LabsScreen(state, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 1) }
+    @Test fun waskiBadaniaMapa() = narrow("waski-badania-mapa") { LabsScreen(state, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 1, ui = remember { pl.asystent.leki.ui.LabsUi(table = true) }) }
     @Test fun waskiBadaniaPorownanie() = narrow("waski-badania-porownanie") { LabsScreen(state, store, onImport = {}, listState = LazyListState(0, 0), ui = remember { pl.asystent.leki.ui.LabsUi(compare = true) }) }
-    @Test fun waskiEkg() = narrow("waski-ekg") { LabsScreen(ecgState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 3) }
+    @Test fun waskiEkg() = narrow("waski-ekg") { LabsScreen(ecgState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 2) }
     @Test fun waskiBlokada() = narrow("waski-blokada") { SettingsScreen(state, store, importer = {}, newMedRequest = false, onNewMedHandled = {}, listState = LazyListState(0, 0), initialPage = "Security") }
 
     /** Ekran na liście: kolejne "plasterki" przewinięcia (w pikselach). */
@@ -133,9 +133,9 @@ class ScreenshotTest {
     @Test fun lekiPuste() = slices("leki-puste", 1) { MedsScreen(AppState(), store, nav, onGoData = {}, listState = it) }
     @Test fun cisnienieCiemny() = slices("cisnienie-ciemny", 2, ThemeMode.Dark) { BpScreen(state, store, listState = it) }
     @Test fun cisnienieRokCiemny() = slices("cisnienie-rok-ciemny", 1, ThemeMode.Dark) { BpScreen(yearState, store, listState = it, initialRange = 365) }
-    @Test fun badaniaMapaCiemny() = slices("badania-mapa-ciemny", 1, ThemeMode.Dark) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1) }
+    @Test fun badaniaMapaCiemny() = slices("badania-mapa-ciemny", 1, ThemeMode.Dark) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1, ui = remember { pl.asystent.leki.ui.LabsUi(table = true) }) }
     @Test fun badaniaCiemny() = slices("badania-ciemny", 1, ThemeMode.Dark) { LabsScreen(state, store, onImport = {}, listState = it) }
-    @Test fun ekgCiemny() = slices("badania-ekg-ciemny", 1, ThemeMode.Dark) { LabsScreen(ecgState, store, onImport = {}, listState = it, initialMode = 3) }
+    @Test fun ekgCiemny() = slices("badania-ekg-ciemny", 1, ThemeMode.Dark) { LabsScreen(ecgState, store, onImport = {}, listState = it, initialMode = 2) }
     @Test fun cisnienie() = slices("cisnienie", 3) { BpScreen(state, store, listState = it) }
     /** Zmyślone pomiary z całego roku, liczone od dzisiaj: sprawdza przewijany wykres z zakresem min–max i podpisami miesięcy. */
     private val yearState: AppState = run {
@@ -229,9 +229,9 @@ class ScreenshotTest {
         pl.asystent.leki.core.Study("s1", LocalDate.of(2026, 1, 10), pl.asystent.leki.core.StudyKind.Usg, "USG jamy brzusznej", "Przychodnia Przykładowa", "Wątroba niepowiększona, bez zmian ogniskowych.", "Bez istotnych odchyleń.", listOf(pl.asystent.leki.core.StudyImage("i1", "/9j/QUJD", "Przekrój"))),
         pl.asystent.leki.core.Study("s2", LocalDate.of(2025, 11, 2), pl.asystent.leki.core.StudyKind.Tk, "Tomografia głowy", "", "Opis przykładowy tomografii.", ""),
     ))
-    @Test fun badaniaOpisowe() = slices("badania-opisowe", 1) { LabsScreen(studyState, store, onImport = {}, listState = it, initialMode = 4) }
-    @Test fun badaniaOpisowePuste() = slices("badania-opisowe-puste", 1) { LabsScreen(AppState(), store, onImport = {}, listState = it, initialMode = 4) }
-    @Test fun waskiBadaniaOpisowe() = narrow("waski-badania-opisowe") { LabsScreen(studyState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 4) }
+    @Test fun badaniaOpisowe() = slices("badania-opisowe", 1) { LabsScreen(studyState, store, onImport = {}, listState = it, initialMode = 3) }
+    @Test fun badaniaOpisowePuste() = slices("badania-opisowe-puste", 1) { LabsScreen(AppState(), store, onImport = {}, listState = it, initialMode = 3) }
+    @Test fun waskiBadaniaOpisowe() = narrow("waski-badania-opisowe") { LabsScreen(studyState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 3) }
 
     /**
      * Cała aplikacja z nawigacją (etap 1): pionowo pasek dolny, poziomo (915×412 dp, jak duży telefon obrócony) pasek boczny,
@@ -280,6 +280,28 @@ class ScreenshotTest {
     @Test fun edytorZapas() = layer("edytor-zapas", hDp = 1500) { editor() }
     @Test fun edytorNowegoLeku() = layer("edytor-nowego-leku") { editor(id = null) }
     @Test fun edytorPrzejscie() = layer("edytor-przejscie", open = 0.45f) { editor(androidx.compose.ui.geometry.Rect(24f, 500f, 565f, 640f)) }
+    /** Zmyślone parametry (A1…): 60 kropek na osi, część poza normą i bez zakresu; sprawdza zagęszczanie. */
+    private val manyLabs: AppState = run {
+        val d = LocalDate.now().minusDays(3)
+        val m = (0 until 60).map { i -> pl.asystent.leki.core.Marker("m$i", "Parametr ${i + 1}", "j", if (i % 17 == 0) null else 10.0, if (i % 17 == 0) null else 20.0, "Grupa ${i % 4 + 1}") }
+        state.copy(markers = m, labs = m.flatMapIndexed { i, x -> (0..3).map { k -> pl.asystent.leki.core.Lab("l$i$k", d.minusMonths(3L * (3 - k)), x.id, 14.0 + (i * 7 % 11) - 5 + if (i % 13 == 5) 8.0 - k else 0.0) } })
+    }
+    /** Zmyślona osoba z włączonymi przypomnieniami i starą kopią. */
+    private val dueState: AppState = dayState.copy(settings = dayState.settings.copy(remindOn = true, cyklOn = true), lastBackup = LocalDate.now().minusDays(34))
+    @Test fun szkieletBadania() = shell("szkielet-badania", 393, 852, tab = 2)
+    @Test fun szkieletBadaniaCiemny() = shell("szkielet-badania-ciemny", 393, 852, tab = 2, st = dayState.copy(settings = dayState.settings.copy(theme = ThemeMode.Dark)))
+    @Test fun szkieletBadaniaPoziomo() = shell("szkielet-badania-poziomo", 915, 412, tab = 2)
+    @Test fun szkieletBadaniaDuzo() = shell("szkielet-badania-duzo", 393, 852, tab = 2, st = manyLabs)
+    @Test fun szkieletBadaniaWaski() = shell("szkielet-badania-waski", 320, 640, 1.3f, tab = 2)
+    @Test fun badaniaParametr() = slices("badania-parametr", 1) { LabsScreen(manyLabs, store, onImport = {}, listState = it, initialOpen = "m5") }
+    @Test fun badaniaParametrCiemny() = slices("badania-parametr-ciemny", 1, ThemeMode.Dark) { LabsScreen(manyLabs, store, onImport = {}, listState = it, initialOpen = "m1") }
+    @Test fun badaniaFiltry() = slices("badania-filtry", 1) { LabsScreen(state, store, onImport = {}, listState = it, ui = remember { pl.asystent.leki.ui.LabsUi(tools = true) }) }
+    @Test fun badaniaDaty() = slices("badania-daty", 1) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1) }
+    @Test fun szkieletUstawienia() = shell("szkielet-ustawienia", 393, 852, tab = 4, st = dueState)
+    @Test fun szkieletUstawieniaCiemny() = shell("szkielet-ustawienia-ciemny", 393, 852, tab = 4, st = dueState.copy(settings = dueState.settings.copy(theme = ThemeMode.Dark)))
+    @Test fun szkieletUstawieniaPoziomo() = shell("szkielet-ustawienia-poziomo", 915, 412, tab = 4, st = dueState)
+    @Test fun szkieletUstawieniaWaski() = shell("szkielet-ustawienia-waski", 320, 640, 1.3f, tab = 4, st = dueState)
+
     @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
     @Test fun szkieletRaport() = shell("szkielet-raport", 393, 760, st = bpState, tab = 3)
     @Test fun szkieletCiemny() = shell("szkielet-ciemny", 393, 760, st = dayState.copy(settings = dayState.settings.copy(theme = ThemeMode.Dark)))
@@ -343,9 +365,9 @@ class ScreenshotTest {
         }
         state.copy(ecgs = listOf(Ecg("e1", LocalDate.of(2026, 10, 13), LocalTime.of(19, 8), watchHr = 73, watchNote = "Rytm zatokowy", fs = fs, cmv = EcgAnalysis.toRecord(mv, fs.toDouble(), fs))))
     }
-    @Test fun badaniaMapa() = slices("badania-mapa", 1) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1) }
+    @Test fun badaniaMapa() = slices("badania-mapa", 1) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1, ui = remember { pl.asystent.leki.ui.LabsUi(table = true) }) }
     @Test fun badaniaPorownanie() = slices("badania-porownanie", 1) { LabsScreen(state, store, onImport = {}, listState = it, ui = remember { pl.asystent.leki.ui.LabsUi(compare = true) }) }
-    @Test fun badaniaEkg() = slices("badania-ekg", 1) { LabsScreen(ecgState, store, onImport = {}, listState = it, initialMode = 3) }
+    @Test fun badaniaEkg() = slices("badania-ekg", 1) { LabsScreen(ecgState, store, onImport = {}, listState = it, initialMode = 2) }
     @Test fun ekgPowiekszenie() = shot("ekg-powiekszenie") {
         val e = ecgState.ecgs.single()
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) { EcgZoomView(e, EcgAnalysis.analyze(e)) }

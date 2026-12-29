@@ -107,7 +107,9 @@ Zrobione w 0.37 (strona „w skrócie”, układ oszczędny, nowy ekran Raport);
 
 Zrobione w 0.38: szklane komunikaty z odliczaniem, wspólne okna dialogowe, przyciski w jednym kształcie, spokojne usuwanie w listach, czytelny pasek normy w Badaniach.
 
-Do zrobienia, najpierw makiety: **Badania** i **Ustawienia** to jedyne ekrany bez kobaltowego pola i szkła.
+Zrobione w 0.39 (makiety zaakceptowane): **Badania** z wynikami na wspólnej osi normy (wariant A) i **Ustawienia** ze stanem aplikacji i kafelkami. Wszystkie zakładki mają kobaltowe pole.
+
+Do zrobienia, najpierw makiety: wykres w szczegółach parametru (`LabChartView`) w stylu wykresów z celownikiem, wspólny styl wykresów w pełnym raporcie.
 
 ## Przypomnienia i powiadomienia (dalsze kroki po 0.26)
 

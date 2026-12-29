@@ -91,8 +91,7 @@ import pl.asystent.leki.ui.CardShape
 import pl.asystent.leki.ui.CyklScreen
 import pl.asystent.leki.ui.PersonSwitcher
 import pl.asystent.leki.ui.LocalPersonName
-import pl.asystent.leki.ui.Divider
-import pl.asystent.leki.ui.IconAction
+import pl.asystent.leki.ui.HeroIcon
 import pl.asystent.leki.ui.LabsScreen
 import pl.asystent.leki.ui.LekiTheme
 import pl.asystent.leki.ui.LocalToast
@@ -237,6 +236,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             var showMeds by remember { mutableStateOf(false) }
             var showEvents by remember { mutableStateOf(false) }
             var showPeople by remember { mutableStateOf(false) }
+            var settingsHome by remember { mutableStateOf(true) }
             val profiles by store.profiles.collectAsStateWithLifecycle()
             val activeId by store.activeId.collectAsStateWithLifecycle()
             var rules by remember { mutableStateOf(false) }
@@ -282,9 +282,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             val railPad = if (rail) WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(dir) + RAIL_WIDTH + 20.dp else 0.dp
             val sysBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val barPad = sysBottom + if (rail) 0.dp else BAR_HEIGHT + 22.dp
-            // Leki, Ciśnienie, Raport i Cykl zaczynają się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
-            val heroTab = tab == 0 || tab == 1 || tab == 3 || tab == TAB_CYKL
-            val onHero = !isLocked && when (overlays.cover) { null -> heroTab; pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
+            // każda zakładka zaczyna się kobaltowym polem, które łączy się z nagłówkiem i sięga pod pasek stanu i pasek boczny
+            val onHero = !isLocked && when (overlays.cover) { null, pl.asystent.leki.ui.OverlayKind.Hero -> true; else -> false }
             // na ekranie Raport nad paskiem pływają jeszcze przyciski, więc komunikaty i odliczanie stoją wyżej
             val notePad = barPad + if (tab == 3) pl.asystent.leki.ui.ACTIONS_HEIGHT else 0.dp
             // osobne źródło rozmycia dla arkusza: cały ekran razem z paskiem nawigacji, rysowane tylko przy otwartym arkuszu
@@ -307,7 +306,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 },
                 topBar = {
                     Column(
-                        Modifier.fillMaxWidth().background(if (heroTab) pal.hero else pal.bg).statusBarsPadding().padding(start = railPad)
+                        Modifier.fillMaxWidth().background(pal.hero).statusBarsPadding().padding(start = railPad)
                             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)),
                     ) {
                         Row(
@@ -316,24 +315,24 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
-                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (heroTab) pal.heroInk2 else pal.ink3))
+                                if (!shortScreen && !tightWidth) Text("Asystent leków", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.heroInk2))
                                 // tytuł zmniejsza się obok szerokiego przełącznika osoby zamiast urwać się w połowie słowa („Ciśnieni”)
-                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (heroTab) pal.heroInk else pal.ink), minSp = 14f, wrap = false)
+                                pl.asystent.leki.ui.FitText(topTitles.getOrElse(tab) { "Asystent leków" }, TextStyle(fontSize = if (shortScreen) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = pal.heroInk), minSp = 14f, wrap = false)
                             }
                             // długie imię nie może wypchnąć tytułu ani ikon z paska
-                            PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.widthIn(max = if (tightWidth) 96.dp else 144.dp), hero = heroTab)
-                            IconAction(Ph.Notebook, "Zasady i notatki", { rules = true }, hero = heroTab)
+                            // na stronie głównej Ustawień osoby są pigułkami w polu
+                            if (tab != 4 || !settingsHome) PersonSwitcher(store, profiles, activeId, onManage = { setTab(4); showPeople = true }, modifier = Modifier.widthIn(max = if (tightWidth) 96.dp else 144.dp))
+                            HeroIcon(Ph.Notebook, "Zasady i notatki") { rules = true }
                             Box {
-                                IconAction(Ph.GearSix, "Ustawienia", { setTab(4) }, selected = tab == 4, hero = heroTab)
+                                HeroIcon(Ph.GearSix, "Ustawienia", selected = tab == 4) { setTab(4) }
                                 if (hasSettingsNotice && tab != 4) {
                                     Box(
-                                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).size(10.dp).background(if (heroTab) pal.hero else pal.bg, androidx.compose.foundation.shape.CircleShape).padding(1.dp)
-                                            .background(if (heroTab) pal.heroWarn else pal.warn, androidx.compose.foundation.shape.CircleShape),
+                                        Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).size(10.dp).background(pal.hero, androidx.compose.foundation.shape.CircleShape).padding(1.dp)
+                                            .background(pal.heroWarn, androidx.compose.foundation.shape.CircleShape),
                                     )
                                 }
                             }
                         }
-                        if (!heroTab) Divider()
                     }
                 },
             ) { padding ->
@@ -341,8 +340,8 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 CompositionLocalProvider(LocalBarPadding provides barPad, LocalRailPadding provides railPad) {
                 Box(
                     Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
-                        // ekrany z kobaltowym polem same prowadzą je pod paskiem bocznym
-                        .padding(start = if (heroTab) 0.dp else railPad).fillMaxSize(),
+                        // ekrany same prowadzą kobaltowe pole pod paskiem bocznym (LocalRailPadding)
+                        .fillMaxSize(),
                 ) {
                     Box(Modifier.fillMaxSize().hazeSource(glass)) {
                     val nav = Nav(
@@ -369,13 +368,13 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                                 onOpenCykl = { setTab(TAB_CYKL) },
                                 showPeopleRequest = showPeople, onShowPeopleHandled = { showPeople = false },
                                 onOpenCyklReport = openCyklReport,
-                                editMedRequest = editMedId, onEditMedHandled = { editMedId = null },
+                                editMedRequest = editMedId, onEditMedHandled = { editMedId = null }, onHome = { settingsHome = it },
                             )
                         }
                     } }
                     }
                     TimerBanner(s.timerEnd, s.timerMed, s.timerNote, onHide = { store.update { it.clearTimer() } }, onDone = { name -> store.update { it.clearTimer() }; toast("Odliczanie po $name zakończone.") },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (heroTab) railPad else 0.dp, bottom = notePad))
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = railPad, bottom = notePad))
                 }
                 }
             }

@@ -5,30 +5,27 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.geometry.Rect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,58 +36,66 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import pl.asystent.leki.BuildConfig
-import pl.asystent.leki.Platform
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.launch
+import pl.asystent.leki.BuildConfig
 import pl.asystent.leki.LocalLock
+import pl.asystent.leki.Platform
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppLock
-import pl.asystent.leki.core.Csv
-import pl.asystent.leki.core.AppUpdate
-import pl.asystent.leki.core.isHousekeepingReminder
-import pl.asystent.leki.core.ExpiryKind
-import pl.asystent.leki.core.expiryAlerts
-import pl.asystent.leki.core.expiryText
-import pl.asystent.leki.core.Licenses
 import pl.asystent.leki.core.AppState
-import pl.asystent.leki.core.Event
-import pl.asystent.leki.core.Med
-import pl.asystent.leki.core.MedDraft
+import pl.asystent.leki.core.AppUpdate
 import pl.asystent.leki.core.BodyInfo
-import pl.asystent.leki.core.Settings as AppSettings
-import pl.asystent.leki.core.fmtNum
-import pl.asystent.leki.core.Slot
+import pl.asystent.leki.core.Csv
 import pl.asystent.leki.core.Cykl
 import pl.asystent.leki.core.CyklData
-import pl.asystent.leki.core.withLookOf
+import pl.asystent.leki.core.Event
+import pl.asystent.leki.core.ExpiryKind
+import pl.asystent.leki.core.Licenses
+import pl.asystent.leki.core.Med
+import pl.asystent.leki.core.MedDraft
+import pl.asystent.leki.core.Settings as AppSettings
+import pl.asystent.leki.core.Slot
+import pl.asystent.leki.core.StockLevel
 import pl.asystent.leki.core.deleteEvent
 import pl.asystent.leki.core.deleteSlot
+import pl.asystent.leki.core.expiryAlerts
+import pl.asystent.leki.core.expiryText
+import pl.asystent.leki.core.fmtNum
 import pl.asystent.leki.core.hhmm
+import pl.asystent.leki.core.isHousekeepingReminder
 import pl.asystent.leki.core.newId
-import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.phaseAt
 import pl.asystent.leki.core.phaseText
 import pl.asystent.leki.core.plDate
-import pl.asystent.leki.core.stockForecast
-import pl.asystent.leki.core.StockLevel
-import pl.asystent.leki.core.stockLevel
+import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.reminders
 import pl.asystent.leki.core.saveEvent
 import pl.asystent.leki.core.saveSlot
 import pl.asystent.leki.core.setEventResult
 import pl.asystent.leki.core.slotUsage
+import pl.asystent.leki.core.stockForecast
+import pl.asystent.leki.core.stockLevel
+import pl.asystent.leki.core.withLookOf
 import pl.asystent.leki.reminders.Reminders
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 private enum class Page(val title: String) {
     Home("Ustawienia"), Meds("Leki"), Slots("Pory dnia"), Events("Kontrole i przypomnienia"),
@@ -103,7 +108,7 @@ fun SettingsScreen(
     listState: LazyListState = rememberLazyListState(), initialPage: String = "Home",
     showMedsRequest: Boolean = false, onShowMedsHandled: () -> Unit = {}, showEventsRequest: Boolean = false, onShowEventsHandled: () -> Unit = {}, onOpenCykl: () -> Unit = {},
     showPeopleRequest: Boolean = false, onShowPeopleHandled: () -> Unit = {}, onOpenCyklReport: () -> Unit = {},
-    editMedRequest: String? = null, onEditMedHandled: () -> Unit = {},
+    editMedRequest: String? = null, onEditMedHandled: () -> Unit = {}, onHome: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val toast = LocalToast.current
@@ -135,6 +140,7 @@ fun SettingsScreen(
     val saveJson = rememberJsonSaver(s, store) { validScope() }
 
     BackHandler(enabled = page != Page.Home) { pageName = Page.Home.name }
+    LaunchedEffect(page) { onHome(page == Page.Home) }
     LaunchedEffect(showMedsRequest) { if (showMedsRequest) { pageName = Page.Meds.name; onShowMedsHandled() } }
     LaunchedEffect(showPeopleRequest) { if (showPeopleRequest) { pageName = Page.People.name; onShowPeopleHandled() } }
     LaunchedEffect(showEventsRequest) { if (showEventsRequest) { pageName = Page.Events.name; onShowEventsHandled() } }
@@ -151,64 +157,32 @@ fun SettingsScreen(
     val c = s.settings
     fun setCfg(f: (AppSettings) -> AppSettings) = store.update { it.copy(settings = f(it.settings)) }
 
-    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalBarPadding.current)) {
-        if (page == Page.Home) {
-            item {
-                Text("Ustawienia", style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
-                Overline("Osoby")
-                LekiCard {
-                    NavRow(Ph.User, "Osoby", profiles.let { l -> "${l.size} ${plN(l.size, "osoba", "osoby", "osób")}: " + l.joinToString(", ") { it.name } }) { pageName = Page.People.name }
+    // każda podstrona ma własne przewinięcie, więc powrót trafia w to samo miejsce kafelków
+    val pageState = if (page.name == initialPage) listState else androidx.compose.runtime.key(page) { rememberLazyListState() }
+    if (page == Page.Home) SettingsHome(s, store, profiles, activeId, pageState, modifier) { pageName = it }
+    else Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().background(pal.hero).padding(start = 16.dp + LocalRailPadding.current, end = 16.dp, top = 2.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeroIcon(Ph.ArrowLeft, "Wróć do ustawień") { pageName = Page.Home.name }
+            FitText(page.title, TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = pal.heroInk), Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, minSp = 13f)
+            when (page) {
+                Page.Meds -> {
+                    HeroIcon(Ph.Camera, "Dodaj lek ze zdjęcia opakowania") { medScan = true }
+                    HeroAction("Dodaj lek", Ph.Plus) { medEdit = null to null }
                 }
-                Spacer(Modifier.height(22.dp))
-                Overline("Plan")
-                LekiCard {
-                    NavRow(Ph.Pill, "Leki", if (active.isEmpty()) "Brak aktywnych leków" else "${active.size} ${plN(active.size, "aktywny", "aktywne", "aktywnych")}") { pageName = Page.Meds.name }
-                    Divider()
-                    NavRow(Ph.Clock, "Pory dnia", s.sortedSlots().joinToString(", ") { it.name }) { pageName = Page.Slots.name }
-                    Divider()
-                    NavRow(Ph.Stethoscope, "Kontrole i przypomnienia", if (upcomingEvents == 0) "Brak zaplanowanych" else "$upcomingEvents ${plN(upcomingEvents, "zaplanowana", "zaplanowane", "zaplanowanych")}") { pageName = Page.Events.name }
+                Page.Slots -> HeroAction("Dodaj", Ph.Plus) { slotNew = true }
+                Page.Events -> HeroAction("Dodaj", Ph.Plus) { eventNew = true }
+                // przywraca też motyw; pomyłkę cofa komunikat
+                Page.Look -> if (c != c.withLookOf(AppSettings())) HeroAction("Przywróć") {
+                    store.updateAll { it.copy(settings = it.settings.withLookOf(AppSettings())) }
+                    undo("Przywrócono domyślny wygląd") { store.updateAll { it.copy(settings = it.settings.withLookOf(c)) } }
                 }
-                Spacer(Modifier.height(22.dp))
-                Overline("Aplikacja")
-                LekiCard {
-                    NavRow(Ph.Sliders, "Ogólne", "Imię, woda, progi, notatki") { pageName = Page.General.name }
-                    Divider()
-                    NavRow(Ph.Palette, "Wygląd", lookSummary(c)) { pageName = Page.Look.name }
-                    Divider()
-                    NavRow(Ph.Bell, "Przypomnienia", (if (c.remindOn) "Dawki włączone" else "Dawki wyłączone") + ", zapas leków, kopia") { pageName = Page.Reminders.name }
-                    Divider()
-                    NavRow(Ph.LockKey, "Blokada aplikacji", if (LocalLock.current?.enabled == true) "Włączona" else "Wyłączona") { pageName = Page.Security.name }
-                    Divider()
-                    NavRow(Ph.FloppyDisk, "Kopie zapasowe i dane", "Ostatnia kopia: " + (s.lastBackup?.let { plDate(it) } ?: "jeszcze nie zrobiono")) { pageName = Page.Data.name }
-                    Divider()
-                    NavRow(Ph.Table, "Moduły aplikacji", moduleSummary(c)) { pageName = Page.Modules.name }
-                    Divider()
-                    NavRow(Ph.CalendarBlank, "Moduł Cykl", if (!c.cyklOn) "Ukryty" else Cykl.summary(store.cyklOf(activeId).db)?.let { "Widoczny, ${it.entries} ${plN(it.entries, "wpis", "wpisy", "wpisów")}" } ?: "Widoczny, brak danych") { pageName = Page.Cykl.name }
-                    Divider()
-                    NavRow(Ph.Info, "O aplikacji i aktualizacja", "Wersja ${BuildConfig.VERSION_NAME}") { pageName = Page.About.name }
-                }
+                else -> {}
             }
-        } else {
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(Ph.ArrowLeft, "Wróć", { pageName = Page.Home.name }, tonal = false)
-                    Text(page.title, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.ink), modifier = Modifier.weight(1f).padding(start = 4.dp))
-                    when (page) {
-                        Page.Meds -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LekiButton("Ze zdjęcia", { medScan = true }, small = true, tonal = true, icon = Ph.Camera)
-                            LekiButton("Dodaj lek", { medEdit = null to null }, small = true, tonal = true, icon = Ph.Plus)
-                        }
-                        Page.Slots -> LekiButton("Dodaj", { slotNew = true }, small = true, tonal = true, icon = Ph.Plus)
-                        Page.Events -> LekiButton("Dodaj", { eventNew = true }, small = true, tonal = true, icon = Ph.Plus)
-                        // przywraca też motyw; pomyłkę cofa komunikat
-                        Page.Look -> if (c != c.withLookOf(AppSettings())) LekiButton("Przywróć", {
-                            store.updateAll { it.copy(settings = it.settings.withLookOf(AppSettings())) }
-                            undo("Przywrócono domyślny wygląd") { store.updateAll { it.copy(settings = it.settings.withLookOf(c)) } }
-                        }, small = true, tonal = true)
-                        else -> {}
-                    }
-                }
-            }
+        }
+        LazyColumn(Modifier.weight(1f), state = pageState, contentPadding = PaddingValues(start = 16.dp + LocalRailPadding.current, end = 16.dp, top = 14.dp, bottom = 32.dp + LocalBarPadding.current)) {
             when (page) {
                 Page.Meds -> item {
                     if (active.isEmpty()) EmptyBox("Brak aktywnych leków.", action = {
@@ -235,7 +209,12 @@ fun SettingsScreen(
                 Page.Look -> item { LookSection(c, store) }
                 Page.Reminders -> item { ReminderSection(s, store) }
                 Page.Security -> item { SecuritySection() }
-                Page.Modules -> item { ModulesSection(s, store) }
+                Page.Modules -> item {
+                    ModulesSection(s, store)
+                    LekiCard(Modifier.padding(top = 14.dp)) {
+                        NavRow(Ph.CalendarBlank, "Moduł Cykl", if (!c.cyklOn) "Ukryty" else Cykl.summary(store.cyklOf(activeId).db)?.let { "Widoczny, ${it.entries} ${plN(it.entries, "wpis", "wpisy", "wpisów")}" } ?: "Widoczny, brak danych") { pageName = Page.Cykl.name }
+                    }
+                }
                 Page.Cykl -> item { CyklSection(s, store, onOpenCykl, onOpenCyklReport) }
                 Page.People -> item { PeopleSection(s, store) }
                 Page.Data -> item {
@@ -341,7 +320,6 @@ fun SettingsScreen(
     )
 }
 
-/** Wiersz przejścia do podstrony ustawień: ikona, tytuł i krótkie podsumowanie. */
 /**
  * Aktualizacja bez dostępu do internetu: aplikacja pokazuje zainstalowaną wersję i otwiera Obtainium (gdy jest na telefonie) albo stronę wydań
  * w przeglądarce. Pobraniem i instalacją zajmują się tamte aplikacje i system.
@@ -369,6 +347,21 @@ private fun UpdateCard(s: AppState, onData: () -> Unit) {
     }
 }
 
+/** Czynność w nagłówku podstrony, na kobaltowym tle. */
+@Composable
+private fun HeroAction(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (pal.dark) pal.heroInk.copy(alpha = 0.14f) else pal.heroInk).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val ink = if (pal.dark) pal.heroInk else pal.hero
+        if (icon != null) PhIcon(icon, size = 16.dp, tint = ink)
+        Text(text, maxLines = 1, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink))
+    }
+}
+
+/** Wiersz przejścia do podstrony ustawień: ikona, tytuł i krótkie podsumowanie. */
 @Composable
 private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -493,11 +486,6 @@ private fun BodyFields(c: AppSettings, setCfg: ((AppSettings) -> AppSettings) ->
 }
 
 /** Podsumowanie widocznych zakładek (opcjonalnych) osoby, np. do wiersza w Ustawieniach. */
-private fun moduleSummary(c: AppSettings): String {
-    val shown = listOfNotNull("Ciśnienie".takeIf { c.bpOn }, "Badania".takeIf { c.labsOn }, "Cykl".takeIf { c.cyklOn })
-    return if (shown.size == 3) "Wszystkie widoczne" else if (shown.isEmpty()) "Tylko Leki i Raport" else "Widoczne: " + shown.joinToString(", ")
-}
-
 /**
  * Moduły aplikacji: każda osoba wybiera, które zakładki są na dolnym pasku (Leki i Raport są zawsze). Ukrycie niczego nie kasuje, a ukryty moduł
  * nie trafia do raportów. Przydatne, gdy np. osoba nie mierzy ciśnienia albo nie robi badań.
@@ -528,7 +516,7 @@ private fun ModulesSection(s: AppState, store: Store) {
             Divider()
             module("Badania", "Wyniki badań, kontrole z wynikami i EKG z zegarka.", c.labsOn) { it.copy(labsOn = !it.labsOn) }
             Divider()
-            module("Cykl", "Dziennik cyklu z prognozą (więcej w Ustawienia → Moduł Cykl).", c.cyklOn) { it.copy(cyklOn = !it.cyklOn) }
+            module("Cykl", "Dziennik cyklu z prognozą (dane i plik: „Moduł Cykl” niżej).", c.cyklOn) { it.copy(cyklOn = !it.cyklOn) }
             Divider()
             Hint("Leki i Raport są zawsze widoczne. Ukryty moduł można w każdej chwili pokazać z powrotem.")
         }

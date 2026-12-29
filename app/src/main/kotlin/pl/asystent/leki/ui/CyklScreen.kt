@@ -185,8 +185,8 @@ internal fun HeroHead(value: String, caption: String, sentence: String) {
 
 /** Pole bez wykresu: tytuł, wyjaśnienie i czynności. */
 @Composable
-internal fun HeroMessage(title: String, text: String, actions: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().background(pal.hero).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun HeroMessage(title: String, text: String, bottom: Dp = 22.dp, actions: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().background(pal.hero).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.semantics { heading() }, style = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = pal.heroInk))
         Text(text, style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = pal.heroInk2))
         actions()
@@ -195,13 +195,19 @@ internal fun HeroMessage(title: String, text: String, actions: @Composable () ->
 
 /** Przycisk na kobaltowym polu: [strong] = pełne tło w kolorze tekstu, inaczej półprzezroczysty z obwódką. */
 @Composable
-internal fun HeroButton(text: String, strong: Boolean, onClick: () -> Unit) {
+internal fun HeroButton(text: String, strong: Boolean, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val shape = RoundedCornerShape(26.dp)
     Box(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(if (strong) pal.heroInk else pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = if (strong) 1f else 0.28f), shape)
             .clickableButton(onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, textAlign = TextAlign.Center, style = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = if (strong) (if (pal.dark) pal.bg else pal.hero) else pal.heroInk)) }
+    ) {
+        val ink = if (strong) (if (pal.dark) pal.bg else pal.hero) else pal.heroInk
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) PhIcon(icon, size = 20.dp, tint = ink)
+            Text(text, Modifier.weight(1f, fill = false), textAlign = TextAlign.Center, style = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = ink))
+        }
+    }
 }
 
 // ---------- Dziś ----------

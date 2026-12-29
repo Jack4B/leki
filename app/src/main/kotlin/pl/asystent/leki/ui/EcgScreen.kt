@@ -1,23 +1,19 @@
 package pl.asystent.leki.ui
 
-import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,41 +23,46 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import pl.asystent.leki.Store
 import pl.asystent.leki.Platform
+import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Ecg
 import pl.asystent.leki.core.EcgAnalysis
@@ -69,38 +70,41 @@ import pl.asystent.leki.core.EcgDigitizer
 import pl.asystent.leki.core.EcgEvent
 import pl.asystent.leki.core.EcgInfo
 import pl.asystent.leki.core.EcgMeta
-import pl.asystent.leki.core.EcgResult
-import pl.asystent.leki.core.EcgViewport
 import pl.asystent.leki.core.EcgReport
-import pl.asystent.leki.core.EcgVector
+import pl.asystent.leki.core.EcgResult
 import pl.asystent.leki.core.EcgSeverity
 import pl.asystent.leki.core.EcgTrend
 import pl.asystent.leki.core.EcgTrendPoint
-import pl.asystent.leki.core.minutes
-import pl.asystent.leki.core.shortDate
+import pl.asystent.leki.core.EcgVector
+import pl.asystent.leki.core.EcgViewport
 import pl.asystent.leki.core.LabScan
 import pl.asystent.leki.core.deleteEcg
 import pl.asystent.leki.core.ecgGroupSummary
 import pl.asystent.leki.core.hhmm
+import pl.asystent.leki.core.minutes
 import pl.asystent.leki.core.newId
 import pl.asystent.leki.core.plDate
+import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.saveEcg
+import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.ocr.OcrEngine
 import pl.asystent.leki.ocr.ScanImages
-import java.time.LocalDate
 
 /** Rozdzielczość renderowania strony PDF: 300 dpi daje ponad dwa razy mniejszy błąd odtworzenia niż 200 (patrz README); przy braku pamięci aplikacja wraca do 200. */
 private const val DPI = 300
 private const val DPI_FALLBACK = 200
 
+/** Pole zakładki EKG: liczba zapisów i ostatni z nich, a bez zapisów wyjaśnienie, skąd je wziąć. */
+@Composable
+internal fun EcgHero(s: AppState, today: java.time.LocalDate, onAdd: () -> Unit) {
+    val last = s.ecgs.maxWithOrNull(compareBy<Ecg> { it.date }.thenBy { it.time })
+    if (last == null) HeroMessage("EKG z zegarka", "Wczytaj wydruk PDF z aplikacji zegarka lub opaski (jedno odprowadzenie). Aplikacja odtworzy przebieg, policzy tętno i odstępy między uderzeniami oraz wskaże nieregularności do omówienia z lekarzem.", bottom = 6.dp) {
+        HeroButton("Dodaj EKG z pliku PDF", true, onAdd, Ph.Heartbeat)
+    } else LabsCountHero(s.ecgs.size, plN(s.ecgs.size, "zapis EKG", "zapisy EKG", "zapisów EKG"), "ostatni ${dayText(last.date, today)}, ${last.time.hhmm()}") { HeroWide("Dodaj EKG z pliku PDF", Ph.Heartbeat, onAdd) }
+}
+
 /** Lista zapisów EKG w zakładce Badania. */
-fun LazyListScope.ecgSection(s: AppState, hist: HistoryState, today: java.time.LocalDate, onAdd: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit = {}) {
-    item {
-        Column(Modifier.padding(top = 14.dp)) {
-            BodyText("Zapisy EKG z zegarka lub opaski (jedno odprowadzenie). Wczytaj wydruk PDF z aplikacji zegarka: aplikacja odtworzy przebieg, policzy tętno i odstępy między uderzeniami oraz wskaże ewentualne nieregularności do omówienia z lekarzem.")
-            LekiButton("Dodaj EKG z pliku PDF", onAdd, Modifier.fillMaxWidth().padding(top = 12.dp), primary = true, icon = Ph.Heartbeat)
-        }
-    }
+fun LazyListScope.ecgSection(s: AppState, hist: HistoryState, today: java.time.LocalDate, onOpen: (String) -> Unit, onDelete: (String) -> Unit = {}) {
     val trend = s.ecgs.size.let { if (it >= 2) EcgTrend.points(s.ecgs) else emptyList() }
     if (trend.count { it.hr != null } >= 2) item {
         Column(Modifier.padding(top = 16.dp)) {
@@ -114,8 +118,7 @@ fun LazyListScope.ecgSection(s: AppState, hist: HistoryState, today: java.time.L
         }
     }
     item { EcgMethods() }
-    if (s.ecgs.isEmpty()) item { EmptyBox("Brak zapisów EKG.", Modifier.padding(top = 16.dp)) }
-    else historyList(
+    if (s.ecgs.isNotEmpty()) historyList(
         "ecg", "Zapisy EKG", s.ecgs.sortedWith(compareByDescending<Ecg> { it.date }.thenByDescending { it.time }).let { l -> if (hist.flagOnly) l.filter { ecgAttention(it) > 0 } else l },
         hist, today, { it.date }, "Tylko z oznaczeniami", "Pokaż wszystkie", "Brak zapisów z oznaczeniami do omówienia z lekarzem.",
         { ecgGroupSummary(it) },
