@@ -144,14 +144,14 @@ private fun People(store: Store, profiles: List<ProfileInfo>, activeId: String, 
     }
 }
 
-/** Pigułka na kobaltowym polu; wybrana ma pełne tło. */
+/** Pigułka na kobaltowym polu; wybrana ma pełne tło. [lead] = znak przed napisem. */
 @Composable
-internal fun HeroChip(text: String, selected: Boolean, click: Modifier, lead: @Composable () -> Unit) {
+internal fun HeroChip(text: String, selected: Boolean, click: Modifier, lead: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (selected) pal.heroInk else pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape).then(click).padding(start = 8.dp, end = 15.dp),
+        Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (selected) pal.heroInk else pal.heroInk.copy(alpha = 0.14f)).border(1.dp, pal.heroInk.copy(alpha = 0.28f), CircleShape).then(click).padding(start = if (lead == null) 15.dp else 8.dp, end = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        lead()
+        lead?.invoke()
         Text(text, maxLines = 1, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) (if (pal.dark) pal.bg else pal.hero) else pal.heroInk))
     }
 }

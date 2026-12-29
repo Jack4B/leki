@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.40.0-preview
+
+Nowy wykres parametru w Badaniach, według zaakceptowanej makiety (wariant A).
+
+- **Wykres z celownikiem:** przesunięcie palcem przechodzi po wynikach, a dymek podaje datę, wartość i ocenę względem normy. Odległości na osi odpowiadają prawdziwym odstępom między badaniami. Wyniki łączy prosta linia; pełna kropka jest w normie, puste kółko poza nią.
+- **Norma z danego badania:** jaśniejszy pas zmienia się w miejscu, w którym laboratorium podało inny zakres, więc każdy wynik widać na tle jego własnej normy.
+- **„Rok temu”:** przycisk przy wartości nakłada wyniki sprzed roku przerywaną linią, a dymek podaje wartość z tej samej pory roku. Pod ostatnim wynikiem jest też zmiana względem poprzedniego badania i sprzed roku.
+- **Zakres i pełny ekran:** „Rok”, „3 lata” i „Całość” na szklanym przełączniku. Pełny ekran działa jak w Ciśnieniu: dwa palce przybliżają, a telefon można obrócić.
+- **Pod wykresem:** najniższy i najwyższy wynik, ile wyników jest w normie, „Dodaj wynik”, przypięcie i zmiana nazwy lub zakresu.
+- **Poprawka:** gdy wszystkie wyniki pochodziły z jednego roku, część mogła zniknąć z wykresu po wcześniejszym wybraniu „Rok” przy innym parametrze.
+- **W kodzie:** `LabTimeline.kt` w `core` z testami, styl `ChartStyle.Line` w `ZoomChart`; usunięte `LabChartView`, `RangeBar` i `labRangeFraction`. Format kopii i raporty bez zmian.
+
 ## 0.39.0-preview
 
 Badania i Ustawienia w nowym wyglądzie, według zaakceptowanych makiet. Wszystkie zakładki mają teraz kobaltowe pole u góry i szkło.

@@ -25,13 +25,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,17 +63,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import pl.asystent.leki.core.rangeText
+import pl.asystent.leki.core.plDate
+import pl.asystent.leki.core.labSinceText
+import pl.asystent.leki.core.Marker
+import pl.asystent.leki.core.LabTimeline
+import pl.asystent.leki.core.Lab
+import pl.asystent.leki.core.ChartPt
+import pl.asystent.leki.core.ChartMath
 import pl.asystent.leki.core.LabAxis
 import pl.asystent.leki.core.LabDot
 import pl.asystent.leki.core.LabRow
 import pl.asystent.leki.core.LabSide
 import pl.asystent.leki.core.Pl
-import pl.asystent.leki.core.labBounds
 import pl.asystent.leki.core.labFlag
 import pl.asystent.leki.core.labNormText
 import pl.asystent.leki.core.lnum
@@ -84,15 +94,19 @@ internal fun dayText(d: LocalDate, today: LocalDate): String = "${d.dayOfMonth} 
 
 /**
  * Układ ekranu Badań: kobaltowe pole [hero] ze szklanymi zakładkami na dolnej krawędzi i treść [body]. Na szerokim ekranie pole ma osobną
- * kolumnę po lewej, a zakładki stoją nad nim. Bez [tabs] (szczegóły parametru) samo pole.
+ * kolumnę po lewej, a zakładki stoją nad nim. W szczegółach parametru ([detail]) zamiast zakładek jest zakres czasu wykresu, więc stoi pod nim;
+ * bez [tabs] samo pole.
  */
 @Composable
-internal fun LabsFrame(tabs: ChartRanges?, state: LazyListState, modifier: Modifier, hero: @Composable () -> Unit, body: LazyListScope.() -> Unit) {
+internal fun LabsFrame(tabs: ChartRanges?, state: LazyListState, modifier: Modifier, detail: Boolean = false, hero: @Composable () -> Unit, body: LazyListScope.() -> Unit) {
     val pad = LocalBarPadding.current; val rail = LocalRailPadding.current
     if (heroBeside) Row(modifier.fillMaxSize()) {
         Column(Modifier.weight(0.5f).fillMaxHeight().background(pal.hero).padding(start = rail)) {
-            if (tabs != null) RangesOnHero(tabs, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp), Role.Tab)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 10.dp + if (rail > 0.dp) 0.dp else pad)) { hero() }
+            if (tabs != null && !detail) RangesOnHero(tabs, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp), Role.Tab)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 10.dp + if (rail > 0.dp) 0.dp else pad)) {
+                hero()
+                if (tabs != null && detail) RangesOnHero(tabs, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
+            }
         }
         LazyColumn(Modifier.weight(0.5f), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp + pad), content = body)
     } else LazyColumn(modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp + pad)) {
@@ -100,7 +114,7 @@ internal fun LabsFrame(tabs: ChartRanges?, state: LazyListState, modifier: Modif
             Box(Modifier.fullBleed(16.dp)) {
                 if (tabs == null) Box(Modifier.fillMaxWidth().background(pal.hero).padding(bottom = 18.dp)) { hero() }
                 // wysokość pola zależy od zakładki; zmienia się płynnie, żeby zakładki nie uciekały spod palca
-                else HeroWithCard(pal.bg, content = { Box(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(bottom = 16.dp)) { hero() } }) { haze -> GlassRanges(tabs, haze, role = Role.Tab) }
+                else HeroWithCard(pal.bg, content = { Box(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(bottom = 16.dp)) { hero() } }) { haze -> GlassRanges(tabs, haze, role = if (detail) Role.RadioButton else Role.Tab) }
             }
         }
         body()
@@ -234,39 +248,74 @@ internal fun HeroWide(text: String, icon: androidx.compose.ui.graphics.vector.Im
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { HeroButton(text, true, onClick, icon) }
 }
 
-/** Szczegóły parametru: powrót, przechodzenie między parametrami, ostatni wynik z oceną i dodawanie. */
+/** Dane wykresu parametru: wyniki okna [t], z włączonym „Rok temu” także przerywana linia. */
 @Composable
-internal fun LabDetailHero(row: LabRow, index: Int, count: Int, today: LocalDate, onBack: () -> Unit, onStep: (Int) -> Unit, onAdd: () -> Unit) {
-    val m = row.marker; val last = row.last; val prev = row.list.getOrNull(row.list.size - 2)
+internal fun labSpec(t: LabTimeline, m: Marker, last: Lab): ChartSpec = remember(t, m, last) {
+    fun series(name: String, l: List<ChartPt>) = ZSeries(name, listOf(ZLevel(0, l, Double.POSITIVE_INFINITY, "pojedyncze wyniki")))
+    val (lo, hi) = t.scale(t.xMin, t.xMax)
+    ChartSpec(
+        series = listOfNotNull(series(m.name, t.points), if (t.ghost.isEmpty()) null else series("rok temu", t.ghost)),
+        xMin = t.xMin, xMax = t.xMax,
+        xLabel = { x -> plDate(LocalDate.ofEpochDay(kotlin.math.floor(x / LabTimeline.DAY).toLong())) }, axisLabel = { _, _, _ -> "" },
+        title = "${m.name}: ${lnum(last.value)} ${m.unit}".trim(),
+        description = "Wykres: ${m.name} w czasie, z zakresem odniesienia",
+        style = ChartStyle.Line, sentence = "${labNormText(last, m)}, ${plDate(last.date)}",
+        note = if (t.ghost.isEmpty()) "" else "Przerywana linia: rok temu",
+        norms = t.bands, axis = LabTimeline::axis, scale = t::scale, minSpan = 30 * LabTimeline.DAY,
+        axisChars = ChartMath.ticks(lo, hi, ChartMath.niceStep((hi - lo) / 5)).maxOfOrNull { lnum(it).length } ?: 0,
+    )
+}
+
+/**
+ * Szczegóły parametru: powrót, przechodzenie między parametrami, ostatni wynik z oceną, zmiana względem poprzedniego i sprzed roku oraz wykres.
+ * [ghost] = stan przełącznika „Rok temu” (null, gdy nie ma czego nałożyć). Zakres czasu wybiera szklany przełącznik pod polem ([LabsFrame]).
+ */
+@Composable
+internal fun LabDetailHero(row: LabRow, index: Int, count: Int, today: LocalDate, spec: ChartSpec?, ranges: ChartRanges?, ghost: Boolean?, onGhost: (Boolean) -> Unit, onBack: () -> Unit, onStep: (Int) -> Unit) {
+    val m = row.marker; val last = row.last
+    val view = spec?.let { rememberChartView(it) }
+    var big by rememberSaveable { mutableStateOf(false) }
+    val tight = tightWidth
+    val place: @Composable (Modifier) -> Unit = { Text("${index + 1} z $count", it, maxLines = 1, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = pal.heroInk2)) }
+    val tools: @Composable () -> Unit = {
+        if (ghost != null) HeroChip("Rok temu", ghost, Modifier.toggleable(ghost, role = Role.Switch, onValueChange = onGhost).semantics { contentDescription = "Nałóż wyniki sprzed roku" })
+        if (spec != null) HeroIcon(Ph.ArrowsOut, "Wykres na pełnym ekranie") { big = true }
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroIcon(Ph.ArrowLeft, "Wróć do wszystkich badań", onClick = onBack)
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(m.name, Modifier.semantics { heading() }, maxLines = 3, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = pal.heroInk))
+                if (index >= 0 && tight) place(Modifier)
+            }
             if (index >= 0) {
-                Text("${index + 1} z $count", Modifier.weight(1f), textAlign = TextAlign.End, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = pal.heroInk2))
+                if (!tight) place(Modifier)
                 HeroIcon(Ph.CaretLeft, "Poprzedni parametr", enabled = index > 0) { onStep(-1) }
                 HeroIcon(Ph.CaretRight, "Następny parametr", enabled = index < count - 1) { onStep(1) }
             }
         }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
-            Text(m.name, Modifier.semantics { heading() }, style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, color = pal.heroInk))
-            val small = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = pal.heroInk2)
-            if (last == null) Text("Brak wyników" + (labBounds(pl.asystent.leki.core.Lab("", today, m.id, 0.0), m).let { if (it.first != null || it.second != null) ", norma ${pl.asystent.leki.core.rangeText(m)} ${m.unit}" else "" }), style = small)
-            else Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val small = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = pal.heroInk2)
+        if (last == null) Text(
+            "Brak wyników" + (if (rangeText(m).isEmpty()) "" else ", norma ${rangeText(m)} ${m.unit}".trimEnd()) + ". Wykres pojawi się po dodaniu pierwszego.",
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 6.dp), style = small,
+        ) else {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(lnum(last.value), Modifier.alignByBaseline(), maxLines = 1, style = TextStyle(fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM, color = pal.heroInk))
-                    Text(m.unit, Modifier.alignByBaseline(), style = TextStyle(fontSize = 16.sp, color = pal.heroInk2))
+                    Text(m.unit, Modifier.alignByBaseline(), maxLines = 2, style = TextStyle(fontSize = 16.sp, color = pal.heroInk2))
                 }
+                if (!tight) tools()
+            }
+            Column(Modifier.padding(horizontal = 20.dp).semantics(mergeDescendants = true) {}) {
                 val out = labFlag(last, m).isNotEmpty()
                 Text(labNormText(last, m) + ", " + dayText(last.date, today), style = small.copy(fontWeight = FontWeight.SemiBold, color = if (out) pal.heroWarn else pal.heroInk))
-                if (prev != null) {
-                    val by = last.value - prev.value
-                    Text((if (by == 0.0) "bez zmian od " else lnum(kotlin.math.abs(by)) + (if (by > 0) " więcej niż " else " mniej niż ")) + dayText(prev.date, today), style = small)
-                }
-                if (out) Text("Wynik ocenia lekarz.", style = small)
+                Text(labSinceText(row.list) { dayText(it, today) } + if (out) ". Wynik ocenia lekarz." else "", style = small)
             }
+            if (tight) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { tools() }
         }
-        HeroWide("Dodaj wynik", Ph.Plus, onAdd)
+        if (spec != null && view != null) ZoomChart(spec, false, view, Modifier.padding(top = 2.dp).height((if (heroBeside) 196.dp else 252.dp) + 60.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)))
     }
+    if (big && spec != null && view != null) ChartFullScreen(spec, view, false, null, onClose = { big = false }, ranges = ranges)
 }
 
 /** Miniwykres wiersza: ostatnie wyniki na tle zakresu odniesienia ([lo], [hi]); wynik poza nim ma pomarańczową kropkę. */

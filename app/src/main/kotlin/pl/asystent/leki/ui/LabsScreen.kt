@@ -3,13 +3,10 @@ package pl.asystent.leki.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -27,23 +23,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.asystent.leki.Store
+import pl.asystent.leki.core.labTimeline
+import pl.asystent.leki.core.labFacts
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Lab
 import pl.asystent.leki.core.Marker
 import pl.asystent.leki.core.deleteLab
 import pl.asystent.leki.core.deleteMarker
 import pl.asystent.leki.core.labAxis
-import pl.asystent.leki.core.labBounds
-import pl.asystent.leki.core.labChart
 import pl.asystent.leki.core.labFlag
 import pl.asystent.leki.core.labGroupSummary
 import pl.asystent.leki.core.LabWindow
 import pl.asystent.leki.core.labDays
-import pl.asystent.leki.core.labDeltaText
 import pl.asystent.leki.core.labGhost
 import pl.asystent.leki.core.labTrend
 import pl.asystent.leki.core.labWindow
-import pl.asystent.leki.core.labYearAgo
 import pl.asystent.leki.core.labsModel
 import pl.asystent.leki.core.labsOf
 import pl.asystent.leki.core.lnum
@@ -99,48 +93,41 @@ fun LabsScreen(s: AppState, store: Store, onImport: () -> Unit, modifier: Modifi
         val ix = model.order.indexOf(open.id)
         // własne przewinięcie dla każdego parametru, więc powrót trafia w to samo miejsce listy
         val detailState = androidx.compose.runtime.key(open.id) { androidx.compose.foundation.lazy.rememberLazyListState() }
-        LabsFrame(null, detailState, modifier, hero = {
-            LabDetailHero(row, ix, model.order.size, today, onBack = { openId = "" }, onStep = { openId = model.order[ix + it] }) { openLab(null, open.id) }
+        // zakres czasu tylko przy wynikach z ponad roku i tylko taki, w którym coś jest
+        val opts = remember(list, today) {
+            if (list.size < 2 || java.time.temporal.ChronoUnit.DAYS.between(list.first().date, list.last().date) <= 366) listOf(LabWindow.All)
+            else LabWindow.entries.filter { labWindow(list, it, today).isNotEmpty() }
+        }
+        val win = LabWindow.entries[ui.dwin.coerceIn(0, 2)].takeIf { it in opts } ?: LabWindow.All
+        val ranges = if (opts.size < 2) null else ChartRanges(opts.map { if (it == LabWindow.All) "Całość" else it.label }, opts.indexOf(win)) { ui.dwin = opts[it].ordinal }
+        val shown = remember(list, win, today) { labWindow(list, win, today) }
+        val ghost = remember(list, shown) { if (shown.size >= 2) labGhost(list, shown.first().date, shown.last().date) else emptyList() }
+        val timeline = remember(shown, ghost, open, ui.ghost) { labTimeline(shown, open, if (ui.ghost) ghost else emptyList()) }
+        LabsFrame(ranges, detailState, modifier, detail = true, hero = {
+            // stan wykresu (okno, celownik, pełny ekran) osobny dla każdego parametru
+            androidx.compose.runtime.key(open.id) {
+                LabDetailHero(row, ix, model.order.size, today, timeline?.let { labSpec(it, open, list.last()) }, ranges, if (ghost.isEmpty()) null else ui.ghost, { ui.ghost = it }, onBack = { openId = "" }, onStep = { openId = model.order[ix + it] })
+            }
         }) {
             item {
-                LekiCard(Modifier.padding(top = 14.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        if (list.isEmpty()) BodyText("Tu pojawią się wykres i historia, gdy dodasz pierwszy wynik.")
-                        else {
-                            val last = list.last()
-                            val (lo, hi) = labBounds(last, open)
-                            pl.asystent.leki.core.labRangeFraction(last, open)?.let { frac -> RangeBar(frac, labFlag(last, open).isNotEmpty(), lo?.let { lnum(it) }.orEmpty(), hi?.let { lnum(it) }.orEmpty(), Modifier.padding(bottom = 8.dp), openLow = lo == null) }
-                            val trend = labTrend(open, list)
-                            val yAgo = labYearAgo(list)
-                            if (trend != null) Hint("Tendencja: ${trend.text}. Opis dotyczy liczb, nie oceny zdrowotnej.")
-                            if (yAgo != null) Hint("Rok temu (${plDate(yAgo.date)}): ${lnum(yAgo.value)}, teraz ${lnum(last.value)} (${labDeltaText(last.value - yAgo.value, if (yAgo.value != 0.0) (last.value - yAgo.value) / Math.abs(yAgo.value) else null)}).", Modifier.padding(top = 4.dp))
-                            val spanYear = list.size >= 2 && java.time.temporal.ChronoUnit.DAYS.between(list.first().date, last.date) > 366
-                            if (spanYear) SegRow(LabWindow.values().map { it.label }, ui.dwin, { ui.dwin = it }, Modifier.padding(top = 14.dp))
-                            val shown = labWindow(list, LabWindow.values()[ui.dwin.coerceIn(0, 2)], today).ifEmpty { list }
-                            val ghost = if (shown.size >= 2) labGhost(list, shown.first().date, shown.last().date) else emptyList()
-                            if (ghost.isNotEmpty()) Row(Modifier.padding(top = 10.dp)) { ToggleChip("Nałóż rok temu", ui.ghost) { ui.ghost = !ui.ghost } }
-                            labChart(shown, open, if (ui.ghost) ghost else emptyList())?.let { LabChartView(it, "Wykres: ${open.name} w czasie, z zakresem odniesienia", Modifier.padding(top = 14.dp)) }
-                            if (ghost.isNotEmpty() && ui.ghost) Hint("Szara przerywana linia z pustymi kółkami: wyniki sprzed roku, przesunięte o rok, żeby porównać ten sam okres.", Modifier.padding(top = 6.dp))
-                            if (rangeText(open).isNotEmpty()) Hint("Zakres odniesienia parametru jest orientacyjny: laboratoria podają własne zakresy (wynik może mieć własny zakres z badania).", Modifier.padding(top = 6.dp))
-                        }
-                        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
-                            LinkButton("Zmień nazwę lub zakres", { markerEdit = open })
-                            Row(
-                                Modifier.clip(RoundedCornerShape(8.dp))
-                                    .clickable(role = Role.Button) {
-                                        store.update { st -> st.saveMarker(open.copy(pin = !open.pin)) }
-                                        toast(if (open.pin) "Odpięto parametr" else "Przypięto parametr na górze listy")
-                                    }
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                PhIcon(if (open.pin) Ph.StarFill else Ph.Star, size = 15.dp, tint = pal.accent)
-                                Text(if (open.pin) "Odepnij" else "Przypnij", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent))
-                            }
-                        }
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val facts = labFacts(shown, open)
+                    if (facts != null && shown.size > 1) NumbersCard(listOf(
+                        lnum(facts.min) to "najniższy", lnum(facts.max) to "najwyższy",
+                        if (facts.ranged > 0) "${facts.inNorm} z ${facts.ranged}" to "w normie" else "${shown.size}" to plN(shown.size, "wynik", "wyniki", "wyników"),
+                    ))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LekiButton("Dodaj wynik", { openLab(null, open.id) }, Modifier.weight(1f), primary = true, icon = Ph.Plus)
+                        IconAction(if (open.pin) Ph.StarFill else Ph.Star, if (open.pin) "Odepnij parametr" else "Przypnij parametr na górze listy", {
+                            store.update { st -> st.saveMarker(open.copy(pin = !open.pin)) }
+                            toast(if (open.pin) "Odpięto parametr" else "Przypięto parametr na górze listy")
+                        })
+                        IconAction(Ph.Sliders, "Zmień nazwę lub zakres", { markerEdit = open })
                     }
+                    val trend = labTrend(open, list)
+                    if (trend != null) Hint("Tendencja: ${trend.text}. Opis dotyczy liczb, nie oceny zdrowotnej.")
+                    if (ghost.isNotEmpty() && ui.ghost) Hint("Przerywana linia: wyniki sprzed roku, przesunięte o rok, żeby porównać ten sam okres.")
+                    if (timeline?.bands?.isNotEmpty() == true) Hint("Jaśniejszy pas to norma: z danego badania, a gdy jej nie podano, z ustawień parametru (orientacyjna, bo laboratoria mają własne zakresy).")
                 }
             }
             // do 12 wyników zwykła lista, dłuższą historię parametru dzieli widok Dni | Tygodnie | Miesiące
