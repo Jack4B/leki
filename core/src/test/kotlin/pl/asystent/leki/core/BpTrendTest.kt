@@ -65,14 +65,13 @@ class BpTrendTest {
         assertEquals(list.count { Settings().bpFlag(it) == "podwyższone" }, months.sumOf { it.high })
     }
 
-    @Test fun doctorReportForAYearUsesChunksAndSummaryInsteadOfEveryReading() {
+    @Test fun doctorReportForAYearUsesOneChartInsteadOfEveryReading() {
         val s = Fixtures.state.copy(bp = readings(365))
         val per = Period(end.minusDays(364), end)
         val html = DoctorReport.html(s, per, end, Fixtures.now)
-        assertTrue(html.contains("Miesiąc"), "powinno być zestawienie miesięczne")
         assertFalse(html.contains("<th>Godz.</th>"))             // brak tabeli każdego pomiaru
-        assertEquals(4, Regex("<svg class=\"chart\"").findAll(html).count { true } - labsCharts(html), "rok: wykresy w segmentach po ok. 100 dni")
-        assertTrue(html.contains("zestawienie miesięczne"))
+        assertEquals(1, Regex("<svg class=\"chart\"").findAll(html).count() - labsCharts(html), "rok na jednym wykresie")
+        assertTrue(html.contains("każda kolumna to 28 dni") && html.contains("średnia z 7 dni"))
         // krótki okres nadal ma pełną listę (zgodność z poprzednią wersją sprawdza ParityTest)
         val short = DoctorReport.html(s, Period(end.minusDays(6), end), end, Fixtures.now)
         assertTrue(short.contains("<th>Godz.</th>"))

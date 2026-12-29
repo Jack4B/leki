@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.41.0-preview
+
+Nowe wykresy w pełnym raporcie dla lekarza: jeden styl, a liczby stoją pod osią, dokładnie pod miejscem, którego dotyczą.
+
+- **Ciśnienie:** cały okres jest na jednym wykresie, także 90 dni i rok. Pod nim są średnie, liczba pomiarów, liczba pomiarów na progu i tętno w kolejnych dniach, tygodniach albo miesiącach. Pionowa linia pokazuje zmianę leków. Osobna tabela tygodniowa i miesięczna zniknęła, a lista pojedynczych pomiarów przy okresie do 45 dni zostaje.
+- **Zegarek:** tętno, saturacja, HRV i oddech są pod wykresem ciśnienia, na tej samej osi czasu, z typowym zakresem dorosłych.
+- **Badania:** każdy wynik ma swoją normę i datę z rokiem. Gdy laboratorium zmieniło normę, widać to na wykresie i w liczbach. Parametry z najwyżej czterema wynikami stoją parami obok siebie.
+- **Cykl:** jeden wykres zamiast trzech i tabeli: długość cyklu, krwawienie i zmiana, z datami pod słupkami.
+- **Druk czarno-biały:** norma to dwie linie, a wartość poza normą ma puste kółko i trójkąt w górę albo w dół, więc nic nie zależy od koloru.
+- Na danych przykładowych z zegarkiem raport z 30 dni ma 7 stron zamiast 8, a z 90 dni 8 zamiast 10. Strona „w skrócie” i układ oszczędny bez zmian, oprócz sekcji Cykl i czcionki na wykresach.
+
 ## 0.40.1-preview
 
 Napisy mieszczą się na telefonach o szerokości 360 dp (np. Realme GT 7T). Przejrzane wszystkie ekrany, okna i edytory.

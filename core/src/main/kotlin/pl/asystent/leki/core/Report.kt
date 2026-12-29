@@ -45,10 +45,10 @@ li{margin-bottom:6px;break-inside:avoid}
 .rp-lab{margin:14px 0 4px;font-size:13px;font-weight:650;break-after:avoid}
 .fig{break-inside:avoid}
 .lab{margin:12px 0 6px;break-inside:avoid}
-.lab-body{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start}
-.lab-fig{flex:1.3 1 300px;min-width:0}
-.lab-tbl{flex:1 1 230px;min-width:0}
-.lab-tbl .tbl table{font-size:12px}
+.lab-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:2px;font-size:13px}
+.lab-h span{font-size:12px;color:var(--ink-3);text-align:right}
+.lab-n{margin:3px 0 0;font-size:11.6px;color:var(--ink-3)}
+.lab-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;break-inside:avoid}
 .ecg-e{break-inside:avoid;margin-bottom:8px}
 .study{margin:0 0 12px}
 .study h4{break-after:avoid}
@@ -63,16 +63,16 @@ li{margin-bottom:6px;break-inside:avoid}
 .sw.sys{background:var(--accent)}
 .sw.dia{border:2px solid var(--ink-3);background:#fff}
 .sw.hi{background:#fff;border:2px solid var(--danger)}
-.sw.ref{width:16px;height:0;border-radius:0;border-top:2px dashed #b07000}
-.sw.gapsw{width:14px;height:10px;border-radius:2px;background:#f3f3f3;border:1px solid #ddd}
+.sw.evsw{width:0;height:13px;border-radius:0;border-left:1.6px solid #000}
 .chart{width:100%;height:auto;display:block}
 .chart .gr{stroke:#e4e4e4;stroke-width:1}
 .chart .base{stroke:#b5b5b5;stroke-width:1}
 .chart .gap{fill:#f3f3f3}
-.chart .gaptx{fill:var(--ink-3);font:italic 9px sans-serif}
-.chart .axref{fill:#8a5a00;font:700 10px var(--mono)}
+.chart .gaptx{fill:var(--ink-3);font:italic 10px system-ui,Roboto,sans-serif}
+.chart text{font-variant-numeric:tabular-nums}
+.chart .axref{fill:#8a5a00;font:700 11px system-ui,Roboto,sans-serif}
 .chart .sepv{stroke:#e4e4e4;stroke-width:1}
-.chart .ax{fill:var(--ink-3);font:10px var(--mono)}
+.chart .ax{fill:var(--ink-3);font:10.5px system-ui,Roboto,sans-serif}
 .chart .l-sys{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .fill{fill:var(--accent-soft);opacity:.55}
 .chart .p-sys.out{fill:#fff;stroke:var(--danger);stroke-width:2.4}
@@ -80,18 +80,26 @@ li{margin-bottom:6px;break-inside:avoid}
 .chart .p-sys{fill:var(--accent);stroke:#fff;stroke-width:1.5}
 .chart .p-dia{fill:#fff;stroke:var(--ink-3);stroke-width:1.8}
 .chart .p-dia.out{stroke:var(--danger);stroke-width:2.8}
-.chart .band{fill:var(--accent-soft)}
-.chart .bl{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
-.chart .l-lab{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
-.chart .p-lab{fill:var(--accent);stroke:#fff;stroke-width:1.5}
-.chart .p-lab.out{fill:#fff;stroke:var(--danger);stroke-width:2.4}
-.chart .vl{fill:#000;font:600 10px var(--mono)}
-.chart .bar{fill:var(--accent)}
-.chart .bar.out{fill:#fff;stroke:var(--danger);stroke-width:1.6}
-.chart .zero{stroke:#555;stroke-width:1}
-.sw.bandsw{background:var(--accent-soft);border:1px solid var(--accent);border-radius:2px}
-.sw.barsw{background:var(--accent);border-radius:2px}
-.sw.outsw{background:#fff;border:2px solid var(--danger);border-radius:2px}
+.chart .band{fill:var(--accent-soft);opacity:.6}
+.chart .nl{stroke:var(--accent);stroke-width:1;opacity:.75}
+.chart .ns{stroke:var(--accent);stroke-width:1;stroke-dasharray:2 3}
+.chart .nx{fill:var(--accent);font:700 11px system-ui,Roboto,sans-serif}
+.chart .avgl{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:5 4}
+.chart .l-lab{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .p-lab{fill:var(--accent);stroke:#fff;stroke-width:1.2}
+.chart .p-lab.out{fill:#fff;stroke:var(--danger);stroke-width:2.2}
+.chart .lead{fill:none;stroke:#b5b5b5;stroke-width:1}
+.chart .tr{fill:var(--danger)}
+.chart .cap{fill:var(--ink-3);font:11px system-ui,Roboto,sans-serif}
+.chart .vl{fill:#000;font:700 11.5px system-ui,Roboto,sans-serif}
+.chart .vt{fill:#000;font:11px system-ui,Roboto,sans-serif}
+.chart .vh{fill:#000;font:700 11.5px system-ui,Roboto,sans-serif;stroke:#fff;stroke-width:3.5;paint-order:stroke;stroke-linejoin:round}
+.chart .bar{fill:#fff;stroke:var(--accent);stroke-width:1.3}
+.chart .bar.out{fill:#fff;stroke:var(--danger);stroke-width:2.2}
+.chart .bleed{fill:var(--accent)}
+.chart .zero{stroke:#555;stroke-width:1.2}
+.sw.bandsw{width:22px;border-radius:0;background:#EAF0FC;border:solid var(--accent);border-width:1px 0}
+.sw.barsw{height:13px;border-radius:0;background:linear-gradient(#fff 55%,var(--accent) 55%);border:1.3px solid var(--accent)}
 .chart .ref{stroke:#b07000;stroke-width:1.1;stroke-dasharray:5 4;opacity:.75}
 .chart .rng-sys{stroke:var(--accent);opacity:.3;stroke-linecap:round}
 .chart .rng-dia{stroke:var(--ink-3);opacity:.3;stroke-linecap:round}
@@ -176,14 +184,15 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
 .bw .bd-hi{border-width:2px;font-weight:800}
 .bw pre{border:1px solid #999}
 .bw .chart .fill{fill:#efefef;opacity:1}
-.bw .chart .band{fill:#ececec}
+.bw .chart .band{fill:none}
+.bw .chart .nl{opacity:1}
 .bw .chart .l-dia,.bw .chart .p-dia{stroke:#555}
 .bw .chart .p-dia.out{stroke:#000}
 .bw .chart .ref{stroke:#000;opacity:1}
 .bw .chart .axref{fill:#000}
+.bw .sw.bandsw{background:#fff}
 .bw .chart .gap{fill:#f6f6f6}
 .bw .chart .rng-sys,.bw .chart .rng-dia{stroke:#000;opacity:.22}
-.bw .sw.ref{border-top-color:#000}
 .bw .sw.dia{border-color:#555}
 .bw .sk-tiles>div{background:#fff}
 .bw .sk-t th,.bw .sk-t td{border-bottom-color:#8a8a8a}
@@ -191,7 +200,7 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
 .bw .spark rect{fill:#fff;stroke:#777}
 .bw .pg1 .chart .fill{fill:none}
 @media screen and (max-width:600px){.sk-tiles,.sk-tiles.n3{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-two{grid-template-columns:minmax(0,1fr);gap:0}.sk-t.wide{display:block;overflow-x:auto}.sk-t.wide tbody th{white-space:nowrap}}
-@media screen and (max-width:600px){.fig{overflow-x:auto}.fig .chart{min-width:600px}}
+@media screen and (max-width:600px){.fig{overflow-x:auto}.fig .chart{min-width:600px}.lab{overflow-x:auto}.lab .chart{min-width:600px}.lab-2{grid-template-columns:minmax(0,1fr);gap:0}.lab-2 .chart{min-width:0}}
 @page{size:A4;margin:14mm 12mm 16mm}
 @media print{body{padding:0;font-size:12px}.pg1{margin:0;min-height:240mm;min-height:min(98vh,262mm);break-after:page}.sk-notes{height:auto}.tbl{overflow-x:visible}th{white-space:normal}td{overflow-wrap:anywhere}h4,h5{break-after:avoid}p{orphans:3;widows:3}}
 """
@@ -233,7 +242,8 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
 
         if (P.bp) {
             h.append("<h3>Pomiary ciśnienia</h3>")
-            if (list.isEmpty()) h.append("<p class=\"muted\">Brak pomiarów w wybranym okresie.</p>")
+            val watch = WatchAnalysis.series(s, per.from, per.to)
+            if (list.isEmpty()) h.append("<p class=\"muted\">Brak pomiarów w wybranym okresie.</p>").append(WatchAnalysis.chartsHtml(watch, per))
             else {
                 h.append("<div class=\"rp-sum\"><div><b>${st.s}/${st.d}</b><span>średnie, mmHg</span></div><div><b>${st.n}</b><span>pomiarów</span></div><div><b>${st.p?.toString() ?: "brak"}</b><span>średnie tętno</span></div></div>")
                 val irrCount = list.count { it.irregularHeartbeat }
@@ -242,28 +252,12 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
                 if (st.wieczor.n > 0) h.append(" Wieczorem średnio ${st.wieczor.s}/${st.wieczor.d} (${st.wieczor.n}).")
                 if (irrCount > 0) h.append(" <b>${esc(BpImport.IRREGULAR_HEARTBEAT_LABEL)}</b>: $irrCount z ${list.size}.")
                 h.append("</p>")
-                val nDays = daysBetween(per.from, per.to) + 1
-                val detail = nDays <= Trend.DETAIL_MAX_DAYS
-                // wykresy powstają przed legendą, żeby legenda wymieniała tylko to, co na nich jest (próg, przerwy)
-                val figs: List<Pair<String?, TrendGeo>> = if (detail) listOfNotNull(Trend.build(list, per.from, per.to, 720f, c.hiSys, c.hiDia, 230f, fit = true)?.let { null to it })
-                else {
-                    // segmenty o szerokości zbliżonej do strony, ze wspólną skalą dnia dla całego okresu (bez nadmiernego rozciągania SVG >120 dni)
-                    val dwSeg = Trend.dayWidthFor(nDays)
-                    val seg = ((720f - 18f) / dwSeg).toInt().coerceAtLeast(30)
-                    generateSequence(per.from) { it.plusDays(seg.toLong()) }.takeWhile { it <= per.to }.mapNotNull { a ->
-                        val b = minOf(a.plusDays(seg - 1L), per.to)
-                        Trend.build(list, a, b, 720f, c.hiSys, c.hiDia, 230f, aggregate = true, dayWidthOverride = dwSeg)?.let { "${plDate(a)} – ${plDate(b)}" to it }
-                    }.toList()
-                }
-                h.append("<div class=\"legend\"><span><i class=\"sw sys\"></i>skurczowe</span><span><i class=\"sw dia\"></i>rozkurczowe (linia przerywana)</span><span><i class=\"sw hi\"></i>na progu lub powyżej</span>")
-                if (figs.any { it.second.refs.isNotEmpty() }) h.append("<span><i class=\"sw ref\"></i>próg ${c.hiSys}/${c.hiDia} (wyróżniony na osi)</span>")
-                if (figs.any { it.second.gaps.isNotEmpty() }) h.append("<span><i class=\"sw gapsw\"></i>brak pomiarów (${Trend.GAP_DAYS}+ dni)</span>")
-                h.append(if (detail) "<span>mmHg</span></div>" else "<span>linia: średnia dzienna, kreska: zakres dnia (min–max), mmHg</span></div>")
-                figs.forEach { (lab, g) ->
-                    h.append("<div class=\"fig\">")
-                    lab?.let { h.append("<div class=\"rp-lab\">$it</div>") }
-                    h.append(Trend.svg(g)).append("</div>")
-                }
+                val detail = daysBetween(per.from, per.to) + 1 <= Trend.DETAIL_MAX_DAYS
+                val events = if (P.meds || P.plan) ReportFacts.changeMarks(s, per, today) else emptyList()
+                h.append("<div class=\"legend\"><span><i class=\"sw sys\"></i>skurczowe</span><span><i class=\"sw dia\"></i>rozkurczowe (linia przerywana)</span><span><i class=\"sw hi\"></i>na progu ${c.hiSys}/${c.hiDia} lub powyżej</span>")
+                if (events.isNotEmpty()) h.append("<span><i class=\"sw evsw\"></i>zmiana leków</span>")
+                h.append("<span>${ReportCharts.bpNote(per)}</span></div><div class=\"fig\">").append(ReportCharts.bp(list, per, c, events, watch.isNotEmpty())).append("</div>")
+                h.append(WatchAnalysis.chartsHtml(watch, per))
                 if (detail) {
                     val rowsHtml = list.map { r ->
                         val f = c.bpFlagText(r)
@@ -279,14 +273,7 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
                     }
                     h.append(printTable(listOf("Data", "Godz.", "Ciśnienie", "Tętno", "Pora", "Uwagi"), rowsHtml, "margin-top:12px"))
                     h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")
-                } else {
-                    val monthly = nDays > 190
-                    val rowsHtml = bpPeriods(list, monthly, c).map { r ->
-                        "<tr><td class=\"num\">${if (monthly) "%02d.%04d".format(java.util.Locale.ROOT, r.from.monthValue, r.from.year) else plDate(r.from)}</td><td class=\"num\">${r.n}</td><td class=\"num\"><b>${r.sys}/${r.dia}</b></td><td class=\"num\">${r.sysMin}-${r.sysMax}</td><td class=\"num\">${r.diaMin}-${r.diaMax}</td><td class=\"num\">${r.pulse ?: ""}</td><td class=\"num\">${if (r.high > 0) "<b>${r.high}</b>" else "0"}</td><td class=\"num\">${r.low}</td></tr>"
-                    }
-                    h.append(printTable(listOf(if (monthly) "Miesiąc" else "Tydzień od", "Pomiarów", "Średnie", "Skurczowe min–max", "Rozkurczowe min–max", "Tętno", "Podwyższone", "Niskie"), rowsHtml, "margin-top:12px"))
-                    h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Okres dłuższy niż ${Trend.DETAIL_MAX_DAYS} dni: zamiast listy pojedynczych pomiarów podano zestawienie ${if (monthly) "miesięczne" else "tygodniowe"}. Pełne dane są w aplikacji i w kopii zapasowej. Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")
-                }
+                } else h.append("<p class=\"muted\" style=\"margin:6px 0 0\">Okres dłuższy niż ${Trend.DETAIL_MAX_DAYS} dni: zamiast listy pojedynczych pomiarów są średnie pod wykresem, każda kolumna to ${ReportCharts.blockText(per, watch.isNotEmpty())}. Pełne dane są w aplikacji i w kopii zapasowej. Oznaczenia orientacyjne: ${c.thresholdText()}.</p>")
             }
         }
 
@@ -484,22 +471,38 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
                 any = true
             }
         }
+        val series = ArrayList<Triple<Marker, List<Lab>, Int>>()
         for (m in s.markers) {
             val all = s.labsOf(m.id, per.to).filter { !onlyPeriod || it.date >= per.from }
             if (all.isEmpty()) continue
             val list = all.takeLast(12)
-            if (list.size < 2) { singles.add(m to list[0]); continue }
+            if (list.size < 2) singles.add(m to list[0]) else series.add(Triple(m, list, all.size))
+        }
+        fun block(x: Triple<Marker, List<Lab>, Int>, w: Float): String {
+            val (m, list, all) = x
+            val norm = ReportCharts.normText(list.last(), m).let { if (it.isEmpty()) "bez zakresu odniesienia" else "norma $it" + if (ReportCharts.normChanges(list, m)) " (ostatnia)" else "" }
+            val notes = list.filter { it.note.isNotBlank() }.joinToString("; ") { "${plDate(it.date)} ${it.note}" }
+            return "<div class=\"lab\"><div class=\"lab-h\"><b>${esc(m.name)}${if (m.unit.isNotEmpty()) ", " + esc(m.unit) else ""}</b><span>${esc(norm)}${if (all > list.size) " · ostatnie ${list.size} z $all" else ""}</span></div>" +
+                ReportCharts.lab(list, m, w) + (if (notes.isNotEmpty()) "<p class=\"lab-n\">Uwagi: ${esc(notes)}</p>" else "") + "</div>"
+        }
+        if (series.isNotEmpty()) {
             head()
-            h.append("<div class=\"lab\"><div class=\"rp-lab\">${esc(m.name)}${if (m.unit.isNotEmpty()) ", " + esc(m.unit) else ""}")
-            if (rangeText(m).isNotEmpty()) h.append(" (zakres odniesienia ${esc(rangeText(m))})")
-            h.append("</div><div class=\"lab-body\">")
-            labChart(list, m)?.let { h.append("<div class=\"lab-fig\">").append(labChartSvg(it, m.name)).append("</div>") }
-            val notes = list.any { it.note.isNotBlank() }
-            val rowsHtml = list.map { l ->
-                val f = labFlag(l, m)
-                "<tr><td class=\"num\">${plDate(l.date)}</td><td class=\"num\"><b>${lnum(l.value)}</b></td><td>${if (f.isNotEmpty()) "<b>$f</b>" else "w zakresie"}</td>" + (if (notes) "<td>${esc(l.note)}</td>" else "") + "</tr>"
-            }
-            h.append("<div class=\"lab-tbl\">").append(printTable(listOf("Data", "Wynik", "Ocena") + (if (notes) listOf("Uwagi") else emptyList()), rowsHtml)).append("</div></div></div>")
+            val used = series.flatMap { (m, l, _) -> l.map { labFlag(it, m) } }.toSet()
+            h.append("<div class=\"legend\">")
+            if (series.any { (m, l, _) -> l.any { rangeText(it, m).isNotEmpty() } }) h.append("<span><i class=\"sw bandsw\"></i>norma</span>")
+            if (used.any { it.isNotEmpty() }) h.append("<span><i class=\"sw hi\"></i>poza normą</span>")
+            if ("powyżej zakresu" in used) h.append("<span>${ReportFacts.tri(true)} powyżej</span>")
+            if ("poniżej zakresu" in used) h.append("<span>${ReportFacts.tri(false)} poniżej</span>")
+            h.append("</div>")
+        }
+        // parametry z kilkoma wynikami stoją parami obok siebie: do pierwszego dołącza następny taki sam
+        val left = ArrayDeque(series)
+        while (left.isNotEmpty()) {
+            val a = left.removeFirst()
+            val b = if (a.second.size <= ReportCharts.HALF_MAX) left.firstOrNull { it.second.size <= ReportCharts.HALF_MAX } else null
+            if (b == null) { h.append(block(a, ReportCharts.W)); continue }
+            left.remove(b)
+            h.append("<div class=\"lab-2\">").append(block(a, ReportCharts.HALF)).append(block(b, ReportCharts.HALF)).append("</div>")
         }
         if (singles.isNotEmpty()) {
             head()

@@ -55,12 +55,8 @@ object WatchCauses {
     val HR_RISE = listOf("infekcja, gorączka", "stres, słaby sen", "alkohol, kofeina", "zmiana leków")
 }
 
-/** Seria dzienna do wykresu (te same wykresy co wyniki badań, z pasmem typowego zakresu, jeśli jest). */
-data class WatchSeries(val title: String, val source: String, val unit: String, val ref: WatchRef?, val points: List<Pair<LocalDate, Double>>) {
-    fun marker(): Marker = Marker("watch", title, unit, ref?.lo, ref?.hi)
-    fun labs(): List<Lab> = points.map { (d, v) -> Lab("w" + d, d, "watch", v) }
-    fun chart(): LabChartGeo? = if (points.size >= 2) labChart(labs(), marker()) else null
-}
+/** Seria dzienna do wykresu z typowym zakresem [ref], jeśli jest źródło; [short]: krótka nazwa przy wykresie w raporcie. */
+data class WatchSeries(val title: String, val short: String, val source: String, val unit: String, val ref: WatchRef?, val points: List<Pair<LocalDate, Double>>)
 
 /**
  * Opis danych z zegarka: porównanie z opublikowanymi zakresami dla dorosłych ([WatchRefs]) i z własną średnią z poprzednich 4 tygodni,
@@ -213,47 +209,43 @@ object WatchAnalysis {
         val out = ArrayList<WatchSeries>()
         s.hr.filter { ok(it.date) }.groupBy { it.source }.toSortedMap(compareBy { HeartRate.sourceLabel(it) }).forEach { (src, l) ->
             val rest = l.mapNotNull { d -> d.resting?.let { d.date to it.toDouble() } }
-            if (rest.size >= 2) out.add(WatchSeries("Tętno spoczynkowe", src, "/min", WatchRefs.RESTING_HR, rest))
-            if (l.size >= 2) out.add(WatchSeries("Średnie tętno dzienne", src, "/min", null, l.map { it.date to it.avg.toDouble() }))
+            if (rest.size >= 2) out.add(WatchSeries("Tętno spoczynkowe", "Tętno spoczynk.", src, "/min", WatchRefs.RESTING_HR, rest))
+            if (l.size >= 2) out.add(WatchSeries("Średnie tętno dzienne", "Średnie tętno", src, "/min", null, l.map { it.date to it.avg.toDouble() }))
         }
         s.vitals.filter { ok(it.date) }.groupBy { it.kind to it.source }.toSortedMap(compareBy<Pair<VitalKind, String>>({ it.first.ordinal }, { HeartRate.sourceLabel(it.second) })).forEach { (k, l) ->
             if (l.size < 2) return@forEach
             val ref = when (k.first) { VitalKind.Spo2 -> WatchRefs.SPO2; VitalKind.Resp -> WatchRefs.RESP; VitalKind.Hrv -> null }
-            out.add(WatchSeries(k.first.label, k.second, k.first.unit, ref, l.map { it.date to it.avg }))
+            out.add(WatchSeries(k.first.label, when (k.first) { VitalKind.Spo2 -> "Saturacja"; VitalKind.Hrv -> "HRV"; VitalKind.Resp -> "Oddech" }, k.second, k.first.unit, ref, l.map { it.date to it.avg }))
         }
         return out
     }
 
     const val NOTE = "Opis porównuje liczby z typowymi zakresami dla dorosłych i z własną średnią, a przy odchyleniach podaje możliwe przyczyny według źródeł medycznych. To nie jest ocena lekarska ani rozpoznanie: przyczynę ustala lekarz."
 
-    /** Część raportu dla lekarza: spostrzeżenia i wykresy z okresu raportu (puste bez danych). */
+    /** Wykresy danych z zegarka [series] pod wykresem ciśnienia, na tej samej osi czasu; każdy zegarek osobno (puste bez danych). */
+    fun chartsHtml(series: List<WatchSeries>, per: Period): String {
+        if (series.isEmpty()) return ""
+        val h = StringBuilder()
+        series.groupBy { it.source }.forEach { (src, l) ->
+            h.append("<div class=\"fig\"><div class=\"rp-lab\">Z zegarka: ").append(esc(HeartRate.sourceLabel(src))).append("</div>").append(ReportCharts.watch(l, per)).append("</div>")
+        }
+        val refs = series.mapNotNull { it.ref?.source }.distinct()
+        h.append("<p class=\"muted\" style=\"margin:4px 0 0\">Dane z zegarka są orientacyjne.")
+        if (refs.isNotEmpty()) h.append(" Pas między liniami to typowy zakres dorosłych (").append(esc(refs.joinToString("; "))).append(").")
+        return h.append("</p>").toString()
+    }
+
+    /** Część raportu dla lekarza: spostrzeżenia z ostatnich dni okresu (puste bez danych); wykresy są w [chartsHtml]. */
     fun reportHtml(s: AppState, per: Period): String {
-        val series = series(s, per.from, per.to)
         val found = findings(s, per.to)
-        if (series.isEmpty() && found.isEmpty()) return ""
-        val h = StringBuilder("<h4>Dane z zegarka: porównanie z zakresami i wykresy</h4>")
-        if (found.isNotEmpty()) {
-            h.append("<ul style=\"margin:4px 0 8px;padding-left:18px\">")
-            found.forEach { f ->
-                h.append("<li class=\"li\">").append(if (f.note) "<b>" else "").append(esc(f.title)).append(if (f.note) "</b>" else "").append(": ").append(esc(f.text))
-                if (f.causes.isNotEmpty()) h.append(" <i>Możliwe przyczyny (do omówienia z lekarzem; ").append(esc(f.causesSource)).append("):</i> ").append(esc(f.causes.joinToString("; "))).append(".")
-                h.append("</li>")
-            }
-            h.append("</ul>")
+        if (found.isEmpty()) return ""
+        val h = StringBuilder("<h4>Dane z zegarka: porównanie z zakresami</h4><ul style=\"margin:4px 0 8px;padding-left:18px\">")
+        found.forEach { f ->
+            h.append("<li class=\"li\">").append(if (f.note) "<b>" else "").append(esc(f.title)).append(if (f.note) "</b>" else "").append(": ").append(esc(f.text))
+            if (f.causes.isNotEmpty()) h.append(" <i>Możliwe przyczyny (do omówienia z lekarzem; ").append(esc(f.causesSource)).append("):</i> ").append(esc(f.causes.joinToString("; "))).append(".")
+            h.append("</li>")
         }
-        if (series.isNotEmpty()) {
-            h.append("<div class=\"imgs\" style=\"gap:10px\">")
-            series.forEach { sr ->
-                sr.chart()?.let { g ->
-                    h.append("<figure style=\"width:86mm\"><div class=\"rp-lab\" style=\"margin:4px 0 2px\">").append(esc(sr.title)).append(" · ").append(esc(HeartRate.sourceLabel(sr.source)))
-                        .append(" (").append(esc(if (sr.unit == "/min") "na minutę" else sr.unit)).append(")</div>").append(labChartSvg(g, sr.title)).append("</figure>")
-                }
-            }
-            h.append("</div>")
-            h.append("<p class=\"muted\" style=\"margin:4px 0 0\">Zielone pasmo: typowy zakres dla dorosłych (źródła w opisie). Punkty poza pasmem są wyróżnione.</p>")
-        }
-        h.append("<p class=\"muted\" style=\"margin:4px 0 0\">").append(esc(NOTE)).append("</p>")
-        return h.toString()
+        return h.append("</ul><p class=\"muted\" style=\"margin:4px 0 0\">").append(esc(NOTE)).append("</p>").toString()
     }
 
     /** Część tekstu dla AI: spostrzeżenia z ostatnich dni okresu; null bez danych. */

@@ -92,16 +92,16 @@ object Trend {
         else -> 4.5f
     }
 
-    /** [aggregate]: zawsze średnie dzienne z zakresem (także w krótkim fragmencie długiego okresu), żeby wykresy w raporcie wyglądały tak samo. [fit]: dzień ma taką szerokość, żeby okres zajął całą [minWidth] (raport do wydruku: wykres nie jest zmniejszany, więc podpisy zostają czytelne). [dayWidthOverride]: stała skala dla segmentów raportu. */
+    /** [aggregate]: zawsze średnie dzienne z zakresem (także w krótkim fragmencie długiego okresu), żeby wykresy w raporcie wyglądały tak samo. [fit]: dzień ma taką szerokość, żeby okres zajął całą [minWidth] (raport do wydruku: wykres nie jest zmniejszany, więc podpisy zostają czytelne). */
     fun build(
         list: List<Bp>, from: LocalDate, to: LocalDate, minWidth: Float, hiSys: Int, hiDia: Int,
-        height: Float = 200f, fit: Boolean = false, aggregate: Boolean = false, dayWidthOverride: Float? = null,
+        height: Float = 200f, fit: Boolean = false, aggregate: Boolean = false,
     ): TrendGeo? {
         val inRange = list.filter { it.date >= from && it.date <= to }.sortedWith(bpOrder)
         if (inRange.isEmpty()) return null
         val nDays = daysBetween(from, to) + 1
         val detailed = !aggregate && nDays <= DETAIL_MAX_DAYS
-        var dw = dayWidthOverride ?: dayWidthFor(if (aggregate) max(nDays, DETAIL_MAX_DAYS + 1) else nDays)
+        var dw = dayWidthFor(if (aggregate) max(nDays, DETAIL_MAX_DAYS + 1) else nDays)
         val fitW = (minWidth - PAD_L - PAD_R) / nDays
         if (fit || dw == 0f || dw * nDays < minWidth - PAD_L - PAD_R) dw = fitW
         val width = max(minWidth, nDays * dw + PAD_L + PAD_R)
