@@ -35,10 +35,9 @@ import pl.asystent.leki.core.EcgAnalysis
 import pl.asystent.leki.core.Backup
 import pl.asystent.leki.core.LabScan
 import pl.asystent.leki.core.ThemeMode
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import pl.asystent.leki.ui.BpScreen
-import pl.asystent.leki.ui.CtlShape
+import pl.asystent.leki.ui.TimePick
 import pl.asystent.leki.ui.EcgEditor
 import pl.asystent.leki.ui.EcgFindings
 import pl.asystent.leki.ui.EcgZoomView
@@ -64,6 +63,10 @@ import pl.asystent.leki.core.markSlot
 import pl.asystent.leki.core.openDoses
 import pl.asystent.leki.core.scheduleFor
 import dev.chrisbanes.haze.hazeSource
+import pl.asystent.leki.ui.NoticeData
+import pl.asystent.leki.ui.NoticePill
+import pl.asystent.leki.ui.DialogButton
+import pl.asystent.leki.core.todoItems
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -71,6 +74,7 @@ import java.time.LocalTime
  * Zrzuty ekranów widoków na danych wzorcowych (render na JVM, bez telefonu): szerokość telefonu (393 dp), przewijane ekrany
  * w kilku "plasterkach" po ok. 667 dp. Pliki PNG trafiają do wydania "zrzuty-ekranow" w GitHubie.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 class ScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(
@@ -272,6 +276,8 @@ class ScreenshotTest {
     @Test fun edytorLeku() = layer("edytor-leku") { editor() }
     @Test fun edytorLekuCiemny() = layer("edytor-leku-ciemny", ThemeMode.Dark) { editor() }
     @Test fun edytorLekuWaski() = layer("edytor-leku-waski", wDp = 320, hDp = 640, fontScale = 1.3f) { editor() }
+    /** Cały edytor na wysokim ekranie: część „Zapas i terminy” z wyborem, co zrobić, gdy zapas się skończy. */
+    @Test fun edytorZapas() = layer("edytor-zapas", hDp = 1500) { editor() }
     @Test fun edytorNowegoLeku() = layer("edytor-nowego-leku") { editor(id = null) }
     @Test fun edytorPrzejscie() = layer("edytor-przejscie", open = 0.45f) { editor(androidx.compose.ui.geometry.Rect(24f, 500f, 565f, 640f)) }
     @Test fun szkieletPionowo() = shell("szkielet-pionowo", 393, 760)
@@ -282,16 +288,45 @@ class ScreenshotTest {
     @Test fun szkieletPoziomo() = shell("szkielet-poziomo", 915, 412)
     @Test fun szkieletPoziomoDuzaCzcionka() = shell("szkielet-poziomo-duza-czcionka", 915, 412, 1.3f)
 
-    /** Komunikat (snackbar) na jasnym pasku w ciemnym motywie: tekst ma być ciemny i czytelny (regresja: biała belka bez tekstu). */
-    @Test fun komunikatCiemny() = shot("komunikat-ciemny", ThemeMode.Dark) {
-        Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-            Snackbar(containerColor = pal.ink, contentColor = pal.bg, shape = CtlShape) { Text("Wczytano kopię zapasową") }
-            Text("Tekst na tle ekranu", color = pal.ink)
+    /** Komunikaty nad treścią ekranu: z samym „Cofnij”, z dwiema czynnościami, długi, ostrzeżenie i bez przycisku. */
+    @Composable private fun Notices() = Box {
+        MedsScreen(dayState, store, nav, onGoData = {}, listState = LazyListState(1, 0))
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            listOf(
+                NoticeData("Odhaczono: Kolacja", "Cofnij") to 0.7f,
+                NoticeData("Wzięte 20:35", "Cofnij", alt = "O czasie, 08:00" to {}) to 0.95f,
+                NoticeData("Zapas się skończył: Lek A", "Cofnij", alt = "Zakończ lek" to {}) to 0.4f,
+                NoticeData("Wczytano kopię. Poprzednie dane można jeszcze przywrócić.", "Cofnij") to 0.2f,
+                NoticeData("Nie udało się zapisać danych. Sprawdź wolne miejsce w telefonie i zrób kopię w Ustawieniach.", "Zamknij", warn = true) to 1f,
+                NoticeData("Wczytano kopię zapasową") to 1f,
+            ).forEach { (n, left) -> NoticePill(n, { left }, null, {}, {}) }
         }
     }
-    @Test fun komunikatJasny() = shot("komunikat-jasny", ThemeMode.Light) {
-        Column(Modifier.padding(16.dp)) { Snackbar(containerColor = pal.ink, contentColor = pal.bg, shape = CtlShape) { Text("Wczytano kopię zapasową") } }
+    @Test fun komunikatCiemny() = shot("komunikat-ciemny", ThemeMode.Dark) { Notices() }
+    @Test fun komunikatJasny() = shot("komunikat-jasny") { Notices() }
+    @Test fun waskiKomunikat() = narrow("waski-komunikat") { Notices() }
+
+    /** Pora sprzed kilku godzin bez odhaczenia; jeden lek ma pusty zapas, drugi jest „do wyczerpania”. Dane zmyślone. */
+    private val lateState: AppState = LocalDate.now().let { d ->
+        val first = LocalTime.of((LocalTime.now().hour - 4).coerceAtLeast(0), 0); val last = LocalTime.of(23, 45)
+        fun med(id: String, name: String, unit: String, left: Double?, stop: Boolean = false) = pl.asystent.leki.core.Med(id, name, unit = unit, stopEmpty = stop, stock = left, stockDate = left?.let { d },
+            phases = listOf(pl.asystent.leki.core.Phase(d.minusDays(30), mapOf("a" to 1.0, "b" to 1.0), pl.asystent.leki.core.Defaults.allDow)))
+        AppState(created = d.minusDays(30), lastBackup = d, slots = listOf(pl.asystent.leki.core.Slot("a", "Śniadanie", first), pl.asystent.leki.core.Slot("b", "Kolacja", last)),
+            meds = listOf(med("a", "Lek A", "kaps.", 0.0), med("b", "Lek B", "tabl.", 6.0, stop = true), med("c", "Lek C", "tabl.", null)))
     }
+    @Test fun lekiSpoznione() = shot("leki-spoznione") { MedsScreen(lateState, store, nav, onGoData = {}, listState = LazyListState(1, 0)) }
+    @Test fun lekiSpoznioneCiemny() = shot("leki-spoznione-ciemny", ThemeMode.Dark) { MedsScreen(lateState, store, nav, onGoData = {}, listState = LazyListState(1, 0)) }
+    @Test fun waskiLekiSpoznione() = narrow("waski-leki-spoznione") { MedsScreen(lateState, store, nav, onGoData = {}, listState = LazyListState(1, 0)) }
+    @Test fun lekiDoZalatwienia() = shot("leki-do-zalatwienia") { Column(Modifier.padding(16.dp)) { pl.asystent.leki.ui.TodoCard(lateState.todoItems(LocalDate.now(), LocalTime.now().hour * 60 + 59)) { _, _ -> } } }
+
+    /** Okna w stylu aplikacji (sama treść: podgląd nie rysuje osobnych okien). */
+    @Composable private fun Dialogs() = Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+        pl.asystent.leki.ui.DialogBody("Usunąć lek?", { DialogButton("Anuluj", {}); DialogButton("Usuń", {}, primary = true, danger = true) }) { pl.asystent.leki.ui.BodyText("Lek A zniknie razem z historią odhaczeń.") }
+        pl.asystent.leki.ui.DialogBody("Lek A", { DialogButton("Anuluj", {}); DialogButton("Zapisz", {}, primary = true) }) { TimePick(androidx.compose.material3.rememberTimePickerState(8, 0, true), listOf("O czasie" to LocalTime.of(8, 0), "Teraz" to LocalTime.of(20, 35))) {} }
+    }
+    @Test fun okna() = shot("okna") { Dialogs() }
+    @Test fun oknaCiemny() = shot("okna-ciemny", ThemeMode.Dark) { Dialogs() }
+    @Test fun waskiOkna() = narrow("waski-okna") { Dialogs() }
 
     /** Zmyślony zapis EKG (syntetyczny, ok. 72/min, jedno przedwczesne uderzenie i krótki artefakt) do sprawdzenia widoku. */
     private val ecgState: AppState = run {

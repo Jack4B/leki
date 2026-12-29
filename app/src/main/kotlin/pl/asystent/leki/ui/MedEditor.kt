@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +53,6 @@ import pl.asystent.leki.core.MedSave
 import pl.asystent.leki.core.Pl
 import pl.asystent.leki.core.deleteMed
 import pl.asystent.leki.core.deletePhase
-import pl.asystent.leki.core.fmtNum
 import pl.asystent.leki.core.hhmm
 import pl.asystent.leki.core.num
 import pl.asystent.leki.core.parseNum
@@ -103,6 +101,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
     var target by remember { mutableStateOf(0) }
     var pickPhoto by remember { mutableStateOf(false) }
     var end by remember(medId, replaces) { mutableStateOf(m?.end) }
+    var stopEmpty by remember(medId, replaces) { mutableStateOf(m?.stopEmpty ?: false) }
     // nowe opakowanie w miejsce starego leku: recepta zwykle ta sama, termin ważności już nie
     var expires by remember(medId, replaces) { mutableStateOf(m?.expires) }
     var rxUntil by remember(medId, replaces) { mutableStateOf(m?.rxUntil ?: oldMed?.rxUntil) }
@@ -129,7 +128,7 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
         id = medId, name = name, substance = substance, note = note, unit = unit, timerMin = timer.toIntOrNull() ?: 0, mmol = parseNum(mmol) ?: 0.0,
         end = if (useEnd) endOverride else end, from = from, doses = doses.toMap(), dow = dow.toList(), replaces = replaces,
         stockLeft = parseNum(stock)?.takeIf { it >= 0 }, stockEdited = stock.trim() != stockInit, today = today, bpRelated = bpRelated,
-        prn = prn, prnDose = prnDose, expires = expires, rxUntil = rxUntil,
+        prn = prn, prnDose = prnDose, expires = expires, rxUntil = rxUntil, stopEmpty = stopEmpty,
     )
 
     fun save(endOverride: LocalDate? = null, useEnd: Boolean = false, message: String? = null) {
@@ -259,8 +258,8 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Zapas i terminy", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink))
                 // zapisany stan z prognozą; pole poniżej go poprawia
-                m?.takeIf { it.end?.let { e -> e < today } != true }?.let { s.stockForecast(it, today) }?.let { f ->
-                    val low = stockLevel(f, s.settings.stockWarnDays) != StockLevel.Ok
+                m?.takeIf { it.lastDay?.let { e -> e < today } != true }?.let { s.stockForecast(it, today) }?.let { f ->
+                    val low = !stopEmpty && stockLevel(f, s.settings.stockWarnDays) != StockLevel.Ok
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                         Text(buildAnnotatedString {
                             withStyle(SpanStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM)) { append(num(f.left)) }
@@ -274,6 +273,13 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                     LekiField("Ile zostało w opakowaniu, ${unit.ifEmpty { "tabl." }} (opcjonalnie)", stock, { stock = it }, keyboard = KeyboardType.Decimal, mono = true, placeholder = "np. 28")
                     Hint(if (prn) "Aplikacja odlicza zapisane przyjęcia i z przeciętnego zużycia z ostatnich tygodni szacuje, na ile dni starczy. Puste pole wyłącza śledzenie."
                         else "Aplikacja odlicza odhaczone dawki i ostrzega, gdy zapasu zostanie na kilka dni. Puste pole wyłącza śledzenie.", Modifier.padding(top = 6.dp))
+                }
+                // zapas śledzony: co ma się stać, gdy dojdzie do zera
+                if ((parseNum(stock) ?: -1.0) >= 0) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Gdy zapas się skończy", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2))
+                    ChoiceRow(listOf("Przypomnij o zakupie", "Zakończ lek"), if (stopEmpty) 1 else 0) { stopEmpty = it == 1; err = "" }
+                    Hint(if (stopEmpty) "Po ostatniej dawce lek sam zniknie z planu. Dobre dla witamin i kuracji. Wróci, gdy wpiszesz nowe opakowanie."
+                        else "Lek zostaje w planie, a aplikacja przypomina o zakupie. Tak ustaw leki brane na stałe.")
                 }
                 Column {
                     DateField("Termin ważności opakowania (opcjonalnie)", expires, { expires = it; err = "" }, placeholder = "nie podano")
@@ -325,19 +331,21 @@ fun MedEditor(s: AppState, store: Store, medId: String?, replaces: String?, onCl
                             Text("od ${plDate(p.from)}" + if (p == cur) " (obecne)" else "", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink))
                             Text(s.phaseText(m, p), style = TextStyle(fontSize = 12.5.sp, color = pal.ink2))
                         }
-                        if (m.phases.size > 1) LekiButton("Usuń", { store.update { it.deletePhase(m.id, p.from) }; toast("Usunięto zmianę dawkowania") }, danger = true, small = true)
+                        if (m.phases.size > 1) DeleteIcon("Usuń dawkowanie od ${plDate(p.from)}") { store.update { it.deletePhase(m.id, p.from) }; toast("Usunięto zmianę dawkowania") }
                     }
                 }
             }
 
             // Cykl życia leku na dole ekranu (nie przed nazwą leku)
-            val mEnd = m.end
+            val mEnd = m.lastDay
             LekiCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (mEnd != null) {
-                        Text("Lek zakończony", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
-                        BodyText("Ostatni dzień przyjmowania: ${plDate(mEnd)}. Od następnego dnia lek nie pojawia się w planie, a historia zostaje.")
-                        LekiButton("Wznów lek", { save(null, true, "Wznowiono lek ${name.trim()}.") }, Modifier.fillMaxWidth(), tonal = true)
+                        val emptied = m.emptyOn != null
+                        Text(if (emptied) "Lek zakończony, zapas się skończył" else "Lek zakończony", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
+                        BodyText("Ostatni dzień przyjmowania: ${plDate(mEnd)}. Od następnego dnia lek nie pojawia się w planie, a historia zostaje." + if (emptied) " Żeby do niego wrócić, wpisz wyżej, ile jest w nowym opakowaniu, i zapisz." else "")
+                        if (emptied) LekiButton("Wznów bez liczenia zapasu", { stock = ""; stopEmpty = false; save(null, true, "Wznowiono lek ${name.trim()}.") }, Modifier.fillMaxWidth(), tonal = true)
+                        else LekiButton("Wznów lek", { save(null, true, "Wznowiono lek ${name.trim()}.") }, Modifier.fillMaxWidth(), tonal = true)
                     } else {
                         Text("Zakończenie lub zamiana leku", style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                         BodyText("Zakończenie nie usuwa historii dawkowania ani wcześniejszych raportów.")

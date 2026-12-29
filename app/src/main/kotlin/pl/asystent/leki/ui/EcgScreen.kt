@@ -1,5 +1,6 @@
 package pl.asystent.leki.ui
 
+import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,7 +88,6 @@ import pl.asystent.leki.core.saveEcg
 import pl.asystent.leki.ocr.OcrEngine
 import pl.asystent.leki.ocr.ScanImages
 import java.time.LocalDate
-import java.time.LocalTime
 
 /** Rozdzielczość renderowania strony PDF: 300 dpi daje ponad dwa razy mniejszy błąd odtworzenia niż 200 (patrz README); przy braku pamięci aplikacja wraca do 200. */
 private const val DPI = 300
@@ -132,14 +131,14 @@ private fun EcgRows(rows: List<Ecg>, onOpen: (String) -> Unit, onDelete: (String
         if (i > 0) Divider()
         val r = remember(e) { EcgAnalysis.analyze(e) }
         val attention = r.flags.count { it.severity == EcgSeverity.Attention }
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e.id) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e.id) }.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(plDate(e.date) + ", " + e.time.hhmm(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
                 val hr = r.hrMedian?.let { "tętno ${Math.round(it)}/min" } ?: (if (e.watchHr > 0) "tętno ${e.watchHr}/min" else "")
                 Text(listOf(hr, e.watchNote).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "zapis EKG" }, style = TextStyle(fontSize = 13.sp, color = pal.ink3))
                 if (attention > 0) Text("Do omówienia z lekarzem: $attention", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
             }
-            LekiButton("Usuń", { onDelete(e.id) }, danger = true, small = true)
+            DeleteIcon("Usuń zapis EKG z ${e.time.hhmm()}") { onDelete(e.id) }
         }
     }
 }
@@ -219,12 +218,9 @@ fun rememberEcgImporter(onDraft: (Ecg) -> Unit): () -> Unit {
             }
         }
     }
-    if (busy) AlertDialog(
-        onDismissRequest = {}, containerColor = pal.surface,
-        title = { Text("Odczytuję EKG…", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { CircularProgressIndicator(color = pal.accent); BodyText("Plik jest przetwarzany na telefonie.") } },
-        confirmButton = {},
-    )
+    if (busy) LekiDialog("Odczytuję EKG…", {}, buttons = null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { CircularProgressIndicator(color = pal.accent); BodyText("Plik jest przetwarzany na telefonie.") }
+    }
     return { launcher.launch(arrayOf("application/pdf")) }
 }
 
@@ -234,12 +230,14 @@ fun EcgWaveView(e: Ecg, r: EcgResult, modifier: Modifier = Modifier) {
     val sig = remember(e) { e.signalMv() }
     val grid = pal.line; val ink = pal.ink; val accent = pal.accent; val warn = pal.warn
     val rows = ((e.cmv.size + e.fs * 10 - 1) / (e.fs * 10)).coerceIn(1, 3)
-    Canvas(modifier.fillMaxWidth().height((rows * 104).dp).semantics { contentDescription = "Przebieg EKG w ${rows} pasach po 10 sekund" }) {
+    Canvas(modifier.fillMaxWidth().height((rows * 104).dp).clipToBounds().semantics { contentDescription = "Przebieg EKG w ${rows} pasach po 10 sekund" }) {
         val rowH = size.height / rows
         val perRow = e.fs * 10
-        val mvPx = rowH / 3.6f
+        // skala dopasowana do zapisu: najwyższe i najniższe wychylenie mieści się w swoim pasie i nie wchodzi na sąsiedni ani na liczby pod spodem
+        val hi = maxOf(2.0, sig.maxOrNull() ?: 0.0).coerceAtMost(2.4).toFloat(); val lo = minOf(-1.2, sig.minOrNull() ?: 0.0).coerceAtLeast(-1.9).toFloat()
+        val mvPx = rowH * 0.94f / (hi - lo)
         for (k in 0 until rows) {
-            val top = k * rowH; val base = top + rowH * 0.62f
+            val top = k * rowH; val base = top + rowH * 0.03f + hi * mvPx
             var t = 0.0
             while (t <= 10.0) { val x = (t / 10.0 * size.width).toFloat(); drawLine(grid.copy(alpha = if ((t * 5).toInt() % 5 == 0) .9f else .45f), Offset(x, top), Offset(x, top + rowH - 2f), strokeWidth = 1f); t += 0.2 }
             var mv = -1.5f

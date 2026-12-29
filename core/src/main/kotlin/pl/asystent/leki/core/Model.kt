@@ -32,7 +32,14 @@ data class Med(
     val expires: LocalDate? = null,
     /** Do kiedy można zrealizować receptę na ten lek; null = nie podano. */
     val rxUntil: LocalDate? = null,
-)
+    /** Zapas liczony do zera kończy lek (np. kuracja albo witamina „do wyczerpania”). Domyślnie wyłączone: pomyłka w zapasie nie może po cichu ukryć leku. */
+    val stopEmpty: Boolean = false,
+    /** Dzień ostatniej dawki leku z [stopEmpty], którego zapas się skończył. Ustawia go i czyści wyłącznie [syncEmptied]; osobno od [end], żeby nie zgubić daty z planu. */
+    val emptyOn: LocalDate? = null,
+) {
+    /** Ostatni dzień przyjmowania: data zakończenia albo dzień, w którym skończył się zapas (co wcześniejsze); null = bez końca. */
+    val lastDay: LocalDate? get() = if (end != null && emptyOn != null) minOf(end, emptyOn) else end ?: emptyOn
+}
 
 data class Event(
     val id: String,
@@ -261,7 +268,7 @@ data class AppState(
 
     inline fun updateDay(d: LocalDate, f: (DayRec) -> DayRec): AppState {
         val n = f(day(d))
-        return copy(days = if (n.isBlank) days - d else days + (d to n))
+        return copy(days = if (n.isBlank) days - d else days + (d to n)).syncEmptied()
     }
 }
 

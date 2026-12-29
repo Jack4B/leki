@@ -19,7 +19,7 @@ const val RX_GRACE_DAYS = 7
 private fun Med.expiryDates(): List<Pair<ExpiryKind, LocalDate>> =
     listOfNotNull(expires?.let { ExpiryKind.Package to it }, rxUntil?.let { ExpiryKind.Prescription to it })
 
-private fun Med.watchedOn(d: LocalDate) = end == null || end >= d
+private fun Med.watchedOn(d: LocalDate) = lastDay.let { it == null || it >= d }
 
 /** Terminy, o których trzeba przypomnieć na dzień [today]: najpierw najpilniejsze. */
 fun AppState.expiryAlerts(today: LocalDate, warnDays: Int = settings.expiryWarnDays): List<ExpiryAlert> {

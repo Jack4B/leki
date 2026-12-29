@@ -15,7 +15,7 @@ data class Item(val med: Med, val slot: Slot, val dose: Double) {
 fun daysBetween(a: LocalDate, b: LocalDate): Int = ChronoUnit.DAYS.between(a, b).toInt()
 
 fun Med.phaseAt(d: LocalDate): Phase? = phases.lastOrNull { it.from <= d }
-fun Med.isActive(d: LocalDate): Boolean = phases.isNotEmpty() && d >= phases.first().from && (end == null || d <= end)
+fun Med.isActive(d: LocalDate): Boolean = phases.isNotEmpty() && d >= phases.first().from && lastDay.let { it == null || d <= it }
 
 /** Dawki zaplanowane na dzień, pora po porze, w kolejności pór. */
 fun AppState.scheduleFor(d: LocalDate): List<Item> {
@@ -27,7 +27,11 @@ fun AppState.scheduleFor(d: LocalDate): List<Item> {
             val p = m.phaseAt(d) ?: continue
             if (wd !in p.dow) continue
             val dose = p.doses[slot.id] ?: continue
-            if (dose > 0) out.add(Item(m, slot, dose))
+            if (dose <= 0) continue
+            val x = Item(m, slot, dose)
+            // w dniu, w którym skończył się zapas, zostają tylko dawki już rozliczone: na kolejne nie ma z czego wziąć
+            if (m.emptyOn == d) { val r = day(d); if (x.key !in r.taken && x.key !in r.skipped) continue }
+            out.add(x)
         }
     }
     return out

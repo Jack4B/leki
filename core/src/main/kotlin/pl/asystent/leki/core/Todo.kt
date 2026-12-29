@@ -18,6 +18,8 @@ data class TodoItem(
     val slotId: String? = null,
     /** Liczba spóźnionych dawek w porze ([TodoKind.LateDoses]). */
     val count: Int = 0,
+    /** Zapas policzony do zera ([TodoKind.Stock]): obok uzupełnienia można od razu zakończyć lek. */
+    val empty: Boolean = false,
 )
 
 /** Sprawy do załatwienia na dzień [today] o minucie doby [nowMinutes]. Pora jest spóźniona, gdy minęło więcej niż [Settings.lateMin] minut. */
@@ -38,6 +40,10 @@ fun AppState.todoItems(today: LocalDate, nowMinutes: Int): List<TodoItem> {
         }
     }
     for ((m, f) in lowStock(today)) {
+        if (f.left <= 1e-9) {
+            out.add(TodoItem(TodoKind.Stock, "Skończył się: ${m.name}", "W zapisie jest 0 ${m.unit}, wpisz nowe opakowanie albo zakończ lek.", urgent = true, medId = m.id, empty = true))
+            continue
+        }
         out.add(TodoItem(TodoKind.Stock, "Kończy się: ${m.name}", stockText(f, m.unit).replaceFirstChar { it.uppercase() }, urgent = stockLevel(f, settings.stockWarnDays) == StockLevel.Critical, medId = m.id))
     }
     for (a in expiryAlerts(today)) {

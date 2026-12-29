@@ -18,7 +18,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,9 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import pl.asystent.leki.BuildConfig
 import pl.asystent.leki.Platform
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
 import pl.asystent.leki.LocalLock
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppLock
@@ -64,9 +61,7 @@ import pl.asystent.leki.core.expiryAlerts
 import pl.asystent.leki.core.expiryText
 import pl.asystent.leki.core.Licenses
 import pl.asystent.leki.core.AppState
-import pl.asystent.leki.core.Backup
 import pl.asystent.leki.core.Event
-import pl.asystent.leki.core.Marker
 import pl.asystent.leki.core.Med
 import pl.asystent.leki.core.MedDraft
 import pl.asystent.leki.core.BodyInfo
@@ -84,16 +79,13 @@ import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.phaseAt
 import pl.asystent.leki.core.phaseText
 import pl.asystent.leki.core.plDate
-import pl.asystent.leki.core.rangeText
 import pl.asystent.leki.core.stockForecast
 import pl.asystent.leki.core.StockLevel
 import pl.asystent.leki.core.stockLevel
 import pl.asystent.leki.core.reminders
 import pl.asystent.leki.core.saveEvent
-import pl.asystent.leki.core.saveMarker
 import pl.asystent.leki.core.saveSlot
 import pl.asystent.leki.core.setEventResult
-import pl.asystent.leki.core.deleteMarker
 import pl.asystent.leki.core.slotUsage
 import pl.asystent.leki.reminders.Reminders
 import java.time.LocalDate
@@ -149,8 +141,8 @@ fun SettingsScreen(
     LaunchedEffect(newMedRequest) { if (newMedRequest) { pageName = Page.Meds.name; medEdit = null to null; onNewMedHandled() } }
     LaunchedEffect(editMedRequest) { if (!editMedRequest.isNullOrEmpty()) { pageName = Page.Meds.name; medEdit = editMedRequest to null; onEditMedHandled() } }
 
-    val active = s.meds.filter { m -> m.end.let { e -> e == null || e >= today } }
-    val ended = s.meds.filter { m -> m.end.let { e -> e != null && e < today } }
+    val active = s.meds.filter { m -> m.lastDay.let { e -> e == null || e >= today } }
+    val ended = s.meds.filter { m -> m.lastDay.let { e -> e != null && e < today } }
     val upcomingEvents = s.events.count { it.date >= today }
     val evs = s.events.sortedWith { a, b ->
         val fa = a.date >= today; val fb = b.date >= today
@@ -396,9 +388,10 @@ private fun MedCard(s: AppState, m: Med, today: LocalDate, onClick: (Rect?) -> U
     var sub = ""
     if (m.phases.first().from > today) sub = "od ${plDate(m.phases.first().from)}: "
     sub += s.phaseText(m, p)
-    m.end?.let { sub += ". " + (if (it < today) "Zakończony " else "Do ") + plDate(it) }
+    m.lastDay?.let { sub += ". " + (if (m.emptyOn == it) "Zapas się skończył " else if (it < today) "Zakończony " else "Do ") + plDate(it) }
+    if (m.stopEmpty && m.emptyOn == null) sub += ". Do wyczerpania zapasu"
     // jedna lista: nazwa, dawkowanie, a gdy zapas jest śledzony, jego stan z paskiem; dotknięcie otwiera edycję (tam uzupełnisz zapas)
-    val finished = m.end?.let { it < today } == true
+    val finished = m.lastDay?.let { it < today } == true
     val f = if (!finished) s.stockForecast(m, today) else null
     val shape = RoundedCornerShape(24.dp)
     Row(Modifier.fillMaxWidth().onGloballyPositioned { place = it }.clip(shape).background(pal.surface).border(1.dp, pal.line, shape).clickable(role = Role.Button) { onClick(place?.takeIf { it.isAttached }?.boundsInRoot()) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -406,9 +399,11 @@ private fun MedCard(s: AppState, m: Med, today: LocalDate, onClick: (Rect?) -> U
             Text(m.name, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = pal.ink))
             Text(sub, style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp))
             if (f != null) {
-                val level = stockLevel(f, s.settings.stockWarnDays)
+                // lek „do wyczerpania zapasu” nie ma czego uzupełniać: bez kolorów ostrzeżenia
+                val warnDays = if (m.stopEmpty) 0 else s.settings.stockWarnDays
+                val level = stockLevel(f, warnDays)
                 Text("Zapas: " + stockLine(f, m.unit), style = TextStyle(fontSize = 12.5.sp, fontWeight = if (level == StockLevel.Ok) FontWeight.Normal else FontWeight.SemiBold, color = if (level == StockLevel.Ok) pal.ink2 else stockColor(level)), modifier = Modifier.padding(top = 4.dp))
-                StockBar(f, s.settings.stockWarnDays, Modifier.padding(top = 6.dp))
+                StockBar(f, warnDays, Modifier.padding(top = 6.dp))
             }
             if (!finished) {
                 // terminy w ostrzeżeniu wyróżnione, pozostałe podane zwykłym tekstem (żeby było widać, że są wpisane)

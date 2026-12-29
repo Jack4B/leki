@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,12 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -36,9 +33,7 @@ import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +52,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
@@ -76,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Item
-import pl.asystent.leki.core.Pl
 import pl.asystent.leki.core.Skipped
 import pl.asystent.leki.core.clearSkip
 import pl.asystent.leki.core.clearTimer
@@ -86,14 +79,17 @@ import pl.asystent.leki.core.eventResult
 import pl.asystent.leki.core.daysBetween
 import pl.asystent.leki.core.Med
 import pl.asystent.leki.core.deletePrnDose
-import pl.asystent.leki.core.firstDate
 import pl.asystent.leki.core.hhmm
 import pl.asystent.leki.core.isActive
-import pl.asystent.leki.core.jsDow
 import pl.asystent.leki.core.logPrnDose
 import pl.asystent.leki.core.longDay
+import pl.asystent.leki.core.endWhenEmpty
+import pl.asystent.leki.core.keepWhenEmpty
+import pl.asystent.leki.core.isOutOfStock
+import pl.asystent.leki.core.offerOnTime
+import pl.asystent.leki.core.stockLeft
 import pl.asystent.leki.core.markAll
-import pl.asystent.leki.core.markSlot
+import pl.asystent.leki.core.scheduleFor
 import pl.asystent.leki.core.minutes
 import pl.asystent.leki.core.num
 import pl.asystent.leki.core.plDate
@@ -104,7 +100,6 @@ import pl.asystent.leki.core.setEventResult
 import pl.asystent.leki.core.setWater
 import pl.asystent.leki.core.stepWater
 import pl.asystent.leki.core.plN
-import pl.asystent.leki.core.shortDate
 import pl.asystent.leki.core.skipDose
 import pl.asystent.leki.core.stockForecast
 import pl.asystent.leki.core.stockOverview
@@ -133,6 +128,7 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
     val today = now.toLocalDate()
     val toast = LocalToast.current
     val undo = LocalUndo.current
+    val notice = LocalNotice.current
     val haptic = LocalHapticFeedback.current
     var selStr by rememberSaveable { mutableStateOf(today.toString()) }
     val sel = LocalDate.parse(selStr)
@@ -155,6 +151,38 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
         sel != today -> HeroPill("Przeglądasz inny dzień", "Dziś jest ${longDay(today).replaceFirstChar { it.lowercase() }}", "Dziś", false) { select(today) }
         todo.isNotEmpty() -> HeroPill("Do załatwienia: ${todo.size}", todo.joinToString(", ") { if (it.kind == TodoKind.Expiry) "Termin: ${it.title}" else it.title }, if (todoOpen) "Ukryj" else "Pokaż", todo.any { it.urgent }) { todoOpen = !todoOpen }
         else -> null
+    }
+    /** „Zakończ lek” przy zerowym zapasie: lek schodzi z planu od dnia po ostatniej wziętej dawce. */
+    fun endEmptied(id: String) {
+        val m = s.med(id) ?: return
+        store.update { it.endWhenEmpty(id) }
+        undo("Zakończono: ${m.name}") { store.update { it.keepWhenEmpty(id) } }
+    }
+
+    /**
+     * Odhaczenie dawek [keys] i komunikat z „Cofnij”. [onTime]: wzięte o porze z planu. Gdy właśnie poszła ostatnia sztuka, komunikat od razu proponuje
+     * zakończenie leku, a po spóźnionym odhaczeniu jednej dawki zamianę godziny na tę z planu. [quiet]: bez komunikatu, gdy nie ma nic takiego do powiedzenia.
+     */
+    fun takeDoses(name: String, keys: List<String>, onTime: Boolean, quiet: Boolean = false, day: LocalDate = sel) {
+        val items = s.scheduleFor(day).filter { it.key in keys }
+        if (items.isEmpty()) return
+        fun mark(a: AppState, asPlanned: Boolean) = keys.fold(a) { x, k -> if (k in x.day(day).taken) x else x.toggleDose(day, k, today, now, asPlanned) }
+        fun unmark(a: AppState) = a.unmarkDoses(day, keys).let { x -> if (items.any { it.med.timerMin > 0 && it.med.name == x.timerMed }) x.clearTimer() else x }
+        val next = mark(s, onTime)
+        store.update { mark(it, onTime) }
+        val ended = next.meds.filter { m -> m.emptyOn != null && s.med(m.id)?.emptyOn == null }
+        val gone = next.meds.filter { m -> !m.stopEmpty && next.isOutOfStock(m, today) && !s.isOutOfStock(m, today) }
+        val one = items.singleOrNull()
+        when {
+            ended.isNotEmpty() -> undo("Koniec zapasu, lek zakończony: ${ended.joinToString(", ") { it.name }}") { store.update(::unmark) }
+            gone.size == 1 -> notice(NoticeData("Zapas się skończył: ${gone[0].name}", "Cofnij", alt = "Zakończ lek" to { endEmptied(gone[0].id) })) { store.update(::unmark) }
+            !onTime && one != null && offerOnTime(day, one.slot.time, today, now.toLocalTime()) ->
+                notice(NoticeData("Wzięte ${now.toLocalTime().hhmm()}", "Cofnij", alt = "O czasie, ${one.slot.time.hhmm()}" to {
+                    store.update { mark(unmark(it), true) }
+                    undo("Wzięte o czasie, ${one.slot.time.hhmm()}") { store.update(::unmark) }
+                })) { store.update(::unmark) }
+            !quiet -> undo("Odhaczono: $name" + if (onTime) ", ${items[0].slot.time.hhmm()}" else "") { store.update(::unmark) }
+        }
     }
     val hour = now.hour
     val hero: @Composable (Modifier, Color) -> Unit = { m, below -> DayHero(arc, sel, today, night = hour >= 20 || hour < 6, onSelect = ::select, onAdd = nav.newMed, pill = pill, modifier = m, below = below) }
@@ -181,16 +209,14 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
         // Licznik i skrót są w szklanej pigułce na łuku ([HeroPill]); lista rozwija się po dotknięciu.
         if (todoOpen) {
             if (todo.isNotEmpty()) item(key = "todo") {
-                TodoCard(todo) { t ->
+                TodoCard(todo) { t, second ->
                     when (t.kind) {
                         TodoKind.LateDoses -> {
-                            val slotId = t.slotId ?: return@TodoCard
-                            val keys = s.openDoses(today, slotId).map { it.key }
+                            val slot = s.slot(t.slotId ?: return@TodoCard) ?: return@TodoCard
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            store.update { it.markSlot(today, slotId, today, now) }
-                            undo("Odhaczono: ${t.title.removePrefix("Spóźnione: ")}") { store.update { it.unmarkDoses(today, keys).clearTimer() } }
+                            takeDoses(slot.name, s.openDoses(today, slot.id).map { it.key }, onTime = !second, day = today)
                         }
-                        TodoKind.Stock, TodoKind.Expiry -> t.medId?.let { nav.editMed(it) }
+                        TodoKind.Stock, TodoKind.Expiry -> t.medId?.let { if (second) endEmptied(it) else nav.editMed(it) }
                         TodoKind.Backup -> onGoData()
                     }
                 }
@@ -279,14 +305,11 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
             arc.nodes.forEachIndexed { idx, node ->
                 val items = st.items.filter { it.slot.id == node.slotId }
                 val openKeys = items.filter { it.key !in rec.taken && it.key !in rec.skipped }.map { it.key }
-                val late = lateState(sel, node.time, today, nowMin, s.settings.lateMin)
                 // bieżąca pora (następna albo spóźniona) ma duży przycisk, zamknięta zwija się do jednej linii
                 val current = node.state == ArcState.Next || node.state == ArcState.Late
-                fun take() {
+                fun take(onTime: Boolean) {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    val timer = items.any { it.key in openKeys && it.med.timerMin > 0 }
-                    store.update { it.markSlot(sel, node.slotId, today, now) }
-                    undo("Odhaczono: ${node.name}") { store.update { st2 -> st2.unmarkDoses(sel, openKeys).let { if (timer) it.clearTimer() else it } } }
+                    takeDoses(node.name, openKeys, onTime)
                 }
                 item(key = "slot" + node.slotId) {
                     TimelineRow(node, first = idx == 0, last = idx == arc.nodes.lastIndex, Modifier.padding(top = if (idx == 0) 16.dp else 0.dp).animateItem()) {
@@ -295,29 +318,40 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                             items.forEachIndexed { i, x ->
                                 if (i > 0) Divider()
                                 DoseRow(
-                                    x, sel, today, s, on = x.key in rec.taken, time = rec.times[x.key], skipped = rec.skipped[x.key], late = late,
+                                    x, sel, today, s, on = x.key in rec.taken, time = rec.times[x.key], skipped = rec.skipped[x.key],
                                     onToggle = {
                                         if (sel > today) toast("Nie można odhaczać dawek z przyszłości.")
                                         else {
                                             val on = x.key in rec.taken
                                             haptic.performHapticFeedback(if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                                            store.update { it.toggleDose(sel, x.key, today, now) }
+                                            if (on) store.update { it.toggleDose(sel, x.key, today, now) }
                                             // ostatnia dawka zwija porę, więc cofnięcie musi być od razu pod ręką
-                                            if (!on && openKeys == listOf(x.key)) undo("Odhaczono: ${node.name}") { store.update { st2 -> st2.unmarkDoses(sel, openKeys).let { if (x.med.timerMin > 0) it.clearTimer() else it } } }
+                                            else takeDoses(node.name, listOf(x.key), onTime = false, quiet = openKeys != listOf(x.key))
                                         }
                                     },
-                                    onSkip = { skipFor = x }, onTime = { timeFor = x },
+                                    onSkip = { skipFor = x }, onTime = { timeFor = x }, onRefill = { nav.editMed(x.med.id) }, onEnd = { endEmptied(x.med.id) },
+                                    // pytanie o koniec zapasu raz na lek, przy pierwszej otwartej dawce dnia
+                                    ask = st.items.firstOrNull { it.med.id == x.med.id && it.key !in rec.taken && it.key !in rec.skipped }?.key == x.key,
                                 )
                             }
-                            if (sel <= today && openKeys.isNotEmpty() && (current || openKeys.size > 1)) BigTakeButton(
-                                if (openKeys.size == 1) "Wzięte" else if (openKeys.size == 2) "Weź obie" else "Weź wszystkie (${openKeys.size})", primary = current, onClick = ::take,
-                            )
+                            if (sel <= today && openKeys.isNotEmpty() && (current || openKeys.size > 1)) {
+                                // po porze: osobno „wzięte o czasie, tylko nie zaznaczone” i „wzięte dopiero teraz”
+                                if (offerOnTime(sel, node.time, today, now.toLocalTime())) TakeChoice(openKeys.size, node.time.hhmm(), now.toLocalTime().hhmm(), ::take)
+                                else BigTakeButton(
+                                    if (openKeys.size == 1) "Wzięte" else if (openKeys.size == 2) "Weź obie" else "Weź wszystkie (${openKeys.size})",
+                                    Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp).fillMaxWidth(), primary = current,
+                                ) { take(false) }
+                            }
                         }
                     }
                 }
             }
             if (sel <= today && arc.nodes.count { it.open > 0 } > 1) item(key = "all") {
-                LinkButton("Zaznacz wszystkie dawki z dnia jako przyjęte", { store.update { it.markAll(sel, today, now) } })
+                LinkButton(if (sel == today) "Wszystkie minione pory wzięte o czasie" else "Wszystkie dawki tego dnia wzięte o czasie", {
+                    val keys = (s.markAll(sel, today, now).day(sel).taken - rec.taken).toList()
+                    if (keys.isEmpty()) toast("Żadna pora jeszcze nie minęła.")
+                    else { store.update { it.markAll(sel, today, now) }; undo("Odhaczono dawki: ${keys.size}, godziny z planu") { store.update { it.unmarkDoses(sel, keys) } } }
+                })
             }
         }
 
@@ -428,8 +462,8 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
                             )
                         }
                     }
-                    ProgressBar(rec.water.toFloat() / goal)
-                    if (goal <= 12) {
+                    if (goal > 12) ProgressBar(rec.water.toFloat() / goal)
+                    else {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             for (i in 1..goal) {
                                 val on = i <= rec.water
@@ -469,7 +503,8 @@ fun MedsScreen(s: AppState, store: Store, nav: Nav, onGoData: () -> Unit, modifi
             onClear = { store.update { it.clearSkip(sel, x.key) }; skipFor = null }, onEditMed = { skipFor = null; nav.editMed(x.med.id) }, onDismiss = { skipFor = null })
     }
     timeFor?.let { x ->
-        TimeDialog(rec.times[x.key] ?: x.slot.time, onDismiss = { timeFor = null }, onPick = { t -> store.update { it.setDoseTime(sel, x.key, t) }; timeFor = null })
+        TimeDialog(rec.times[x.key] ?: x.slot.time, onDismiss = { timeFor = null }, title = x.med.name,
+            quick = listOfNotNull("O czasie" to x.slot.time, ("Teraz" to now.toLocalTime().withSecond(0).withNano(0)).takeIf { sel == today }), onPick = { t -> store.update { it.setDoseTime(sel, x.key, t) }; timeFor = null })
     }
     prnDialogFor?.let { m ->
         PrnLogDialog(
@@ -503,38 +538,22 @@ private fun PrnLogDialog(
     var time by remember(med.id) { mutableStateOf(initialTime) }
     var note by remember(med.id) { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${med.name} (doraźnie)", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LekiField("Dawka (${med.unit})", doseText, { doseText = it; err = "" }, Modifier.weight(1f), keyboard = KeyboardType.Decimal, mono = true)
-                    TimeField("Godzina", time, { time = it }, Modifier.weight(1f))
-                }
-                LekiField("Powód / notatka (opcjonalnie)", note, { note = it }, placeholder = "np. ból głowy, skok ciśnienia")
-                ErrorText(err)
-                LinkButton("Edytuj lek ›", onEditMed)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val d = parseDecimal(doseText)
-                if (d == null || d <= 0.0 || d > 100.0) err = "Wpisz poprawną dawkę większą od 0."
-                else onSave(d, time, note)
-            }) { Text("Zapisz", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
-}
-
-/** "": brak, "past": dzień minął, "late": dzisiejsza pora już minęła o więcej niż próg spóźnienia. */
-fun lateState(sel: LocalDate, slotTime: LocalTime, today: LocalDate, nowMinutes: Int, lateMin: Int): String {
-    if (sel > today) return ""
-    if (sel < today) return "past"
-    if (lateMin == 0) return ""
-    return if (nowMinutes > slotTime.minutes + lateMin) "late" else ""
+    LekiDialog("${med.name} (doraźnie)", onDismiss, buttons = {
+        DialogButton("Anuluj", onDismiss)
+        DialogButton("Zapisz", primary = true, onClick = {
+            val d = parseDecimal(doseText)
+            if (d == null || d <= 0.0 || d > 100.0) err = "Wpisz poprawną dawkę większą od 0."
+            else onSave(d, time, note)
+        })
+    }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LekiField("Dawka (${med.unit})", doseText, { doseText = it; err = "" }, Modifier.weight(1f), keyboard = KeyboardType.Decimal, mono = true)
+            TimeField("Godzina", time, { time = it }, Modifier.weight(1f))
+        }
+        LekiField("Powód / notatka (opcjonalnie)", note, { note = it }, placeholder = "np. ból głowy, skok ciśnienia")
+        ErrorText(err)
+        LinkButton("Edytuj lek ›", onEditMed)
+    }
 }
 
 /** Rozciąga element listy na całą szerokość ekranu mimo poziomego marginesu listy ([margin]). */
@@ -617,24 +636,45 @@ private fun SlotCard(n: ArcNode, current: Boolean, onCollapse: (() -> Unit)?, co
     }
 }
 
-/** Główne działanie pory: pełna szerokość karty i 52 dp wysokości, żeby trafić kciukiem bez celowania. */
+/** Główne działanie pory: 52 dp wysokości, żeby trafić kciukiem bez celowania. */
 @Composable
-private fun BigTakeButton(text: String, primary: Boolean, onClick: () -> Unit) {
+private fun BigTakeButton(text: String, modifier: Modifier, primary: Boolean, check: Boolean = true, onClick: () -> Unit) {
     val fg = if (primary) pal.accentInk else pal.accent
     Row(
-        Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp).fillMaxWidth().heightIn(min = if (primary) 52.dp else 46.dp).clip(GlassPill)
-            .background(if (primary) pal.accent else pal.accentSoft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        modifier.heightIn(min = if (primary || !check) 52.dp else 46.dp).clip(GlassPill)
+            .background(if (primary) pal.accent else pal.accentSoft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        PhIcon(Ph.Check, size = 18.dp, tint = fg)
-        Text(text, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = fg))
+        if (check) PhIcon(Ph.Check, size = 18.dp, tint = fg)
+        FitText(text, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = fg), textAlign = TextAlign.Center, minSp = 12f, wrap = false)
     }
+}
+
+/** Po porze: dawka wzięta o czasie (tylko niezaznaczona) albo dopiero teraz. Obie godziny są na przyciskach, więc widać, co trafi do zapisu. */
+@Composable
+private fun TakeChoice(count: Int, planned: String, now: String, onTake: (onTime: Boolean) -> Unit) {
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (count == 1) "Kiedy wzięta?" else "Kiedy wzięte? Dawek: $count", Modifier.padding(start = 4.dp), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.ink2))
+        val a: @Composable (Modifier) -> Unit = { m -> BigTakeButton("O czasie, $planned", m, primary = true) { onTake(true) } }
+        val b: @Composable (Modifier) -> Unit = { m -> BigTakeButton("Teraz, $now", m, primary = false, check = false) { onTake(false) } }
+        if (tightWidth) { a(Modifier.fillMaxWidth()); b(Modifier.fillMaxWidth()) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { a(Modifier.weight(1.45f)); b(Modifier.weight(1f)) }
+    }
+}
+
+/** Mały przycisk drugiego planu w wierszu dawki. */
+@Composable
+private fun SmallPill(text: String, onClick: () -> Unit, min: Dp = 36.dp) {
+    Box(
+        Modifier.heightIn(min = min).clip(GlassPill).border(1.dp, pal.line, GlassPill).background(pal.surface).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2)) }
 }
 
 @Composable
 private fun DoseRow(
-    x: Item, sel: LocalDate, today: LocalDate, s: AppState, on: Boolean, time: LocalTime?, skipped: Skipped?, late: String,
-    onToggle: () -> Unit, onSkip: () -> Unit, onTime: () -> Unit,
+    x: Item, sel: LocalDate, today: LocalDate, s: AppState, on: Boolean, time: LocalTime?, skipped: Skipped?,
+    onToggle: () -> Unit, onSkip: () -> Unit, onTime: () -> Unit, onRefill: () -> Unit, onEnd: () -> Unit, ask: Boolean,
 ) {
     // przesunięcie w prawo: wzięte (albo cofnięcie), w lewo: pominięcie z powodem; dotknięcie i przycisk „Pomiń” działają jak dotąd
     val swipe = sel <= today
@@ -676,9 +716,11 @@ private fun DoseRow(
         onDismiss = onSwiped,
     ) {
     val rowBg = if (on) pal.accentSoft.copy(alpha = if (pal.dark) 0.25f else 0.35f) else androidx.compose.ui.graphics.Color.Transparent
+    val outOfStock = !x.med.stopEmpty && s.isOutOfStock(x.med, today)
+    // nieprzezroczyste tło, żeby przy przesuwaniu nie prześwitywał pasek akcji pod spodem
+    Column(Modifier.fillMaxWidth().background(pal.surface).background(rowBg)) {
     Row(
-        // nieprzezroczyste tło, żeby przy przesuwaniu nie prześwitywał pasek akcji pod spodem
-        Modifier.fillMaxWidth().background(pal.surface).background(rowBg).toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() }).padding(14.dp),
+        Modifier.fillMaxWidth().toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() }).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -697,7 +739,12 @@ private fun DoseRow(
                 style = TextStyle(fontSize = 15.sp),
             )
             if (x.med.substance.isNotEmpty()) Text(x.med.substance, style = TextStyle(fontSize = 13.sp, color = pal.ink2))
-            s.stockForecast(x.med, today)?.let { f ->
+            if (outOfStock) {
+                Text("Zapas się skończył", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
+            } else if (x.med.stopEmpty && x.med.emptyOn == null) s.stockLeft(x.med, today)?.let { left ->
+                Text("Zostało ${num(left)} ${x.med.unit}, potem lek się zakończy", style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp))
+            } else if (x.med.emptyOn != null) Text("Ostatnia dawka, zapas się skończył", style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 2.dp))
+            else s.stockForecast(x.med, today)?.let { f ->
                 val dl = f.daysLeft
                 val lowNow = dl != null && s.settings.stockWarnDays > 0 && dl <= s.settings.stockWarnDays
                 Text("Zapas: " + stockText(f, x.med.unit), style = TextStyle(fontSize = 12.5.sp, fontWeight = if (lowNow) FontWeight.SemiBold else FontWeight.Normal, color = if (lowNow) pal.warn else pal.ink3), modifier = Modifier.padding(top = 2.dp))
@@ -707,28 +754,31 @@ private fun DoseRow(
             }
             when {
                 skipped != null && !on -> Text("Pominięta: " + skipped.reason + if (skipped.note.isNotEmpty()) ", " + skipped.note else "", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2), modifier = Modifier.padding(top = 2.dp))
-                !on && late == "late" -> Text("Spóźniona, pora była o " + x.slot.time.hhmm(), style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
-                !on && late == "past" -> Text("Nie odhaczono", style = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.warn), modifier = Modifier.padding(top = 2.dp))
             }
             if (x.med.note.isNotEmpty()) Text(x.med.note, style = TextStyle(fontSize = 12.5.sp, color = pal.ink3), modifier = Modifier.padding(top = 3.dp))
         }
         if (on) {
-            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(pal.surface).border(1.dp, pal.line, RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onTime).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Box(
+                Modifier.heightIn(min = 36.dp).clip(GlassPill).background(pal.surface).border(1.dp, pal.line, GlassPill).clickable(role = Role.Button, onClickLabel = "Zmień godzinę przyjęcia", onClick = onTime).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(time?.hhmm() ?: "--:--", style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM, color = pal.ink2))
             }
         } else if (sel <= today) {
-            Box(
-                Modifier.heightIn(min = 38.dp).clip(CtlShape).border(1.dp, pal.line, CtlShape).background(pal.surface).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (skipped != null) "Zmień" else "Pomiń", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.ink2)) }
+            SmallPill(if (skipped != null) "Zmień" else "Pomiń", onSkip, min = 38.dp)
         }
+    }
+    if (outOfStock && ask) FlowRow(Modifier.padding(start = if (tightWidth) 14.dp else 54.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SmallPill("Uzupełnij", onRefill, min = 40.dp)
+        SmallPill("Zakończ lek", onEnd, min = 40.dp)
+    }
     }
     }
 }
 
 /** Karta „Do załatwienia”: każda sprawa z ikoną, opisem i jedną akcją (wzięcie spóźnionej pory, edycja leku, kopia zapasowa). */
 @Composable
-private fun TodoCard(items: List<TodoItem>, onAction: (TodoItem) -> Unit) {
+internal fun TodoCard(items: List<TodoItem>, onAction: (TodoItem, second: Boolean) -> Unit) {
     LekiCard(Modifier.padding(top = 12.dp)) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -737,7 +787,9 @@ private fun TodoCard(items: List<TodoItem>, onAction: (TodoItem) -> Unit) {
             }
             items.forEachIndexed { i, t ->
                 if (i > 0) Divider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // dwie możliwości (o czasie albo teraz, uzupełnić albo zakończyć): przyciski pod opisem, żeby tekst się nie ściskał
+                val two = when { t.kind == TodoKind.LateDoses -> "O czasie" to "Teraz"; t.empty -> "Uzupełnij" to "Zakończ lek"; else -> null }
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (two == null) 10.dp else 4.dp), verticalAlignment = if (two == null) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (t.urgent) pal.warnBg else pal.sunken), contentAlignment = Alignment.Center) {
                         val icon = when (t.kind) { TodoKind.LateDoses -> Ph.Clock; TodoKind.Stock -> Ph.Pill; TodoKind.Expiry -> Ph.CalendarBlank; TodoKind.Backup -> Ph.FloppyDisk }
                         PhIcon(icon, size = 18.dp, tint = if (t.urgent) pal.warn else pal.ink2)
@@ -745,9 +797,12 @@ private fun TodoCard(items: List<TodoItem>, onAction: (TodoItem) -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(t.title, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (t.urgent) pal.warn else pal.ink))
                         Text(t.detail, style = TextStyle(fontSize = 12.5.sp, color = pal.ink2), maxLines = 3)
+                        if (two != null) FlowRow(Modifier.padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LekiButton(two.first, { onAction(t, false) }, small = true, primary = t.kind == TodoKind.LateDoses, tonal = t.kind != TodoKind.LateDoses)
+                            LekiButton(two.second, { onAction(t, true) }, small = true)
+                        }
                     }
-                    val label = when (t.kind) { TodoKind.LateDoses -> "Weź"; TodoKind.Stock -> "Uzupełnij"; TodoKind.Expiry -> "Zmień"; TodoKind.Backup -> "Zrób kopię" }
-                    LekiButton(label, { onAction(t) }, small = true, primary = t.kind == TodoKind.LateDoses, tonal = t.kind != TodoKind.LateDoses)
+                    if (two == null) LekiButton(when (t.kind) { TodoKind.Expiry -> "Zmień"; TodoKind.Backup -> "Zrób kopię"; else -> "Uzupełnij" }, { onAction(t, false) }, small = true, tonal = true)
                 }
             }
         }

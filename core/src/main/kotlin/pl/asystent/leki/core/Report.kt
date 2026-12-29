@@ -352,7 +352,7 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
             }
         }
 
-        val ms = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from <= per.to && (it.end == null || it.end >= per.from) }
+        val ms = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from <= per.to && it.lastDay.let { e -> e == null || e >= per.from } }
         if (P.plan && ms.isNotEmpty()) {
             h.append("<h3>Leki i dawkowanie w okresie</h3><ul>")
             ms.forEach { m ->
@@ -360,7 +360,7 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
                 h.append("<li><b>${esc(m.name)}</b>")
                 if (m.substance.isNotEmpty()) h.append(" (${esc(m.substance)})")
                 h.append(": ").append(ph.joinToString("; ") { "od " + shortDate(it.from) + " " + esc(s.phaseText(m, it)) })
-                if (m.end != null && m.end <= per.to) h.append("; zakończono ").append(plDate(m.end))
+                m.lastDay?.takeIf { it <= per.to }?.let { h.append("; zakończono ").append(plDate(it)) }
                 h.append("</li>")
             }
             h.append("</ul>")

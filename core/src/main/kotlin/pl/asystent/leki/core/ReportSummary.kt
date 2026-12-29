@@ -62,14 +62,15 @@ object ReportFacts {
         // leki wpisane przy zakładaniu aplikacji nie są „nowe”: nowy jest tylko lek dodany później niż pierwszy
         val firstEver = s.meds.mapNotNull { it.phases.firstOrNull()?.from }.minOrNull()
         for (m in s.meds) {
+            val end = m.lastDay
             m.phases.forEachIndexed { i, p ->
-                if (p.from < per.from || p.from > to || (m.end != null && p.from > m.end)) return@forEachIndexed
+                if (p.from < per.from || p.from > to || (end != null && p.from > end)) return@forEachIndexed
                 if (i == 0) {
                     if (firstEver != null && p.from > firstEver) out.add(DoseChange(p.from, m, "nowy lek, " + s.phaseText(m, p), "nowy lek"))
                 } else if (!m.prn) change(s, m, m.phases[i - 1], p)?.let { (t, sh) -> out.add(DoseChange(p.from, m, t, sh)) }
             }
-            if (m.end != null && m.end >= per.from && m.end <= to && m.phases.isNotEmpty())
-                out.add(DoseChange(m.end.plusDays(1), m, "zakończony, ostatni dzień ${shortDate(m.end)}", "koniec"))
+            if (end != null && end >= per.from && end <= to && m.phases.isNotEmpty())
+                out.add(DoseChange(end.plusDays(1), m, "zakończony, ostatni dzień ${shortDate(end)}", "koniec"))
         }
         return out.sortedBy { it.date }
     }

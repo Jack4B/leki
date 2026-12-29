@@ -6,10 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -58,13 +55,7 @@ fun EncryptionSection(store: Store) {
         }
     }
     // modalny komunikat na czas odszyfrowywania: zmiany w interfejsie w trakcie migracji nie są możliwe
-    if (busy) AlertDialog(
-        onDismissRequest = {},
-        title = { Text("Odszyfrowuję dane…", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = { BodyText("Nie zamykaj aplikacji. To potrwa chwilę.") },
-        confirmButton = {},
-        containerColor = pal.surface,
-    )
+    if (busy) LekiDialog("Odszyfrowuję dane…", {}, buttons = null) { BodyText("Nie zamykaj aplikacji. To potrwa chwilę.") }
     if (enableDialog) EnableEncryptionDialog(store) { enableDialog = false }
     if (confirmOff) ConfirmDialog(
         "Wyłączyć szyfrowanie?", "Dane zostaną odszyfrowane i zapisane jako zwykłe pliki w pamięci aplikacji, a klucz zostanie usunięty z telefonu.",
@@ -126,22 +117,9 @@ private fun EnableEncryptionDialog(store: Store, onDismiss: () -> Unit) {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Włącz szyfrowanie", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BodyText("Najpierw powstanie kopia zapasowa zaszyfrowana hasłem, w pliku poza aplikacją (wybierzesz miejsce). Aplikacja odczyta ją z powrotem i sprawdzi. Dopiero wtedy zaszyfruje dane na telefonie.")
-                BodyText("Hasła nie da się odzyskać. Zapamiętaj je i zachowaj plik: to jedyna kopia niezależna od klucza w telefonie.")
-                LekiField("Hasło do kopii (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
-                LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
-                if (step == Step.Writing) BodyText("Szyfruję kopię…")
-                if (step == Step.Verifying) BodyText("Sprawdzam kopię i włączam szyfrowanie…")
-                ErrorText(err)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
+    LekiDialog("Włącz szyfrowanie", { if (!busy) onDismiss() }, buttons = {
+            DialogButton("Anuluj", onDismiss, enabled = !busy)
+            DialogButton("Utwórz kopię i włącz", enabled = !busy, primary = true, onClick = {
                 when {
                     pw.length < 8 -> err = "Hasło musi mieć co najmniej 8 znaków."
                     pw != pw2 -> err = "Hasła się różnią."
@@ -156,11 +134,16 @@ private fun EnableEncryptionDialog(store: Store, onDismiss: () -> Unit) {
                         }
                     }
                 }
-            }) { Text("Utwórz kopię i włącz", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+            })
+    }) {
+                BodyText("Najpierw powstanie kopia zapasowa zaszyfrowana hasłem, w pliku poza aplikacją (wybierzesz miejsce). Aplikacja odczyta ją z powrotem i sprawdzi. Dopiero wtedy zaszyfruje dane na telefonie.")
+                BodyText("Hasła nie da się odzyskać. Zapamiętaj je i zachowaj plik: to jedyna kopia niezależna od klucza w telefonie.")
+                LekiField("Hasło do kopii (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
+                LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
+                if (step == Step.Writing) BodyText("Szyfruję kopię…")
+                if (step == Step.Verifying) BodyText("Sprawdzam kopię i włączam szyfrowanie…")
+                ErrorText(err)
+    }
 }
 
 /** Komunikat o problemie z zaszyfrowanymi danymi (klasy z planu) z przyciskiem „Zaczynam od nowa” tam, gdzie jest sensowny. */

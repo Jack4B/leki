@@ -2,15 +2,9 @@ package pl.asystent.leki.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,10 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,11 +96,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
         undo("Wczytano kopię. Poprzednie dane można jeszcze przywrócić.") { store.replaceAll(snap) }
     }
     when (val p = pending) {
-        is Pending.Replace -> androidx.compose.material3.AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Wczytać tę kopię?", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        is Pending.Replace -> LekiDialog("Wczytać tę kopię?", { pending = null }, buttons = null) {
                     BodyText("W pliku:")
                     p.all.forEach { a ->
                         BodyText("• ${a.patient.ifBlank { "Osoba bez imienia" }}: ${a.meds.size} ${plN(a.meds.size, "lek", "leki", "leków")}, ${a.bp.size} ${plN(a.bp.size, "pomiar", "pomiary", "pomiarów")} ciśnienia, ${a.labs.size} ${plN(a.labs.size, "wynik", "wyniki", "wyników")} badań${Studies.importNote(a.studies)}${cyklNote(a)}")
@@ -140,11 +127,7 @@ fun rememberImporter(s: AppState, store: Store): () -> Unit {
                         Spacer(Modifier.height(6.dp))
                         LekiButton("Zastąp wszystkie dane", { replaceWithUndo(p.all); pending = null }, Modifier.fillMaxWidth(), danger = true)
                     }
-                }
-            },
-            confirmButton = {},
-            containerColor = pal.surface,
-        )
+        }
         is Pending.Labs -> {
             val pr = s.previewLabsMerge(p.file)
             val mismatchNote = if (pr.unitMismatches.isNotEmpty()) {
@@ -176,30 +159,22 @@ private fun DecryptDialog(env: JsonElement, onDecrypted: (String) -> Unit, onDis
     var pw by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Odszyfruj kopię", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BodyText("Wpisz hasło użyte przy tworzeniu kopii.")
-                LekiField("Hasło", pw, { pw = it; err = "" }, password = true)
-                ErrorText(err)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                if (pw.isEmpty()) { err = "Wpisz hasło."; return@TextButton }
+    LekiDialog("Odszyfruj kopię", { if (!busy) onDismiss() }, buttons = {
+            DialogButton("Anuluj", onDismiss, enabled = !busy)
+            DialogButton(if (busy) "Odszyfrowuję…" else "Odszyfruj", enabled = !busy, primary = true, onClick = {
+                if (pw.isEmpty()) { err = "Wpisz hasło."; return@DialogButton }
                 busy = true; err = ""
                 scope.launch {
                     val r = withContext(Dispatchers.Default) { runCatching { BackupCrypto.decrypt(pw, env) } }
                     busy = false
                     r.onSuccess { onDismiss(); onDecrypted(it) }.onFailure { err = "Złe hasło albo uszkodzony plik." }
                 }
-            }) { Text(if (busy) "Odszyfrowuję…" else "Odszyfruj", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+            })
+    }) {
+        BodyText("Wpisz hasło użyte przy tworzeniu kopii.")
+        LekiField("Hasło", pw, { pw = it; err = "" }, password = true)
+        ErrorText(err)
+    }
 }
 
 /** Tworzenie zaszyfrowanej kopii: hasło, szyfrowanie na urządzeniu, potem zapis lub udostępnienie pliku. */
@@ -222,28 +197,11 @@ fun EncryptBackupDialog(s: AppState, store: Store, only: Set<String>? = null, on
             toast(if (ok) "Zapisano zaszyfrowaną kopię" else "Nie udało się zapisać pliku.")
         }
     }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (out == null) "Zaszyfrowana kopia" else "Kopia gotowa", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                val who = store.allStates().filter { only == null || it.first.id in only }.joinToString(", ") { it.first.name }
-                BodyText("Kopia obejmie: ${if (only == null && profiles.size > 1) "wszystkie osoby ($who)" else who}.")
-                if (only != null && store.allStates().any { (pr, _) -> pr.id in only && store.cyklOwner(pr.id) !in only }) Hint("Do kopii trafi też dziennik cyklu innej osoby, z którego korzysta ktoś z wybranych.")
-                if (out == null) {
-                    BodyText("Dane zostaną zaszyfrowane na tym urządzeniu hasłem, które wpiszesz poniżej. Plik możesz bezpiecznie zapisać w chmurze (Dysk Google, Filen). Hasła nie da się odzyskać: bez niego plik jest nie do odczytania.")
-                    LekiField("Hasło (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
-                    LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
-                    ErrorText(err)
-                } else {
-                    BodyText("Plik jest zaszyfrowany. Zapisz go w chmurze albo na dysku. Zapamiętaj hasło, bo bez niego plik nie otworzy się nigdzie. Jeśli plik trafia do kogoś innego, hasło przekaż osobno, nie w tej samej wiadomości.")
-                    LekiButton("Udostępnij (Dysk Google, Filen…)", { Platform.shareFile(ctx, name, out!!, "application/json", "Kopia Asystenta leków (zaszyfrowana)") }, Modifier.fillMaxWidth(), primary = true)
-                    LekiButton("Zapisz w pliku", { saver.launch(name) }, Modifier.fillMaxWidth())
-                }
-            }
-        },
-        confirmButton = {
-            if (out == null) TextButton(enabled = !busy, onClick = {
+    LekiDialog(if (out == null) "Zaszyfrowana kopia" else "Kopia gotowa", { if (!busy) onDismiss() }, buttons = {
+        if (out != null) DialogButton("Zamknij", onDismiss, primary = true)
+        else {
+            DialogButton("Anuluj", onDismiss, enabled = !busy)
+            DialogButton(if (busy) "Szyfruję…" else "Zaszyfruj", enabled = !busy, primary = true, onClick = {
                 when {
                     pw.length < 8 -> err = "Hasło musi mieć co najmniej 8 znaków."
                     pw != pw2 -> err = "Hasła się różnią."
@@ -257,12 +215,23 @@ fun EncryptBackupDialog(s: AppState, store: Store, only: Set<String>? = null, on
                         }
                     }
                 }
-            }) { Text(if (busy) "Szyfruję…" else "Zaszyfruj", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-            else TextButton(onClick = onDismiss) { Text("Zamknij", color = pal.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = { if (out == null) TextButton(enabled = !busy, onClick = onDismiss) { Text("Anuluj", color = pal.ink2) } },
-        containerColor = pal.surface,
-    )
+            })
+        }
+    }) {
+                val who = store.allStates().filter { only == null || it.first.id in only }.joinToString(", ") { it.first.name }
+                BodyText("Kopia obejmie: ${if (only == null && profiles.size > 1) "wszystkie osoby ($who)" else who}.")
+                if (only != null && store.allStates().any { (pr, _) -> pr.id in only && store.cyklOwner(pr.id) !in only }) Hint("Do kopii trafi też dziennik cyklu innej osoby, z którego korzysta ktoś z wybranych.")
+                if (out == null) {
+                    BodyText("Dane zostaną zaszyfrowane na tym urządzeniu hasłem, które wpiszesz poniżej. Plik możesz bezpiecznie zapisać w chmurze (Dysk Google, Filen). Hasła nie da się odzyskać: bez niego plik jest nie do odczytania.")
+                    LekiField("Hasło (min. 8 znaków)", pw, { pw = it; err = "" }, password = true)
+                    LekiField("Powtórz hasło", pw2, { pw2 = it; err = "" }, password = true)
+                    ErrorText(err)
+                } else {
+                    BodyText("Plik jest zaszyfrowany. Zapisz go w chmurze albo na dysku. Zapamiętaj hasło, bo bez niego plik nie otworzy się nigdzie. Jeśli plik trafia do kogoś innego, hasło przekaż osobno, nie w tej samej wiadomości.")
+                    LekiButton("Udostępnij (Dysk Google, Filen…)", { Platform.shareFile(ctx, name, out!!, "application/json", "Kopia Asystenta leków (zaszyfrowana)") }, Modifier.fillMaxWidth(), primary = true)
+                    LekiButton("Zapisz w pliku", { saver.launch(name) }, Modifier.fillMaxWidth())
+                }
+    }
 }
 
 /** Zapis zwykłej kopii JSON do pliku wybranego przez użytkownika. */

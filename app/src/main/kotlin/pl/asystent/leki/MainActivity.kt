@@ -1,5 +1,10 @@
 package pl.asystent.leki
 
+import pl.asystent.leki.ui.DialogButton
+import pl.asystent.leki.ui.LekiDialog
+import pl.asystent.leki.ui.LocalNotice
+import pl.asystent.leki.ui.NoticeHost
+import pl.asystent.leki.ui.NoticeData
 import android.os.Bundle
 import android.content.Intent
 import androidx.fragment.app.FragmentActivity
@@ -15,14 +20,11 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,13 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -82,7 +79,6 @@ import dev.chrisbanes.haze.rememberHazeState
 import pl.asystent.leki.ui.AnalysisEditor
 import pl.asystent.leki.ui.BAR_HEIGHT
 import pl.asystent.leki.ui.GlassNav
-import pl.asystent.leki.ui.GlassPill
 import pl.asystent.leki.ui.LocalBarPadding
 import pl.asystent.leki.ui.LocalRailPadding
 import pl.asystent.leki.ui.RAIL_WIDTH
@@ -92,14 +88,12 @@ import pl.asystent.leki.ui.BodyText
 import pl.asystent.leki.ui.IncomingAi
 import pl.asystent.leki.ui.BpScreen
 import pl.asystent.leki.ui.CardShape
-import pl.asystent.leki.ui.CtlShape
 import pl.asystent.leki.ui.CyklScreen
 import pl.asystent.leki.ui.PersonSwitcher
 import pl.asystent.leki.ui.LocalPersonName
 import pl.asystent.leki.ui.Divider
 import pl.asystent.leki.ui.IconAction
 import pl.asystent.leki.ui.LabsScreen
-import pl.asystent.leki.ui.LekiButton
 import pl.asystent.leki.ui.LekiTheme
 import pl.asystent.leki.ui.LocalToast
 import pl.asystent.leki.ui.LocalUndo
@@ -110,7 +104,6 @@ import pl.asystent.leki.ui.LockScreen
 import pl.asystent.leki.ui.MedsScreen
 import pl.asystent.leki.ui.Nav
 import pl.asystent.leki.ui.Ph
-import pl.asystent.leki.ui.PhIcon
 import pl.asystent.leki.ui.ReportScreen
 import pl.asystent.leki.ui.SettingsScreen
 import pl.asystent.leki.ui.pal
@@ -208,21 +201,22 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
         }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
-        val toast: (String) -> Unit = { msg -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) } }
+        val toast: (String) -> Unit = { msg -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(NoticeData(msg)) } }
+        val notice: (NoticeData, () -> Unit) -> Unit = { n, act ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                if (snackbar.showSnackbar(n) == SnackbarResult.ActionPerformed) act()
+            }
+        }
         val saveFailed by store.saveFailed.collectAsStateWithLifecycle()
         LaunchedEffect(saveFailed) {
             // ostrzeżenie o niezapisanych danych nie znika samo: zostaje do udanego zapisu albo zamknięcia
-            if (saveFailed) scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("Nie udało się zapisać danych. Sprawdź wolne miejsce w telefonie i zrób kopię w Ustawieniach.", actionLabel = "Zamknij", duration = SnackbarDuration.Indefinite) }
+            if (saveFailed) scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(NoticeData("Nie udało się zapisać danych. Sprawdź wolne miejsce w telefonie i zrób kopię w Ustawieniach.", "Zamknij", SnackbarDuration.Indefinite, warn = true)) }
             else snackbar.currentSnackbarData?.dismiss()
         }
         // usunięcie pojedynczej pozycji: bez okna potwierdzenia, za to z komunikatem i przyciskiem „Cofnij” (długo widocznym)
-        val undo: (String, () -> Unit) -> Unit = { msg, restore ->
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                if (snackbar.showSnackbar(msg, actionLabel = "Cofnij", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) restore()
-            }
-        }
-        CompositionLocalProvider(LocalToast provides toast, LocalUndo provides undo, LocalLock provides lock) {
+        val undo: (String, () -> Unit) -> Unit = { msg, restore -> notice(NoticeData(msg, "Cofnij"), restore) }
+        CompositionLocalProvider(LocalToast provides toast, LocalUndo provides undo, LocalNotice provides notice, LocalLock provides lock) {
             var rawTab by rememberSaveable { mutableIntStateOf(0) }
             // moduł ukryty w Ustawieniach (albo po zmianie osoby), a zakładka była otwarta: wracamy do pierwszej
             val tab = if (rawTab in 0..5 && rawTab != 4 && rawTab !in visibleTabs(s.settings)) 0 else rawTab
@@ -309,9 +303,7 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
                 // dół obsługuje sama treść (LocalBarPadding), żeby przewijała się pod szklanym paskiem
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.End),
                 snackbarHost = {
-                    SnackbarHost(snackbar, Modifier.padding(start = railPad, bottom = notePad)) { data ->
-                        Snackbar(data, Modifier.padding(horizontal = 16.dp).glass(glass, GlassPill, pal.ink.copy(alpha = 0.86f), floor = 0.86f), containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = pal.bg, actionColor = pal.snackAction, shape = GlassPill)
-                    }
+                    NoticeHost(snackbar, glass, Modifier.padding(start = railPad, bottom = notePad + 4.dp))
                 },
                 topBar = {
                     Column(
@@ -398,25 +390,15 @@ fun App(store: Store, lock: LockController? = null, requestedTab: Int? = null, o
             if (incoming != null) AnalysisEditor(null, store, java.time.LocalDate.now(), onClose = onIncomingHandled, prefill = incoming)
             CompositionLocalProvider(pl.asystent.leki.ui.LocalScreenHaze provides screenHaze) { OverlayLayer(overlays) }
             // komunikaty muszą być widoczne także nad pełnoekranowym edytorem, który zasłania pasek główny
-            if (overlays.entries.isNotEmpty()) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp)) { data ->
-                Snackbar(data, Modifier.padding(horizontal = 16.dp), containerColor = pal.ink, contentColor = pal.bg, actionColor = pal.snackAction, shape = CtlShape)
-            }
+            if (overlays.entries.isNotEmpty()) NoticeHost(snackbar, null, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 88.dp))
             }
             // ekran blokady jest ostatni, więc zasłania wszystko, także edytory i komunikaty
             if (lock != null && isLocked) LockScreen(lock)
             }
             }
-            if (rules) AlertDialog(
-                onDismissRequest = { rules = false },
-                title = { Text("Zasady i notatki", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (s.rules.isNotBlank()) BodyText(s.rules) else BodyText("Nie ma jeszcze notatek. Dopisz je w Ustawieniach, w sekcji Ogólne.")
-                    }
-                },
-                confirmButton = { TextButton(onClick = { rules = false }) { Text("Zamknij", color = pal.accent, fontWeight = FontWeight.SemiBold) } },
-                containerColor = pal.surface,
-            )
+            if (rules) LekiDialog("Zasady i notatki", { rules = false }, buttons = { DialogButton("Zamknij", { rules = false }, primary = true) }) {
+                if (s.rules.isNotBlank()) BodyText(s.rules) else BodyText("Nie ma jeszcze notatek. Dopisz je w Ustawieniach, w sekcji Ogólne.")
+            }
         }
     }
 }

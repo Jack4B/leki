@@ -123,7 +123,7 @@ object AiReport {
 
         val ms = s.meds.filter { it.phases.isNotEmpty() && it.isActive(today) }
         val future = s.meds.filter { it.phases.isNotEmpty() && it.phases.first().from > today }
-        val ended = s.meds.filter { it.phases.isNotEmpty() && it.end != null && it.end < today && it.end >= per.from }
+        val ended = s.meds.filter { it.phases.isNotEmpty() && it.lastDay.let { e -> e != null && e < today && e >= per.from } }
         fun medRow(m: Med): List<Any?> {
             val ph = m.phaseAt(today) ?: m.phases.first()
             val hint = ArrayList<String>()
@@ -131,7 +131,7 @@ object AiReport {
             if (m.note.isNotEmpty()) hint.add(m.note)
             if (m.mmol > 0) hint.add("zawiera ${num(m.mmol)} mmol potasu w 1 ${m.unit}")
             if (m.timerMin > 0) hint.add("po dawce pacjent odlicza ${m.timerMin} min")
-            return listOf(m.name, m.substance.ifEmpty { "nie podano" }, s.phaseText(m, ph), plDate(m.phases.first().from), m.end?.let { plDate(it) } ?: "bez końca", hint.joinToString("; "))
+            return listOf(m.name, m.substance.ifEmpty { "nie podano" }, s.phaseText(m, ph), plDate(m.phases.first().from), m.lastDay?.let { plDate(it) } ?: "bez końca", hint.joinToString("; "))
         }
         val medHead = listOf("Lek", "Substancja czynna (wg pacjenta)", "Dawkowanie", "Początek", "Koniec", "Wskazówka pacjenta")
         if (A.meds) {
@@ -151,10 +151,10 @@ object AiReport {
             if (ended.isNotEmpty()) { p("### Leki zakończone w tym okresie"); p(); p(table(medHead, ended.map(::medRow))) }
         }
         if (A.history) {
-            val ch = s.meds.filter { it.phases.size > 1 && (it.end == null || it.end >= per.from) }
+            val ch = s.meds.filter { it.phases.size > 1 && it.lastDay.let { e -> e == null || e >= per.from } }
             if (ch.isNotEmpty()) {
                 p(); p("## Zmiany dawkowania w czasie"); p()
-                ch.forEach { m -> p("- **${m.name}**: " + m.phases.joinToString(" → ") { "od " + plDate(it.from) + " " + s.phaseText(m, it) } + (m.end?.let { " (zakończono ${plDate(it)})" } ?: "")) }
+                ch.forEach { m -> p("- **${m.name}**: " + m.phases.joinToString(" → ") { "od " + plDate(it.from) + " " + s.phaseText(m, it) } + (m.lastDay?.let { " (zakończono ${plDate(it)})" } ?: "")) }
             }
         }
         if (A.adherence) {

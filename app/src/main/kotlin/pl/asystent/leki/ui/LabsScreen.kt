@@ -2,7 +2,6 @@ package pl.asystent.leki.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,14 +30,12 @@ import androidx.compose.ui.unit.sp
 import pl.asystent.leki.Store
 import pl.asystent.leki.core.AppState
 import pl.asystent.leki.core.Lab
-import pl.asystent.leki.core.LabRow
 import pl.asystent.leki.core.Marker
 import pl.asystent.leki.core.deleteLab
 import pl.asystent.leki.core.deleteMarker
 import pl.asystent.leki.core.labChart
 import pl.asystent.leki.core.labFlag
 import pl.asystent.leki.core.labGroupSummary
-import pl.asystent.leki.core.labCompare
 import pl.asystent.leki.core.LabWindow
 import pl.asystent.leki.core.labDays
 import pl.asystent.leki.core.labDeltaText
@@ -53,9 +50,7 @@ import pl.asystent.leki.core.markerUsed
 import pl.asystent.leki.core.newId
 import pl.asystent.leki.core.parseNum
 import pl.asystent.leki.core.plDate
-import pl.asystent.leki.core.hhmm
 import pl.asystent.leki.core.deleteEcg
-import pl.asystent.leki.core.plN
 import pl.asystent.leki.core.rangeText
 import pl.asystent.leki.core.saveEcg
 import pl.asystent.leki.core.saveLab
@@ -105,11 +100,11 @@ fun LabsScreen(s: AppState, store: Store, onImport: () -> Unit, modifier: Modifi
                     "EKG" + (if (s.ecgs.isNotEmpty()) " · ${s.ecgs.size}" else ""),
                     "Opisowe" + (if (s.studies.isNotEmpty()) " · ${s.studies.size}" else ""),
                 )
-                ScrollPills(subTabs, mode, { mode = it }, Modifier.padding(top = 4.dp, bottom = 10.dp))
+                ScrollPills(subTabs, mode, { mode = it }, Modifier.padding(top = 4.dp, bottom = 10.dp), bleed = 16.dp)
                 // przyciski dotyczą wyników badań; w zakładkach EKG i Opisowe jest jeden, własny przycisk dodawania
                 if (mode < 3) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                     LekiButton("Skanuj wyniki", { scan = true }, Modifier.weight(1.35f), primary = true, icon = Ph.Scan)
-                    LekiButton("Dodaj ręcznie", { openLab(null, model.order.firstOrNull() ?: s.markers.firstOrNull()?.id.orEmpty()) }, Modifier.weight(1f), tonal = true, icon = Ph.Plus)
+                    LekiButton(if (tightWidth) "Dodaj" else "Dodaj ręcznie", { openLab(null, model.order.firstOrNull() ?: s.markers.firstOrNull()?.id.orEmpty()) }, Modifier.weight(1f), tonal = true, icon = Ph.Plus)
                 }
             }
             if (mode == 4) studiesSection(s, onAdd = { studyNew = true }, onOpen = { studyOpenId = it }, onDelete = { id -> s.study(id)?.let { deleteStudyWithUndo(store, it, undo, toast) } })

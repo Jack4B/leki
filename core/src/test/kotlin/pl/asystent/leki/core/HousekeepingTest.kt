@@ -7,7 +7,6 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -266,7 +265,7 @@ class HousekeepingTest {
     @Test fun summariesCountThresholdsAndEcgFlags() {
         val c = Settings(hiSys = 135, hiDia = 85)
         val (text, warn) = bpGroupSummary(listOf(bpAt(LocalDate.of(2026, 10, 21), 150, 95), bpAt(LocalDate.of(2026, 10, 20), 120, 80)), c)
-        assertEquals("2 pomiary · średnio 135/88 · tętno 60 · powyżej progu: 1", text)
+        assertEquals("2 pomiary · średnio 135/88 · tętno 60 · powyżej\u00A0progu:\u00A01", text)
         assertTrue(warn)
         val (ok, noWarn) = bpGroupSummary(listOf(bpAt(LocalDate.of(2026, 10, 20), 120, 80)), c)
         assertEquals("1 pomiar · średnio 120/80 · tętno 60", ok); assertFalse(noWarn)

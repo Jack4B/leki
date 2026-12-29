@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.38.0-preview
+
+Koniec zapasu, „wzięte o czasie”, nowe komunikaty i przegląd wyglądu.
+
+- **Koniec zapasu:** gdy zapas spadnie do zera, komunikat, wiersz dawki i „Do załatwienia” proponują „Uzupełnij” albo „Zakończ lek”. W edycji leku jest wybór „Gdy zapas się skończy”: „Przypomnij o zakupie” (domyślnie) albo „Zakończ lek”. Przy drugim lek znika z planu sam po ostatniej dawce, a historia zostaje. Wpisanie nowego opakowania wznawia lek, a dni przerwy nie liczą się jako pominięte.
+- **„O czasie” i „Teraz”:** gdy od pory minęło ponad 15 minut, zamiast jednego „Wzięte” są dwa przyciski z godzinami: zapis z godziną z planu albo z bieżącą. To samo jest w „Do załatwienia”, w powiadomieniu i w oknie godziny. Po dotknięciu kółka przy dawce godzinę można poprawić jednym przyciskiem w komunikacie. „Wszystkie minione pory” zapisują się z godzinami z planu i mają „Cofnij”.
+- **Komunikaty na dole ekranu:** mała szklana pigułka zamiast dużego paska, z pierścieniem odliczającym czas na „Cofnij”. Zamyka ją też przesunięcie w bok.
+- **Okna dialogowe** mają wspólny wygląd: zaokrąglone karty i przyciski w kształcie pigułki.
+- **Przegląd wyglądu:** przyciski i przełączniki w jednym kształcie, na listach ikona kosza zamiast czerwonego „Usuń”, równe kolumny godzin w pomiarach, zakładki Badań przewijają się do wybranej, granice normy podpisane pod właściwym miejscem paska, przebieg EKG w podglądzie mieści się w swoim pasku, ciaśniejszy układ pigułek w Raporcie.
+- **W kodzie:** `Med.stopEmpty` i `Med.emptyOn` (w kopii tylko, gdy ustawione), `Med.lastDay`, `syncEmptied`, `offerOnTime` w `core` z testami (`EmptyStockTest`); `ui/Notice.kt` i `ui/Dialogs.kt` w `app`.
+
 ## 0.37.0-preview
 
 Etap 5: krótszy raport dla lekarza i nowy ekran Raport, według zaakceptowanej makiety (wariant A).

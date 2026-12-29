@@ -201,7 +201,8 @@ object Backup {
                 prn = o["prn"].bool(false),
                 prnDose = (o["prnDose"].number()?.takeIf { it > 0.0 && it <= MAX_DOSE } ?: 1.0),
                 expires = o["expires"].date(), rxUntil = o["rxUntil"].date(),
-            ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null) else it }
+                stopEmpty = o["stopEmpty"].bool(false), emptyOn = o["emptyOn"].date(),
+            ).let { if (it.stock == null || it.stockDate == null) it.copy(stock = null, stockDate = null, emptyOn = null) else if (!it.stopEmpty) it.copy(emptyOn = null) else it }
         }
 
         val markers = d["markers"].arr().orEmpty().mapNotNull { x ->
@@ -456,6 +457,8 @@ object Backup {
                     }
                     if (m.expires != null) put("expires", m.expires.toString())
                     if (m.rxUntil != null) put("rxUntil", m.rxUntil.toString())
+                    if (m.stopEmpty) put("stopEmpty", true)
+                    if (m.emptyOn != null) put("emptyOn", m.emptyOn.toString())
                     putJsonArray("phases") {
                         m.phases.forEach { p ->
                             add(buildJsonObject {
