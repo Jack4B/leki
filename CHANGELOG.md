@@ -4,6 +4,7 @@
 
 - **Badania opisowe w raporcie dla lekarza:** nad listą badań (Raport → Zawartość → „Badania opisowe”) wybierasz, co trafi do raportu: **Komplet**, **Sam tekst** albo **Same zdjęcia**. Wybór dotyczy wszystkich zaznaczonych badań i zapisuje się w kopii zapasowej, a bez zmiany ustawienia raport jest taki jak dotąd (komplet).
 - Badanie, które nie ma wybranej części, zostaje w raporcie z tytułem, datą i dopiskiem „Badanie bez zdjęć” albo „Badanie bez opisu”. Tekst dla AI nadal zawiera sam opis i wnioski, bez zdjęć.
+- Poprawka: przy dużej czcionce na wąskim ekranie napis „Automatycznie (z okresu)” pod listą badań łamał się w środku słowa. Teraz przechodzi do następnego wiersza, tak samo pod listą zapisów EKG.
 
 ## 0.41.0-preview
 

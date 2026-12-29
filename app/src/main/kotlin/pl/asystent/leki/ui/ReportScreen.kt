@@ -407,7 +407,7 @@ private fun EcgPicker(s: AppState, rp: ReportParts, per: Period, today: LocalDat
             }
         }
     }
-    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LinkButton("Zaznacz wszystkie", { setRp { it.copy(ecgIds = inPeriod.map { e -> e.id }) } })
         if (rp.ecgIds != null) LinkButton("Automatycznie (najnowsze)", { setRp { it.copy(ecgIds = null) } })
     }
@@ -438,7 +438,7 @@ private fun StudyPicker(s: AppState, rp: ReportParts, per: Period, forDoctor: Bo
             )
         }
     }
-    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LinkButton("Zaznacz wszystkie", { setRp { it.copy(studyIds = all.map { st -> st.id }) } })
         if (rp.studyIds != null) LinkButton("Automatycznie (z okresu)", { setRp { it.copy(studyIds = null) } })
     }
