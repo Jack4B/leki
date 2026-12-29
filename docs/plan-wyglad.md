@@ -109,7 +109,9 @@ Zrobione w 0.38: szklane komunikaty z odliczaniem, wspólne okna dialogowe, przy
 
 Zrobione w 0.39 (makiety zaakceptowane): **Badania** z wynikami na wspólnej osi normy (wariant A) i **Ustawienia** ze stanem aplikacji i kafelkami. Wszystkie zakładki mają kobaltowe pole.
 
-Do zrobienia, najpierw makiety: wykres w szczegółach parametru (`LabChartView`) w stylu wykresów z celownikiem, wspólny styl wykresów w pełnym raporcie.
+Zrobione w 0.40 (makieta zaakceptowana, wariant A): **wykres parametru** z celownikiem, normą każdego wyniku i „Rok temu”.
+
+Do zrobienia, najpierw makiety: wspólny styl wykresów w pełnym raporcie.
 
 ## Przypomnienia i powiadomienia (dalsze kroki po 0.26)
 

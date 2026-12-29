@@ -131,9 +131,9 @@ object ChartMath {
 
     /**
      * Wartości krzywej ([monotoneSlopes]) w [n] równych odstępach okna [v0]..[v1]; NaN przed pierwszym punktem, za ostatnim i w przerwach
-     * dłuższych niż [gap]. Służy do płynnego przejścia między poziomami szczegółowości i zakresami.
+     * dłuższych niż [gap]. Służy do płynnego przejścia między poziomami szczegółowości i zakresami. [straight] = zwykła łamana.
      */
-    fun sample(xs: DoubleArray, ys: DoubleArray, gap: Double, v0: Double, v1: Double, n: Int): DoubleArray {
+    fun sample(xs: DoubleArray, ys: DoubleArray, gap: Double, v0: Double, v1: Double, n: Int, straight: Boolean = false): DoubleArray {
         require(xs.size == ys.size && n >= 2)
         val out = DoubleArray(n) { Double.NaN }
         // nachylenia osobno dla każdego odcinka bez przerw, tak samo jak przy rysowaniu
@@ -148,6 +148,7 @@ object ChartMath {
             if (x == xs[j]) { out[k] = ys[j]; continue }
             if (j == xs.size - 1 || xs[j + 1] - xs[j] > gap) continue
             val h = xs[j + 1] - xs[j]
+            if (straight) { out[k] = ys[j] + (ys[j + 1] - ys[j]) * (x - xs[j]) / h; continue }
             val t = (x - xs[j]) / h; val t2 = t * t; val t3 = t2 * t
             out[k] = (2 * t3 - 3 * t2 + 1) * ys[j] + (t3 - 2 * t2 + t) * h * m[j] + (-2 * t3 + 3 * t2) * ys[j + 1] + (t3 - t2) * h * m[j + 1]
         }

@@ -35,6 +35,7 @@ import pl.asystent.leki.core.EcgAnalysis
 import pl.asystent.leki.core.Backup
 import pl.asystent.leki.core.LabScan
 import pl.asystent.leki.core.ThemeMode
+import pl.asystent.leki.core.labsOf
 import androidx.compose.material3.Text
 import pl.asystent.leki.ui.BpScreen
 import pl.asystent.leki.ui.TimePick
@@ -295,6 +296,37 @@ class ScreenshotTest {
     @Test fun szkieletBadaniaWaski() = shell("szkielet-badania-waski", 320, 640, 1.3f, tab = 2)
     @Test fun badaniaParametr() = slices("badania-parametr", 1) { LabsScreen(manyLabs, store, onImport = {}, listState = it, initialOpen = "m5") }
     @Test fun badaniaParametrCiemny() = slices("badania-parametr-ciemny", 1, ThemeMode.Dark) { LabsScreen(manyLabs, store, onImport = {}, listState = it, initialOpen = "m1") }
+    /** Zmyślone parametry do wykresu: A = trzy lata i zmiana normy, B = jeden wynik, C = norma „do 5” i skok, D = bez normy, E = bez wyników. */
+    private val chartLabs: AppState = run {
+        val d = LocalDate.now().minusDays(4)
+        fun mk(id: String, name: String, unit: String, lo: Double?, hi: Double?) = pl.asystent.leki.core.Marker(id, name, unit, lo, hi, "Grupa")
+        fun lab(id: String, m: Int, v: Double, lo: Double? = null, hi: Double? = null) = pl.asystent.leki.core.Lab("$id$m", d.minusMonths(m.toLong()), id, v, lo = lo, hi = hi)
+        state.copy(
+            markers = listOf(mk("a", "Parametr A", "g/l", 34.0, 48.0), mk("b", "Parametr B o długiej nazwie całkowity", "ml/min/1,73 m²", 60.0, null), mk("c", "Parametr C", "mg/l", null, 5.0), mk("d", "Parametr D", "", null, null), mk("e", "Parametr E", "j", 1.0, 2.0)),
+            labs = listOf(33.0 to 28, 34.0 to 23, 38.0 to 19, 41.0 to 16).map { (v, m) -> lab("a", m, v, 35.0, 52.0) } + listOf(39.0 to 12, 37.0 to 9, 43.0 to 5, 42.0 to 0).map { (v, m) -> lab("a", m, v) } +
+                lab("b", 0, 88.0) + listOf(0.8 to 7, 1.25 to 6, 64.0 to 5, 12.5 to 4, 3.1 to 0).map { (v, m) -> lab("c", m, v) } + listOf(0.021 to 3, 0.034 to 2, 0.03 to 0).map { (v, m) -> lab("d", m, v) },
+        )
+    }
+    private fun labUi(win: Int = 2, ghost: Boolean = false) = pl.asystent.leki.ui.LabsUi(dwin = win, ghost = ghost)
+    @Test fun parametrWykres() = slices("parametr-wykres", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "a") }
+    @Test fun parametrWykresCiemny() = slices("parametr-wykres-ciemny", 1, ThemeMode.Dark) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "a") }
+    @Test fun parametrRokTemu() = slices("parametr-rok-temu", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "a", ui = remember { labUi(0, true) }) }
+    @Test fun parametrJedenWynik() = slices("parametr-jeden-wynik", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "b") }
+    @Test fun parametrPozaNorma() = slices("parametr-poza-norma", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "c") }
+    @Test fun parametrBezNormy() = slices("parametr-bez-normy", 1, ThemeMode.Dark) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "d") }
+    @Test fun parametrPusty() = slices("parametr-pusty", 1) { LabsScreen(chartLabs, store, onImport = {}, listState = it, initialOpen = "e") }
+    @Test fun waskiParametr() = narrow("waski-parametr") { LabsScreen(chartLabs, store, onImport = {}, listState = LazyListState(0, 0), initialOpen = "a", ui = remember { labUi(0, true) }) }
+    private fun wideLab(name: String, mode: ThemeMode = ThemeMode.Light, wDp: Int = 844, hDp: Int = 390, content: @Composable () -> Unit) {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = wDp * 3 / 2, screenHeight = hDp * 3 / 2, xdpi = 240, ydpi = 240, density = Density.HIGH, softButtons = false, orientation = com.android.resources.ScreenOrientation.LANDSCAPE))
+        shot(name, mode) { content() }
+    }
+    @Test fun parametrPoziomo() = wideLab("parametr-poziomo") { LabsScreen(chartLabs, store, onImport = {}, listState = LazyListState(0, 0), initialOpen = "a") }
+    @Test fun parametrPelnyEkran() = wideLab("parametr-pelny-ekran") {
+        val m = chartLabs.markers[0]; val l = chartLabs.labsOf("a")
+        val spec = pl.asystent.leki.ui.labSpec(pl.asystent.leki.core.labTimeline(l, m, pl.asystent.leki.core.labGhost(l, l.first().date, l.last().date))!!, m, l.last())
+        val view = pl.asystent.leki.ui.rememberChartView(spec); view.at = spec.series[0].levels[0].points[5].x
+        pl.asystent.leki.ui.ChartFullBody(spec, view, false, null, {}, pl.asystent.leki.ui.ChartRanges(listOf("Rok", "3 lata", "Całość"), 2) {})
+    }
     @Test fun badaniaFiltry() = slices("badania-filtry", 1) { LabsScreen(state, store, onImport = {}, listState = it, ui = remember { pl.asystent.leki.ui.LabsUi(tools = true) }) }
     @Test fun badaniaDaty() = slices("badania-daty", 1) { LabsScreen(state, store, onImport = {}, listState = it, initialMode = 1) }
     @Test fun szkieletUstawienia() = shell("szkielet-ustawienia", 393, 852, tab = 4, st = dueState)

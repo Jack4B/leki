@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,14 +37,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,11 +96,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import pl.asystent.leki.core.AxisMark
 import pl.asystent.leki.core.ChartMath
 import pl.asystent.leki.core.ChartPt
 import pl.asystent.leki.core.ChartTip
+import pl.asystent.leki.core.NormBand
+import pl.asystent.leki.core.lnum
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -122,8 +121,12 @@ data class ZLevel(val step: Int, val points: List<ChartPt>, val gapX: Double, va
 /** Seria danych: nazwa i poziomy szczegółowości (od najdrobniejszego). Pierwsza seria jest główna, następne rysuje cieńsza linia. */
 data class ZSeries(val name: String, val levels: List<ZLevel>)
 
-/** Sposób rysowania: [Pair] = pole między dwiema pierwszymi seriami (skurczowe i rozkurczowe), [Range] = pas od najniższej do najwyższej wartości. */
-enum class ChartStyle { Pair, Range }
+/**
+ * Sposób rysowania: [Pair] = pole między dwiema pierwszymi seriami (skurczowe i rozkurczowe), [Range] = pas od najniższej do najwyższej wartości,
+ * [Line] = łamana między rzadkimi wynikami (badania): odcinki proste, bo między wynikami nic nie wiadomo, kropka przy każdym wyniku, a druga
+ * seria przerywaną linią.
+ */
+enum class ChartStyle { Pair, Range, Line }
 
 /**
  * Wszystko, co wykres pokazuje: serie, zakres osi czasu [xMin]..[xMax] (minuty), podpisy, progi [refs], pasmo typowego zakresu [band],
@@ -147,6 +150,14 @@ class ChartSpec(
     val minSpan: Double = 30.0,
     val fitTo: List<Double>? = null,
     val pointDp: Int = 9,
+    /** Pasy norm zmieniające się w czasie (zamiast jednego [band]). */
+    val norms: List<NormBand> = emptyList(),
+    /** Własna podziałka osi czasu dla okna i największej liczby podpisów; bez niej [axisLabel] co równy krok. */
+    val axis: ((v0: Double, v1: Double, most: Int) -> List<AxisMark>)? = null,
+    /** Zakres osi wartości dla okna; bez niego widoczne wartości, progi i pasmo. */
+    val scale: ((v0: Double, v1: Double) -> Pair<Double, Double>)? = null,
+    /** Najdłuższy podpis osi wartości (liczba znaków), gdy może nie zmieścić się w zwykłym marginesie. */
+    val axisChars: Int = 0,
 )
 
 /** Wybór zakresu (np. 7 dni, 30 dni) pokazywany jako szklany przełącznik. */
@@ -174,16 +185,16 @@ internal const val LANE_MAX_SPAN = 45 * 1440.0
 private const val MORPH_N = 72
 
 /** To, co było narysowane przed zmianą: krzywe w ułamkach szerokości i wysokości pola, z których wychodzi animacja. */
-private class Frame(val levels: List<ZLevel>, val v0: Double, val v1: Double, val yLo: Double, val yHi: Double) {
+private class Frame(val levels: List<ZLevel>, val straight: Boolean, val v0: Double, val v1: Double, val yLo: Double, val yHi: Double) {
     /** Krzywa serii [i]: ułamek wysokości (0 = dół) w [MORPH_N] miejscach okna. */
     fun curve(i: Int, f: (ChartPt) -> Double): DoubleArray? = levels.getOrNull(i)?.let { l ->
-        val y = ChartMath.sample(l.xs, DoubleArray(l.points.size) { f(l.points[it]) }, l.gapX, v0, v1, MORPH_N)
+        val y = ChartMath.sample(l.xs, DoubleArray(l.points.size) { f(l.points[it]) }, l.gapX, v0, v1, MORPH_N, straight)
         DoubleArray(MORPH_N) { (y[it] - yLo) / (yHi - yLo) }
     }
 }
 
 /**
- * Wykres szeregów czasowych na kobaltowym tle (etap 3, wariant A): ciśnienie i dane z zegarka.
+ * Wykres szeregów czasowych na kobaltowym tle (etap 3, wariant A): ciśnienie, dane z zegarka i wyniki badań.
  *
  * - Jeden palec w poziomie: celownik skacze po punktach (z wyczuwalnym „tyknięciem”), a szklany dymek pokazuje czas, wartość i dawkę
  *   w pobliżu; pionowy ruch przewija ekran. Dwa palce: przybliżanie i przesuwanie; podwójne dotknięcie: przybliżenie ×2. Bez gestów to samo
@@ -202,7 +213,7 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
     val haptic = LocalHapticFeedback.current
     val fontScale = LocalDensity.current.fontScale
     val tipSpace = 20.dp + 62.dp * fontScale
-    val padL = 12.dp + 24.dp * fontScale
+    val padL = 12.dp + max(24f, spec.axisChars * 6.6f).dp * fontScale
     val padR = if (spec.refs.isEmpty()) 14.dp else 10.dp + 24.dp * fontScale
     val axisH = 10.dp + 14.dp * fontScale
     val laneH = if (spec.markers.isEmpty() || v1 - v0 > LANE_MAX_SPAN) 0.dp else 24.dp
@@ -305,16 +316,19 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
             fun px(x: Double) = (left + (x - v0) / (v1 - v0) * w).toFloat()
             val small = 11.5.sp.toPx()
 
+            var lastEnd = Float.NEGATIVE_INFINITY
+            fun mark(x: Double, txt: String) {
+                val tw = textWidth(txt, small)
+                val lx = (px(x) - tw / 2).coerceIn(2.dp.toPx(), max(2.dp.toPx(), size.width - tw - 2.dp.toPx()))
+                if (lx < lastEnd + 6.dp.toPx()) return
+                drawLabel(txt, lx, size.height - 6.dp.toPx(), small, ink2, Paint.Align.LEFT); lastEnd = lx + tw
+            }
             // oś czasu; podpis dnia stoi pośrodku doby, podpis godziny dokładnie na godzinie
+            if (spec.axis != null) spec.axis.invoke(v0, v1, max(2, (w / (62.dp.toPx() * fontScale)).toInt())).forEach { mark(it.x, it.text) }
+            else {
             val step = ChartMath.timeStep(v1 - v0, max(2, (w / (40.dp.toPx() * fontScale)).toInt()))
             val shift = if (step >= 1440) 720.0 else 0.0
-            var lastEnd = Float.NEGATIVE_INFINITY
-            ChartMath.ticks(v0 - shift, v1, step).forEach { t ->
-                if (t + shift !in v0..v1) return@forEach
-                val txt = spec.axisLabel(t, step, v1 - v0); val tw = textWidth(txt, small)
-                val lx = (px(t + shift) - tw / 2).coerceIn(2.dp.toPx(), max(2.dp.toPx(), size.width - tw - 2.dp.toPx()))
-                if (lx < lastEnd + 6.dp.toPx()) return@forEach
-                drawLabel(txt, lx, size.height - 6.dp.toPx(), small, ink2, Paint.Align.LEFT); lastEnd = lx + tw
+            ChartMath.ticks(v0 - shift, v1, step).forEach { t -> if (t + shift in v0..v1) mark(t + shift, spec.axisLabel(t, step, v1 - v0)) }
             }
 
             val shown = cur.map { l -> l.points.filter { it.x >= v0 - l.gapX && it.x <= v1 + l.gapX } }
@@ -327,17 +341,20 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
                 var yLo = vis.minOf { if (wide) it.lo else it.mid }; var yHi = vis.maxOf { if (wide) it.hi else it.mid }
                 spec.refs.forEach { r -> yLo = min(yLo, r); yHi = max(yHi, r) }
                 spec.band?.let { (a, b) -> if (b - yHi < (yHi - yLo) * 0.6) yHi = max(yHi, b); if (yLo - a < (yHi - yLo) * 0.6) yLo = min(yLo, a) }
-                val padY = max(1.0, (yHi - yLo) * 0.06); yLo -= padY; yHi += padY
+                if (spec.scale != null) spec.scale.invoke(v0, v1).let { (a, b) -> yLo = a; yHi = b }
+                else { val padY = max(1.0, (yHi - yLo) * 0.06); yLo -= padY; yHi += padY }
                 val yStep = ChartMath.niceStep((yHi - yLo) / (h / 32.dp.toPx()).toInt().coerceIn(3, 8))
                 fun py(y: Double) = (top + (yHi - y) / (yHi - yLo) * h).toFloat()
                 spec.band?.let { (a, b) ->
                     val t = py(min(b, yHi)); val bt = py(max(a, yLo))
                     if (bt > t) drawRect(main.copy(alpha = .13f), Offset(left, t), Size(w, bt - t))
                 }
-                ChartMath.ticks(yLo, yHi, yStep).forEach { y ->
+                val grid = ChartMath.ticks(yLo, yHi, yStep)
+                if (spec.norms.isNotEmpty()) norms(spec.norms.filter { it.to > v0 && it.from < v1 }, left, top, w, h, ::px, ::py, main, ink2, small, grid.map { py(it) }, shown.map { l -> l.map { Offset(px(it.x), py(it.mid)) } })
+                grid.forEach { y ->
                     val yy = py(y)
                     drawLine(main.copy(alpha = .16f), Offset(left, yy), Offset(left + w, yy), strokeWidth = 1.dp.toPx())
-                    drawLabel(fmtNum(y), left - 8.dp.toPx(), yy + small * 0.36f, small, ink2, Paint.Align.RIGHT)
+                    drawLabel(if (spec.scale != null) lnum(y) else fmtNum(y), left - 8.dp.toPx(), yy + small * 0.36f, small, ink2, Paint.Align.RIGHT)
                 }
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
                 spec.refs.forEach { r ->
@@ -349,11 +366,11 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
                 val segs = cur.mapIndexed { i, l -> splitAt(shown[i], l.gapX) }
                 val count = shown[0].count { it.x in v0..v1 }
                 val roomy = w / max(1, count) >= 7.dp.toPx()
-                val pair = spec.style == ChartStyle.Pair && series.size >= 2
+                val pair = spec.style == ChartStyle.Pair && series.size >= 2; val line = spec.style == ChartStyle.Line
                 // klatka tuż przed startem animacji (stan już nowy, efekt jeszcze nie ruszył): zostaje poprzedni rysunek
                 val base = from ?: if (fresh) drawn[0] else null
                 val k = if (base == null) 1f else if (from == null) 0f else grow.value
-                val frame = Frame(cur, v0, v1, yLo, yHi)
+                val frame = Frame(cur, line, v0, v1, yLo, yHi)
                 val edge = 7.dp.toPx()
                 clipRect(left - edge, top - edge, left + w + edge, top + h + edge) {
                     // przerwy bez odczytów (zdjęty zegarek)
@@ -393,19 +410,27 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
                         val loC = if (pair) mix(1) { it.mid } else mix(0) { it.lo }
                         fun fy(v: Double) = (top + (1 - v) * h).toFloat()
                         fun fx(i: Int) = left + w * i / (MORPH_N - 1)
-                        if (hiC != null && loC != null) runs(hiC).forEach { r ->
+                        if (!line && hiC != null && loC != null) runs(hiC).forEach { r ->
                             val l = r.filter { !loC[it].isNaN() }
                             if (l.size > 1) drawPath(Path().apply { moveTo(fx(l[0]), fy(hiC[l[0]])); l.drop(1).forEach { lineTo(fx(it), fy(hiC[it])) }; l.reversed().forEach { lineTo(fx(it), fy(loC[it])) }; close() }, areaBrush(main, pair, top, h))
                         }
                         for (i in series.indices.reversed()) mix(i) { it.mid }?.let { c ->
-                            runs(c).forEach { r -> if (r.size > 1) drawPath(Path().apply { moveTo(fx(r[0]), fy(c[r[0]])); r.drop(1).forEach { lineTo(fx(it), fy(c[it])) } }, lineColor(i, main), style = lineStroke(i)) }
+                            runs(c).forEach { r -> if (r.size > 1) drawPath(Path().apply { moveTo(fx(r[0]), fy(c[r[0]])); r.drop(1).forEach { lineTo(fx(it), fy(c[it])) } }, lineColor(i, main), style = if (line && i > 0) dashed(i) else lineStroke(i)) }
                         }
                     } else {
                         if (pair) {
                             val second = shown[1].associateBy { it.x }
                             segs[0].forEach { seg -> val qs = seg.mapNotNull { second[it.x] }; if (seg.size > 1 && qs.size == seg.size) area(seg, qs, ::px, ::py, { it.mid }, { it.mid }, areaBrush(main, true, top, h)) }
-                        } else segs[0].forEach { seg -> if (seg.size > 1) area(seg, seg, ::px, ::py, { it.hi }, { it.lo }, areaBrush(main, false, top, h)) }
-                        for (i in series.indices.reversed()) segs[i].forEach { seg ->
+                        } else if (!line) segs[0].forEach { seg -> if (seg.size > 1) area(seg, seg, ::px, ::py, { it.hi }, { it.lo }, areaBrush(main, false, top, h)) }
+                        if (line) for (i in series.indices.reversed()) segs[i].forEach { seg ->
+                            if (seg.size > 1) drawPath(Path().apply { seg.forEachIndexed { k, p -> if (k == 0) moveTo(px(p.x), py(p.mid)) else lineTo(px(p.x), py(p.mid)) } }, lineColor(i, main), style = if (i > 0) dashed(i) else lineStroke(i))
+                            seg.forEach { p ->
+                                val o = Offset(px(p.x), py(p.mid))
+                                if (i > 0) { drawCircle(hero, 4.dp.toPx(), o); drawCircle(main.copy(alpha = .85f), 2.6.dp.toPx(), o) }
+                                else if (p.flag) ring(o, warn, hero)
+                                else { drawCircle(hero, (if (roomy) 6.4f else 4.2f).dp.toPx(), o); drawCircle(ink, (if (roomy) 4.6f else 2.8f).dp.toPx(), o) }
+                            }
+                        } else for (i in series.indices.reversed()) segs[i].forEach { seg ->
                             if (seg.size > 1) drawPath(Path().apply { smooth(FloatArray(seg.size) { px(seg[it].x) }, FloatArray(seg.size) { py(seg[it].mid) }, reverse = false, start = true) }, lineColor(i, main), style = lineStroke(i))
                             seg.forEach { p ->
                                 val o = Offset(px(p.x), py(p.mid))
@@ -421,7 +446,7 @@ fun ZoomChart(spec: ChartSpec, bars: Boolean, view: ChartView, modifier: Modifie
                 if (tipX != null && tipX in v0..v1) {
                     val tx = px(tipX)
                     drawLine(ink.copy(alpha = .85f), Offset(tx, tipSpace.toPx() / 2), Offset(tx, top + h + laneH.toPx() * 0.4f), strokeWidth = 1.4.dp.toPx())
-                    if (picked.isEmpty() && k == 1f) cur.forEach { l ->
+                    if (picked.isEmpty() && k == 1f) (if (line) cur.take(1) else cur).forEach { l ->
                         l.points.firstOrNull { it.x == tipX }?.let { p ->
                             val o = Offset(tx, py(p.mid))
                             drawCircle(hero, 8.dp.toPx(), o)
@@ -544,10 +569,10 @@ private fun Overview(spec: ChartSpec, view: ChartView, modifier: Modifier) {
         fun ox(x: Double) = ((x - spec.xMin) / full * size.width).toFloat()
         drawRoundRect(main.copy(alpha = .14f), cornerRadius = r)
         if (all.points.isNotEmpty()) {
-            val lo = all.points.minOf { it.mid }; val span = max(1.0, all.points.maxOf { it.mid } - lo)
+            val lo = all.points.minOf { it.mid }; val span = (all.points.maxOf { it.mid } - lo).takeIf { it > 0 } ?: 1.0
             fun oy(v: Double) = (size.height - 8.dp.toPx() - (v - lo) / span * (size.height - 16.dp.toPx())).toFloat()
             splitAt(all.points, all.gapX).forEach { seg ->
-                if (seg.size > 1) drawPath(Path().apply { smooth(FloatArray(seg.size) { ox(seg[it].x) }, FloatArray(seg.size) { oy(seg[it].mid) }, reverse = false, start = true) }, main.copy(alpha = .8f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (seg.size > 1) drawPath(Path().apply { if (spec.style == ChartStyle.Line) seg.forEachIndexed { k, p -> if (k == 0) moveTo(ox(p.x), oy(p.mid)) else lineTo(ox(p.x), oy(p.mid)) } else smooth(FloatArray(seg.size) { ox(seg[it].x) }, FloatArray(seg.size) { oy(seg[it].mid) }, reverse = false, start = true) }, main.copy(alpha = .8f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 else drawCircle(main.copy(alpha = .8f), 1.6.dp.toPx(), Offset(ox(seg[0].x), oy(seg[0].mid)))
             }
         }
@@ -559,10 +584,10 @@ private fun Overview(spec: ChartSpec, view: ChartView, modifier: Modifier) {
 
 /**
  * Wykres na całym ekranie, najwygodniejszy po obróceniu telefonu. Rysowany w głównym oknie, tak jak pełnoekranowe edytory ([OverlayHost]);
- * paski systemowe chowają się na ten czas (wracają po przesunięciu palcem od krawędzi i po zamknięciu).
+ * paski systemowe chowają się na ten czas (wracają po przesunięciu palcem od krawędzi i po zamknięciu). Bez [onBars] nie ma słupków do wyboru.
  */
 @Composable
-fun ChartFullScreen(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: (Boolean) -> Unit, onClose: () -> Unit, ranges: ChartRanges? = null) {
+fun ChartFullScreen(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: ((Boolean) -> Unit)?, onClose: () -> Unit, ranges: ChartRanges? = null) {
     val host = LocalOverlayHost.current
     if (host == null) {
         // bez hosta (np. testy renderowania): zwykłe okno dialogu
@@ -576,7 +601,7 @@ fun ChartFullScreen(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: (Bo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChartFullBody(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: (Boolean) -> Unit, onClose: () -> Unit, ranges: ChartRanges?) {
+fun ChartFullBody(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: ((Boolean) -> Unit)?, onClose: () -> Unit, ranges: ChartRanges?) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     val v = LocalView.current
     DisposableEffect(v) {
@@ -603,7 +628,7 @@ fun ChartFullBody(spec: ChartSpec, view: ChartView, bars: Boolean, onBars: (Bool
             if (!wide && ranges != null) RangesOnHero(ranges, Modifier.padding(top = 10.dp))
             ZoomChart(spec, bars, view, Modifier.padding(top = 4.dp).weight(1f))
             val buttons: @Composable () -> Unit = {
-                HeroIcon(if (bars) Ph.ChartLine else Ph.ChartBar, if (bars) "Pokaż krzywą" else "Pokaż słupki") { onBars(!bars) }
+                if (onBars != null) HeroIcon(if (bars) Ph.ChartLine else Ph.ChartBar, if (bars) "Pokaż krzywą" else "Pokaż słupki") { onBars(!bars) }
                 HeroButton("−", "Oddal", v1 - v0 < full - 1e-6) { show(ChartMath.zoom(v0, v1, (v0 + v1) / 2, 1 / 1.8, spec.xMin, spec.xMax, spec.minSpan)) }
                 HeroButton("+", "Przybliż", v1 - v0 > spec.minSpan + 1e-6) { show(ChartMath.zoom(v0, v1, (v0 + v1) / 2, 1.8, spec.xMin, spec.xMax, spec.minSpan)) }
                 HeroButton("‹", "Przesuń wcześniej", v0 > spec.xMin + 1e-6) { show(ChartMath.pan(v0, v1, -(v1 - v0) * 0.5, spec.xMin, spec.xMax, spec.minSpan)) }
@@ -637,6 +662,7 @@ private fun runs(v: DoubleArray): List<List<Int>> {
 }
 
 private fun lineColor(i: Int, main: Color) = if (i == 0) main else main.copy(alpha = .78f)
+private fun DrawScope.dashed(i: Int) = Stroke((if (i == 0) 3f else 2f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 6.dp.toPx())))
 private fun DrawScope.lineStroke(i: Int) = Stroke((if (i == 0) 3f else 1.8f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
 private fun areaBrush(main: Color, pair: Boolean, top: Float, h: Float) =
     if (pair) Brush.verticalGradient(listOf(main.copy(alpha = .40f), main.copy(alpha = .10f)), startY = top, endY = top + h) else Brush.verticalGradient(listOf(main.copy(alpha = .30f), main.copy(alpha = .30f)))
@@ -648,7 +674,43 @@ private fun DrawScope.area(a: List<ChartPt>, b: List<ChartPt>, px: (Double) -> F
         close()
     }, brush)
 
-/** Wartość na progu lub powyżej: puste kółko, czytelne także bez rozróżniania kolorów. */
+/**
+ * Pasy norm w czasie: każdy zakres osobnym zaokrąglonym polem z podpisem w środku u góry, a w wąskim pasie nad nim. Podpis omija linie siatki
+ * [grid] i linie wyników [lines] (w razie potrzeby przechodzi na prawo albo na dół pola); gdy się nie mieści, nie ma go wcale. Brak granicy =
+ * pole sięga krawędzi wykresu i ma tam proste rogi.
+ */
+private fun DrawScope.norms(l: List<NormBand>, left: Float, top: Float, w: Float, h: Float, px: (Double) -> Float, py: (Double) -> Float, main: Color, ink: Color, size: Float, grid: List<Float>, lines: List<List<Offset>>) {
+    val gap = 1.5.dp.toPx(); val r = CornerRadius(8.dp.toPx()); val edge = 4.dp.toPx()
+    // czy linia wyników przechodzi przez prostokąt podpisu
+    fun crossed(x0: Float, x1: Float, y0: Float, y1: Float) = lines.any { s ->
+        s.any { it.x in x0 - edge..x1 + edge && it.y in y0 - edge..y1 + edge } || s.zipWithNext().any { (a, b) ->
+            val c = max(a.x, x0); val d = min(b.x, x1)
+            fun at(x: Float) = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+            c < d && max(at(c), at(d)) > y0 - edge && min(at(c), at(d)) < y1 + edge
+        }
+    }
+    l.forEach { n ->
+        val a = max(left, px(n.from) + if (n === l.first()) 0f else gap); val b = min(left + w, px(n.to) - if (n === l.last()) 0f else gap)
+        val t = n.hi?.let { py(it).coerceIn(top, top + h) } ?: top; val bt = max(n.lo?.let { py(it).coerceIn(top, top + h) } ?: (top + h), t + 2.dp.toPx())
+        if (b - a < 2.dp.toPx()) return@forEach
+        val up = if (n.hi == null) CornerRadius.Zero else r; val down = if (n.lo == null) CornerRadius.Zero else r
+        drawPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(a, t, b, bt, up, up, down, down)) }, main.copy(alpha = .22f))
+        val tw = textWidth(n.label, size); val room = bt - t >= size * 2.2f
+        if (tw > b - a - 16.dp.toPx()) return@forEach
+        // linia bazowa podpisu odsunięta od siatki w stronę [way]
+        fun clear(y: Float, way: Int): Float { val g = grid.firstOrNull { it in y - size..y + edge } ?: return y; return if (way > 0) g + size + 2.dp.toPx() else g - edge }
+        val high = if (room) clear(t + size + 5.dp.toPx(), 1) else if (t - size - edge >= top) clear(t - 5.dp.toPx(), -1) else clear(bt + size + 3.dp.toPx(), 1)
+        // wąski pas: gdy linia zasłania miejsce tuż nad nim, podpis staje trochę wyżej
+        val spots = if (room) listOf(high, clear(bt - 7.dp.toPx(), -1)) else (0..3).map { high - it * size * 0.6f }.filter { it - size >= top || it == high }
+        // po prawej podpis kończy się przed ostatnim wynikiem, bo tam na początku stoi celownik
+        val end = lines.firstOrNull()?.lastOrNull()?.x?.takeIf { it > a + tw + 18.dp.toPx() }?.let { min(b, it) } ?: b
+        val xs = listOf(a + 9.dp.toPx(), end - 9.dp.toPx() - tw, (a + b - tw) / 2)
+        val (x, y) = spots.flatMap { y -> xs.map { it to y } }.firstOrNull { (x, y) -> !crossed(x, x + tw, y - size * 0.75f, y) } ?: (xs[0] to high)
+        drawLabel(n.label, x, y, size, ink, Paint.Align.LEFT)
+    }
+}
+
+/** Wartość na progu lub powyżej (w badaniach: poza normą): puste kółko, czytelne także bez rozróżniania kolorów. */
 private fun DrawScope.ring(o: Offset, c: Color, hole: Color) {
     drawCircle(hole, 6.4.dp.toPx(), o); drawCircle(c, 4.2.dp.toPx(), o, style = Stroke(2.4.dp.toPx()))
 }

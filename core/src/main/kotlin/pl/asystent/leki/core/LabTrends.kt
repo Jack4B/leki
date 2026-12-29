@@ -119,22 +119,3 @@ data class LabFilter(val out: Boolean = false, val changed: Boolean = false, val
         return true
     }
 }
-
-/**
- * Położenie wyniku na wizualnym pasku zakresu odniesienia (0..1, gdzie 0,20..0,80 odpowiada zakresowi [lo..hi]).
- * Zwraca null, gdy wynik ani parametr nie mają zakresu pozwalającego wyznaczyć przedział.
- */
-fun labRangeFraction(l: Lab, m: Marker): Float? {
-    val own = l.lo != null || l.hi != null
-    val rawLo = if (own) l.lo else m.lo
-    val rawHi = if (own) l.hi else m.hi
-    val lo = rawLo ?: if (rawHi != null && rawHi > 0.0 && l.value >= 0.0) 0.0 else return null
-    val hi = rawHi ?: return null
-    if (hi <= lo) return null
-    val span = hi - lo
-    return when {
-        l.value < lo -> (0.18 - ((lo - l.value) / span).coerceIn(0.0, 1.0) * 0.13).toFloat()
-        l.value > hi -> (0.82 + ((l.value - hi) / span).coerceIn(0.0, 1.0) * 0.13).toFloat()
-        else -> (0.20 + ((l.value - lo) / span) * 0.60).toFloat()
-    }
-}

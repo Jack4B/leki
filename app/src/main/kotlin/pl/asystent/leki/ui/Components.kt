@@ -680,42 +680,6 @@ fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp 
     }
 }
 
-/** Wizualny pasek zakresu odniesienia badania: pole [0,20..0,80] to norma, kropka pokazuje położenie wyniku, a granice są podpisane pod końcami pola. */
-@Composable
-fun RangeBar(fraction: Float, out: Boolean, loText: String, hiText: String, modifier: Modifier = Modifier, openLow: Boolean = false) {
-    val track = pal.sunken
-    val band = pal.accentSoft
-    val edge = pal.accent
-    val dot = if (out) pal.warn else pal.accent
-    val surface = pal.surface
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp)) {
-            val h = 8.dp.toPx()
-            val y = (size.height - h) / 2f
-            val r = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f)
-            drawRoundRect(track, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, h), r)
-            val bandStart = if (openLow) 0f else 0.20f
-            drawRoundRect(band, androidx.compose.ui.geometry.Offset(size.width * bandStart, y), androidx.compose.ui.geometry.Size(size.width * (0.80f - bandStart), h), r)
-            val tick = 1.5.dp.toPx()
-            listOf(0.20f to loText, 0.80f to hiText).forEach { (x, label) ->
-                if (label.isNotEmpty()) drawRect(edge, androidx.compose.ui.geometry.Offset(size.width * x - tick / 2f, y), androidx.compose.ui.geometry.Size(tick, h), alpha = 0.55f)
-            }
-            val cx = (fraction.coerceIn(0.03f, 0.97f) * size.width)
-            val rad = 5.5.dp.toPx()
-            drawCircle(surface, rad + 2.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2f))
-            drawCircle(dot, rad, androidx.compose.ui.geometry.Offset(cx, size.height / 2f))
-        }
-        val style = TextStyle(fontSize = 11.5.sp, fontFeatureSettings = TNUM, color = pal.ink3)
-        // podpis wyśrodkowany pod swoją granicą
-        androidx.compose.ui.layout.Layout({ Text(loText, style = style); Text(hiText, style = style) }, Modifier.fillMaxWidth()) { m, c ->
-            val p = m.map { it.measure(c.copy(minWidth = 0)) }
-            layout(c.maxWidth, p.maxOf { it.height }) {
-                listOf(0.20f, 0.80f).forEachIndexed { i, x -> p[i].placeRelative((c.maxWidth * x - p[i].width / 2f).toInt().coerceIn(0, (c.maxWidth - p[i].width).coerceAtLeast(0)), 0) }
-            }
-        }
-    }
-}
-
 /** Zwięzła plakietka stanu lub informacji pomocniczej ("ok", "warn", "danger", "neutral"). */
 @Composable
 fun StatusPill(text: String, kind: String = "neutral", modifier: Modifier = Modifier, icon: ImageVector? = null) {
