@@ -382,7 +382,7 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
         if (P.studies) {
             val pick = StudySelection.forReport(s, per, P.studyIds)
             if (pick.chosen.isNotEmpty()) {
-                h.append(studiesHtml(pick.chosen.reversed()))
+                h.append(studiesHtml(pick.chosen.reversed(), P.studyParts))
                 if (P.studyIds == null && pick.inPeriod > pick.chosen.size) h.append("<p class=\"muted\">Pokazano ${pick.chosen.size} najnowszych z ${pick.inPeriod} badań z tego okresu.</p>")
             } else if (s.studies.isNotEmpty()) h.append("<h3>Badania opisowe i obrazowe</h3><p class=\"muted\">" + (if (P.studyIds != null) "Nie wybrano badań do raportu." else "Brak badań opisowych i obrazowych w wybranym okresie.") + "</p>")
         }
@@ -437,9 +437,14 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
     private const val KEEP_ROWS = 8
 
     /** Badania opisowe i obrazowe: opis i wnioski tak, jak je wpisała lub wczytała osoba (aplikacja niczego nie interpretuje), zdjęcia jako miniatury w rzędzie. */
-    private fun studiesHtml(list: List<Study>): String {
+    /** [parts]: opis z wnioskami, zdjęcia albo komplet; badanie, które nie ma wybranej części, zostaje z tytułem i dopiskiem, żeby nie zniknęło z raportu po cichu. */
+    private fun studiesHtml(list: List<Study>, parts: StudyParts): String {
         val h = StringBuilder("<h3>Badania opisowe i obrazowe</h3>")
-        h.append("<p class=\"muted\" style=\"margin:0 0 6px\">Opisy wpisała lub wczytała ze zdjęcia wyniku osoba, której dotyczy raport; aplikacja ich nie sprawdza ani nie interpretuje, a zdjęcia są pomniejszone (nie nadają się do oceny diagnostycznej).</p>")
+        h.append("<p class=\"muted\" style=\"margin:0 0 6px\">" + when (parts) {
+            StudyParts.All -> "Opisy wpisała lub wczytała ze zdjęcia wyniku osoba, której dotyczy raport; aplikacja ich nie sprawdza ani nie interpretuje, a zdjęcia są pomniejszone (nie nadają się do oceny diagnostycznej)."
+            StudyParts.Text -> "Opisy wpisała lub wczytała ze zdjęcia wyniku osoba, której dotyczy raport; aplikacja ich nie sprawdza ani nie interpretuje."
+            StudyParts.Images -> "Zdjęcia dodała osoba, której dotyczy raport; są pomniejszone (nie nadają się do oceny diagnostycznej), a aplikacja ich nie interpretuje."
+        } + "</p>")
         // puste wiersze oddzielają akapity, pojedynczy znak nowego wiersza to łamanie w akapicie
         fun paras(s: String, lead: String = "") = s.split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
             .mapIndexed { i, para -> "<p>" + (if (i == 0) lead else "") + esc(para).replace("\n", "<br>") + "</p>" }.joinToString("")
@@ -448,9 +453,11 @@ body.bw{--accent:#000;--accent-soft:#e8e8e8;--danger:#000;--warn:#000;--line:#99
             if (st.kind != StudyKind.Other && !st.title.contains(st.kind.label, ignoreCase = true)) h.append(" (${esc(st.kind.label)})")
             h.append("</h4>")
             if (st.place.isNotEmpty()) h.append("<p class=\"muted\" style=\"margin:0 0 4px\">${esc(st.place)}</p>")
-            if (st.description.isNotEmpty()) h.append(paras(st.description))
-            if (st.conclusions.isNotEmpty()) h.append(paras(st.conclusions, "<b>Wnioski:</b> "))
-            val validImages = st.images.filter { Studies.isJpegBase64(it.data) }
+            if (parts.text && st.description.isNotEmpty()) h.append(paras(st.description))
+            if (parts.text && st.conclusions.isNotEmpty()) h.append(paras(st.conclusions, "<b>Wnioski:</b> "))
+            val validImages = if (parts.images) st.images.filter { Studies.isJpegBase64(it.data) } else emptyList()
+            if (parts == StudyParts.Text && st.description.isEmpty() && st.conclusions.isEmpty()) h.append("<p class=\"muted\">Badanie bez opisu.</p>")
+            if (parts == StudyParts.Images && validImages.isEmpty()) h.append("<p class=\"muted\">Badanie bez zdjęć.</p>")
             if (validImages.isNotEmpty()) {
                 h.append("<div class=\"imgs\">")
                 validImages.forEach { im -> h.append("<figure><img src=\"data:image/jpeg;base64,${im.data}\" alt=\"${esc(im.caption.ifEmpty { st.title })}\">${if (im.caption.isNotEmpty()) "<figcaption>${esc(im.caption)}</figcaption>" else ""}</figure>") }

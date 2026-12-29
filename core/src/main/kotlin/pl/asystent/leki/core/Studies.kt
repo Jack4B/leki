@@ -11,6 +11,16 @@ enum class StudyKind(val id: String, val label: String) {
     companion object { fun of(id: String?): StudyKind = values().firstOrNull { it.id == id } ?: Other }
 }
 
+/** Co z badania trafia do raportu dla lekarza ([ReportParts.studyParts]). */
+enum class StudyParts(val id: String, val label: String) {
+    All("all", "Komplet"), Text("text", "Sam tekst"), Images("images", "Same zdjęcia");
+
+    val text: Boolean get() = this != Images
+    val images: Boolean get() = this != Text
+
+    companion object { fun of(id: String?): StudyParts = values().firstOrNull { it.id == id } ?: All }
+}
+
 /** Zdjęcie dołączone do badania: JPEG zmniejszony na telefonie, zapisany jako base64 (limity w [Studies]). */
 data class StudyImage(val id: String, val data: String, val caption: String = "")
 
