@@ -1,5 +1,10 @@
 # Zmiany
 
+## 0.42.0-preview
+
+- **Badania opisowe w raporcie dla lekarza:** nad listą badań (Raport → Zawartość → „Badania opisowe”) wybierasz, co trafi do raportu: **Komplet**, **Sam tekst** albo **Same zdjęcia**. Wybór dotyczy wszystkich zaznaczonych badań i zapisuje się w kopii zapasowej, a bez zmiany ustawienia raport jest taki jak dotąd (komplet).
+- Badanie, które nie ma wybranej części, zostaje w raporcie z tytułem, datą i dopiskiem „Badanie bez zdjęć” albo „Badanie bez opisu”. Tekst dla AI nadal zawiera sam opis i wnioski, bez zdjęć.
+
 ## 0.41.0-preview
 
 Nowe wykresy w pełnym raporcie dla lekarza: jeden styl, a liczby stoją pod osią, dokładnie pod miejscem, którego dotyczą.

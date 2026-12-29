@@ -66,6 +66,7 @@ import pl.asystent.leki.core.BodyInfo
 import pl.asystent.leki.core.DoctorReport
 import pl.asystent.leki.core.EcgReport
 import pl.asystent.leki.core.EcgSelection
+import pl.asystent.leki.core.StudyParts
 import pl.asystent.leki.core.StudySelection
 import pl.asystent.leki.core.Markdown
 import pl.asystent.leki.core.Period
@@ -426,6 +427,7 @@ private fun StudyPicker(s: AppState, rp: ReportParts, per: Period, forDoctor: Bo
     val all = StudySelection.all(s)
     val picked = StudySelection.forReport(s, per, rp.studyIds).chosen.map { it.id }.toSet()
     Overline("Badania opisowe i obrazowe do raportu", Modifier.padding(top = 18.dp))
+    if (forDoctor) SegRow(StudyParts.entries.map { it.label }, rp.studyParts.ordinal, { i -> setRp { it.copy(studyParts = StudyParts.entries[i]) } }, Modifier.padding(top = 4.dp, bottom = 10.dp))
     LekiCard {
         all.forEachIndexed { i, st ->
             if (i > 0) Divider()
@@ -442,7 +444,12 @@ private fun StudyPicker(s: AppState, rp: ReportParts, per: Period, forDoctor: Bo
     }
     Hint(
         (if (rp.studyIds == null) "Bez wyboru do raportu trafia do ${StudySelection.AUTO_MAX} najnowszych badań z okresu. " else "Do raportów trafiają tylko zaznaczone badania, niezależnie od daty: ${picked.size} z ${all.size}. ") +
-            (if (forDoctor) "W raporcie dla lekarza są opis, wnioski i zdjęcia; do tekstu dla AI idzie sam opis (wybór jest wspólny)." else "Do tekstu dla AI idzie sam opis i wnioski, bez zdjęć; w raporcie dla lekarza są też zdjęcia (wybór jest wspólny)."),
+            (if (forDoctor) when (rp.studyParts) {
+                StudyParts.All -> "W raporcie są opis, wnioski i zdjęcia."
+                StudyParts.Text -> "W raporcie są opis i wnioski, bez zdjęć."
+                StudyParts.Images -> "W raporcie są zdjęcia z podpisami, bez opisu i wniosków. Badanie bez zdjęć ma tylko tytuł i datę."
+            } + " Tekst dla AI ma te same badania, zawsze sam opis i wnioski."
+            else "Do tekstu dla AI idzie sam opis i wnioski, bez zdjęć. Lista badań jest wspólna z raportem dla lekarza."),
         Modifier.padding(top = 6.dp),
     )
 }

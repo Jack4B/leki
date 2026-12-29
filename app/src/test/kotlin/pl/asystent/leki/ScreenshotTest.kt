@@ -252,6 +252,9 @@ abstract class ScreenCases(private val audit: AuditDevice?) {
         pl.asystent.leki.core.Study("s2", LocalDate.of(2025, 11, 2), pl.asystent.leki.core.StudyKind.Tk, "Tomografia głowy", "", "Opis przykładowy tomografii.", ""),
     ))
     @Test fun badaniaOpisowe() = slices("badania-opisowe", 1) { LabsScreen(studyState, store, onImport = {}, listState = it, initialMode = 3) }
+    @Test fun raportOpisowe() = pane("raport-opisowe") {
+        ReportScreen(studyState.copy(settings = studyState.settings.copy(rp = studyState.settings.rp.copy(studies = true, ecg = false, studyIds = listOf("s1", "s2")))), store, listState = LazyListState(2, 0), initialMode = 0)
+    }
     @Test fun badaniaOpisowePuste() = slices("badania-opisowe-puste", 1) { LabsScreen(AppState(), store, onImport = {}, listState = it, initialMode = 3) }
     @Test fun waskiBadaniaOpisowe() = narrow("waski-badania-opisowe") { LabsScreen(studyState, store, onImport = {}, listState = LazyListState(0, 0), initialMode = 3) }
 

@@ -132,6 +132,8 @@ data class ReportParts(
     val studies: Boolean = false,
     /** Wybrane badania opisowe i obrazowe do raportów (dla lekarza i dla AI); null = automatycznie najnowsze z okresu. */
     val studyIds: List<String>? = null,
+    /** Co z badań opisowych i obrazowych trafia do raportu dla lekarza: komplet, sam tekst albo same zdjęcia (tekst dla AI nigdy nie ma zdjęć). */
+    val studyParts: StudyParts = StudyParts.All,
     /** Pierwsza strona „w skrócie” raportu dla lekarza ([ReportSummary]). */
     val summary: Boolean = true,
     /** Układ oszczędny ([ReportCompact]); false = pełny, z każdym pomiarem i wykresem każdego badania. */

@@ -142,6 +142,35 @@ class StudiesTest {
         assertFalse("USG jamy brzusznej" in DoctorReport.html(on.copy(settings = on.settings.copy(labsOn = false)), per, end, Fixtures.now))
     }
 
+    @Test fun doctorReportCanHaveOnlyTextOrOnlyImages() {
+        val jpg = "/9j/QUJD"
+        val base = AppState(studies = listOf(
+            Study("a", end, StudyKind.Usg, "USG A", "Przychodnia", "Opis A.", "Wniosek A.", listOf(StudyImage("i1", jpg, "Przekrój"))),
+            Study("b", end, StudyKind.Tk, "TK B", "", "Opis B."),
+            Study("c", end, StudyKind.Rtg, "RTG C", images = listOf(StudyImage("i2", jpg))),
+        ))
+        fun html(p: StudyParts) = base.copy(settings = base.settings.copy(rp = base.settings.rp.copy(studies = true, studyParts = p))).let { s ->
+            for (compact in listOf(true, false)) assertTrue("USG A" in DoctorReport.build(s.copy(settings = s.settings.copy(rp = s.settings.rp.copy(compact = compact))), per, end, Fixtures.now))
+            DoctorReport.html(s, per, end, Fixtures.now)
+        }
+        fun count(h: String, x: String) = h.split(x).size - 1
+        val all = html(StudyParts.All)
+        assertTrue("Opis A." in all && "Wniosek A." in all && "Przekrój" in all && count(all, "data:image/jpeg") == 2 && "Badanie bez" !in all)
+        val text = html(StudyParts.Text)
+        assertTrue("Opis A." in text && "Wniosek A." in text && "Opis B." in text)
+        assertTrue("data:image/jpeg" !in text && "Przekrój" !in text && count(text, "Badanie bez opisu.") == 1)
+        val img = html(StudyParts.Images)
+        assertTrue(count(img, "data:image/jpeg") == 2 && "Przekrój" in img && "Przychodnia" in img && "TK B" in img)
+        assertTrue("Opis A." !in img && "Wniosek A." !in img && "Opis B." !in img && count(img, "Badanie bez zdjęć.") == 1)
+    }
+
+    @Test fun choiceOfTextOrImagesSurvivesABackup() {
+        fun with(p: StudyParts) = AppState().let { it.copy(settings = it.settings.copy(rp = it.settings.rp.copy(studyParts = p))) }
+        for (p in StudyParts.entries) assertEquals(p, Backup.parseState(Backup.export(with(p))).settings.rp.studyParts)
+        assertFalse("studyParts" in Backup.export(with(StudyParts.All)), "domyślnego wyboru nie zapisujemy")
+        assertEquals(StudyParts.All, StudyParts.of("nieznane"))
+    }
+
     @Test fun aiReportHasTextWithoutImagesAndWithoutPesel() {
         val s0 = base.copy(studies = listOf(study("a", 3, images = 2)))
         assertFalse("Badania opisowe i obrazowe" in AiReport.build(s0, per, end, Fixtures.now, "test"))
